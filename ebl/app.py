@@ -6,7 +6,6 @@ import sentry_sdk
 from Cryptodome.PublicKey import RSA
 from falcon_auth import FalconAuthMiddleware, MultiAuthBackend, NoneAuthBackend
 from pymongo import MongoClient
-from sentry_sdk import configure_scope
 from sentry_sdk.integrations.falcon import FalconIntegration
 import althaia
 import ebl.error_handler
@@ -82,8 +81,7 @@ def decode_certificate(encoded_certificate):
 
 
 def set_sentry_user(id_: str) -> None:
-    with configure_scope() as scope:
-        scope.user = {"id": id_}
+    sentry_sdk.set_user({"id": id_})
 
 
 def create_context():

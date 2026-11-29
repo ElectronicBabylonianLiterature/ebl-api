@@ -1,6 +1,3 @@
-from contextlib import contextmanager
-from typing import Iterator
-
 import falcon
 import pytest
 from attr.exceptions import FrozenInstanceError
@@ -118,19 +115,10 @@ def test_create_app_bootstraps_bibliography_annotations_and_afo_indexes(
     assert calls["afo"] == 1
 
 
-class RecordingScope:
-    user: object = None
-
-
 def test_set_sentry_user_sets_the_scope_user(monkeypatch: pytest.MonkeyPatch) -> None:
-    scope = RecordingScope()
-
-    @contextmanager
-    def configure_scope() -> Iterator[RecordingScope]:
-        yield scope
-
-    monkeypatch.setattr(ebl.app, "configure_scope", configure_scope)
+    users: list = []
+    monkeypatch.setattr(ebl.app.sentry_sdk, "set_user", users.append)
 
     ebl.app.set_sentry_user("auth0|reader")
 
-    assert scope.user == {"id": "auth0|reader"}
+    assert users == [{"id": "auth0|reader"}]
