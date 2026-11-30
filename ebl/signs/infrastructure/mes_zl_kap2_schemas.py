@@ -1,4 +1,4 @@
-from marshmallow import Schema, fields, post_load
+from marshmallow import EXCLUDE, Schema, fields, post_load
 
 from ebl.signs.domain.mes_zl_kap2 import MesZlKap2Entry
 
@@ -9,6 +9,9 @@ class MesZlKap2EntrySchema(Schema):
 
 
 class MesZlKap2DocumentSchema(Schema):
+    class Meta:
+        unknown = EXCLUDE
+
     number = fields.String(required=True, data_key="_id")
     text = fields.String(required=True)
     aliases = fields.List(fields.String(), required=True)

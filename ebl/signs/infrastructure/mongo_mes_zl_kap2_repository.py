@@ -22,13 +22,15 @@ class MongoMesZlKap2Repository(MesZlKap2Repository):
         keys = list(dict.fromkeys(numbers))
         if not keys:
             return []
-        entries_by_key: dict[str, MesZlKap2Entry] = {}
+        by_number: dict[str, MesZlKap2Entry] = {}
+        by_alias: dict[str, MesZlKap2Entry] = {}
         for document in self._collection.find_many(
             {"$or": [{"_id": {"$in": keys}}, {"aliases": {"$in": keys}}]}
         ):
             entry = load_entry(document)
-            for key in [document["_id"], *document["aliases"]]:
-                entries_by_key[key] = entry
+            by_number[entry.number] = entry
+            by_alias.update((alias, entry) for alias in document["aliases"])
+        entries_by_key = {**by_alias, **by_number}
         unique: dict[str, MesZlKap2Entry] = {}
         for key in keys:
             if key in entries_by_key:
