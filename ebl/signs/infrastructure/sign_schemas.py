@@ -7,6 +7,7 @@ from ebl.transliteration.domain.sign import (
     Value,
     Logogram,
     Fossey,
+    FosseyKing,
     SortKeys,
 )
 from ebl.transliteration.application.museum_number_schema import MuseumNumberSchema
@@ -55,7 +56,19 @@ class LogogramSchema(Schema):
         return Logogram(**data)
 
 
+class FosseyKingSchema(Schema):
+    order_global = fields.Float(required=True, data_key="orderGlobal")
+    is_uncertain = fields.Boolean(load_default=False, data_key="isUncertain")
+
+    @post_load
+    def make_king(self, data: Dict[str, Any], **kwargs) -> FosseyKing:
+        return FosseyKing(**data)
+
+
 class FosseySchema(Schema):
+    class Meta:
+        unknown = EXCLUDE
+
     page = fields.Integer(required=True)
     number = fields.Integer(required=True)
     suffix = fields.String(required=True)
@@ -68,9 +81,9 @@ class FosseySchema(Schema):
     cdli_number = fields.String(required=True, data_key="cdliNumber")
     external_project = fields.String(required=True, data_key="externalProject")
     notes = fields.String(required=True)
-    date = fields.String(required=True)
     transliteration = fields.String(required=True)
     sign = fields.String(required=True)
+    king = fields.Nested(FosseyKingSchema, allow_none=True, load_default=None)
 
     @post_load
     def make_fossey(self, data: Dict[str, Any], **kwargs) -> Fossey:

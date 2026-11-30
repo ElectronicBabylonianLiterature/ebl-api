@@ -10,6 +10,7 @@ from ebl.transliteration.domain.sign import (
     Sign,
     Logogram,
     Fossey,
+    FosseyKing,
     Value,
     SignName,
     SortKeys,
@@ -47,9 +48,9 @@ def test_fossey_schema():
         "museumNumber": MuseumNumberSchema().dump(MuseumNumber.of("K.4562")),
         "externalProject": "dcclt",
         "notes": "Das Zeichen ist eigentlich ZA₇",
-        "date": "Marduk-apla-iddina I, 1171-1159 BC",
         "transliteration": "me-luḫ-ḫa",
         "sign": "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
+        "king": {"orderGlobal": 104.0, "isUncertain": False},
     }
     fossey = Fossey(
         405,
@@ -62,13 +63,33 @@ def test_fossey_schema():
         MuseumNumber.of("K.4562"),
         "dcclt",
         "Das Zeichen ist eigentlich ZA₇",
-        "Marduk-apla-iddina I, 1171-1159 BC",
         "me-luḫ-ḫa",
         "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
+        FosseyKing(104),
     )
 
     assert FosseySchema().load(data) == fossey
     assert FosseySchema().dump(fossey) == data
+
+
+def test_fossey_schema_without_king_ignores_the_old_date() -> None:
+    data = {
+        "page": 0,
+        "number": 1,
+        "suffix": "",
+        "reference": "",
+        "newEdition": "",
+        "secondaryLiterature": "",
+        "cdliNumber": "",
+        "museumNumber": None,
+        "externalProject": "",
+        "notes": "",
+        "transliteration": "",
+        "sign": "",
+        "date": "Šulgi, 2093-2046 BCE",
+    }
+
+    assert FosseySchema().load(data) == Fossey(number=1)
 
 
 def test_sort_keys_schema():

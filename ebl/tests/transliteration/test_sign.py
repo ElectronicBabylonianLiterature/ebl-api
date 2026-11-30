@@ -8,6 +8,7 @@ from ebl.transliteration.domain.sign import (
     Value,
     Logogram,
     Fossey,
+    FosseyKing,
 )
 
 
@@ -46,9 +47,9 @@ def test_fossey():
         MuseumNumber("K", "4562"),
         "dcclt",
         "Das Zeichen ist eigentlich ZA₇",
-        "Marduk-apla-iddina I, 1171-1159 BC",
         "me-luḫ-ḫa",
         "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
+        FosseyKing(104, True),
     )
     assert fossey.page == 405
     assert fossey.number == 25728
@@ -60,7 +61,7 @@ def test_fossey():
     assert fossey.museum_number == MuseumNumber("K", "4562")
     assert fossey.external_project == "dcclt"
     assert fossey.notes == "Das Zeichen ist eigentlich ZA₇"
-    assert fossey.date == "Marduk-apla-iddina I, 1171-1159 BC"
+    assert fossey.king == FosseyKing(104, True)
     assert fossey.transliteration == "me-luḫ-ḫa"
     assert (
         fossey.sign == "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2"
@@ -85,7 +86,6 @@ def test_sign():
         MuseumNumber("K", "4562"),
         "dcclt",
         "Das Zeichen ist eigentlich ZA₇",
-        "Marduk-apla-iddina I, 1171-1159 BC",
         "me-luḫ-ḫa",
         "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
     )
@@ -94,8 +94,8 @@ def test_sign():
         name,
         lists=lists,
         values=values,
-        logograms=logogram,
-        fossey=fossey,
+        logograms=(logogram,),
+        fossey=(fossey,),
         mes_zl="test_mesZl",
         labasi="test_LaBaSi",
         sort_keys=sort_keys,
@@ -104,8 +104,8 @@ def test_sign():
     assert sign.name == name
     assert sign.lists == lists
     assert sign.values == values
-    assert sign.logograms == logogram
-    assert sign.fossey == fossey
+    assert sign.logograms == (logogram,)
+    assert sign.fossey == (fossey,)
     assert sign.mes_zl == "test_mesZl"
     assert sign.labasi == "test_LaBaSi"
     assert sign.sort_keys == sort_keys
