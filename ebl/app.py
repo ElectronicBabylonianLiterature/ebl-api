@@ -40,6 +40,9 @@ from ebl.lemmatization.infrastrcuture.mongo_suggestions_finder import (
     MongoLemmaRepository,
 )
 from ebl.lemmatization.web.bootstrap import create_lemmatization_routes
+from ebl.signs.infrastructure.mongo_mes_zl_kap2_repository import (
+    MongoMesZlKap2Repository,
+)
 from ebl.signs.infrastructure.mongo_sign_repository import MongoSignRepository
 from ebl.signs.web.bootstrap import create_signs_routes
 from ebl.afo_register.web.bootstrap import create_afo_register_routes
@@ -47,6 +50,10 @@ from ebl.dossiers.web.bootstrap import create_dossiers_routes
 from ebl.provenance.web.bootstrap import create_provenance_routes
 from ebl.realia.infrastructure.mongo_realia_repository import MongoRealiaRepository
 from ebl.realia.web.bootstrap import create_realia_routes
+from ebl.sumerian_dictionary.infrastructure.mongo_sumerian_word_repository import (
+    MongoSumerianWordRepository,
+)
+from ebl.sumerian_dictionary.web.bootstrap import create_sumerian_dictionary_routes
 from ebl.transliteration.application.parallel_line_injector import ParallelLineInjector
 from ebl.transliteration.infrastructure.mongo_parallel_repository import (
     MongoParallelRepository,
@@ -82,9 +89,9 @@ def set_sentry_user(id_: str) -> None:
         scope.user = {"id": id_}
 
 
-def create_context():
+def create_context() -> Context:
     ebl_ai_client = EblAiClient(os.environ["EBL_AI_API"])
-    client = MongoClient(os.environ["MONGODB_URI"])
+    client: MongoClient = MongoClient(os.environ["MONGODB_URI"])
     database = client.get_database(os.environ.get("MONGODB_DB"))
     auth_backend = Auth0Backend(
         decode_certificate(os.environ["AUTH0_PEM"]),
@@ -121,6 +128,8 @@ def create_context():
         provenance_repository=provenance_repository,
         provenance_service=provenance_service,
         realia_repository=MongoRealiaRepository(database),
+        sumerian_word_repository=MongoSumerianWordRepository(database),
+        mes_zl_kap2_repository=MongoMesZlKap2Repository(database),
         custom_cache=custom_cache,
         cache=cache,
         parallel_line_injector=ParallelLineInjector(MongoParallelRepository(database)),
@@ -158,6 +167,7 @@ def create_app(context: Context, issuer: str = "", audience: str = ""):
     create_dossiers_routes(api, context)
     create_provenance_routes(api, context)
     create_realia_routes(api, context)
+    create_sumerian_dictionary_routes(api, context)
 
     return api
 

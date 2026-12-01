@@ -29,3 +29,19 @@ def test_is_restricted() -> None:
 def test_str_round_trip() -> None:
     assert str(Scope.READ_BIBLIOGRAPHY) == "read:bibliography"
     assert str(Scope.READ_ARG_FOLIOS) == "read:ARG-folios"
+
+
+def test_sumerian_lex_scope_is_restricted() -> None:
+    scope = Scope.from_string("read:sumerian-lex")
+
+    assert scope is Scope.READ_SUMERIAN_LEX
+    assert scope.is_restricted is True
+    assert str(scope) == "read:sumerian-lex"
+
+
+def test_meszl_kap2_scope_is_restricted() -> None:
+    scope = Scope.from_string("read:meszl-kap2")
+
+    assert scope is Scope.READ_MESZL_KAP2
+    assert scope.is_restricted is True
+    assert str(scope) == "read:meszl-kap2"
