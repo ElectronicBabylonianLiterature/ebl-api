@@ -14,6 +14,9 @@ from ebl.files.application.file_repository import FileRepository
 from ebl.fragmentarium.application.annotations_repository import AnnotationsRepository
 from ebl.fragmentarium.application.fragment_repository import FragmentRepository
 from ebl.fragmentarium.application.fragment_updater import FragmentUpdater
+from ebl.fragmentarium.application.map_artifact_repository import (
+    MapArtifactRepository,
+)
 from ebl.fragmentarium.application.transliteration_update_factory import (
     TransliterationUpdateFactory,
 )
@@ -69,6 +72,7 @@ class Context:
     realia_repository: RealiaRepository
     sumerian_word_repository: SumerianWordRepository
     mes_zl_kap2_repository: MesZlKap2Repository
+    map_artifact_repository: MapArtifactRepository = attr.Factory(MapArtifactRepository)
     media: Optional[MediaRuntime] = None
 
     def get_bibliography(self):
