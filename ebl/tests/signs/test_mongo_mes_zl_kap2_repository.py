@@ -79,3 +79,23 @@ def test_an_entry_number_beats_an_alias(
     assert mes_zl_kap2_repository.find_by_numbers(["2a"]) == [
         MesZlKap2Entry("2a", "2a\tOwn entry.")
     ]
+
+
+def test_a_shared_alias_resolves_to_the_same_entry(
+    mes_zl_kap2_repository: MongoMesZlKap2Repository, database: Database
+) -> None:
+    database[COLLECTION].insert_many(
+        [
+            {"_id": "8", "text": "8\tLater.", "aliases": ["7a"]},
+            {"_id": "7", "text": "7\tFirst.", "aliases": ["7a"]},
+        ]
+    )
+    assert mes_zl_kap2_repository.find_by_numbers(["7a"]) == [
+        MesZlKap2Entry("7", "7\tFirst.")
+    ]
+
+
+def test_indexes_the_aliases(
+    mes_zl_kap2_repository: MongoMesZlKap2Repository, database: Database
+) -> None:
+    assert "aliases_1" in database[COLLECTION].index_information()
