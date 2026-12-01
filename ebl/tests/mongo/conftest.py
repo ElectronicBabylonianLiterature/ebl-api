@@ -6,18 +6,11 @@ from pymongo import MongoClient
 from pymongo.database import Database
 
 from ebl.mongo_collection import MongoCollection
-from ebl.tests.mongo_replica_set import transactional_client
 
 
 @pytest.fixture
 def collection(database):
     return MongoCollection(database, "collection")
-
-
-@pytest.fixture(scope="session")
-def transactional_mongo_client(mongo_client: MongoClient) -> Iterator[MongoClient]:
-    with transactional_client(mongo_client) as client:
-        yield client
 
 
 @pytest.fixture

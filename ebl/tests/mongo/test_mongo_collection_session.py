@@ -1,3 +1,4 @@
+from typing import Optional
 from unittest.mock import Mock
 
 import pytest
@@ -46,15 +47,19 @@ def test_every_method_uses_the_session(transactional_database: Database) -> None
         (Mock(in_transaction=True), False),
     ],
 )
-def test_retries_on_reconnect(session, expected: bool) -> None:
+def test_retries_on_reconnect(session: Optional[Mock], expected: bool) -> None:
     assert retries_on_reconnect(session) is expected
 
 
 @pytest.mark.parametrize("method", ["insert_one", "update_one"])
-def test_no_retry_inside_transaction(collection, method: str) -> None:
+def test_no_retry_inside_transaction(
+    collection: MongoCollection, method: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     mocked_collection = Mock()
     getattr(mocked_collection, method).side_effect = AutoReconnect("cancelled")
-    collection._MongoCollection__get_collection = lambda: mocked_collection
+    monkeypatch.setattr(
+        collection, "_MongoCollection__get_collection", lambda: mocked_collection
+    )
     session = Mock(in_transaction=True)
     arguments = ({"_id": "id"},) if method == "insert_one" else ({}, {"$set": {}})
 

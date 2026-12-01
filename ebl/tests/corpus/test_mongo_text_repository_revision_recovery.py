@@ -40,7 +40,9 @@ def matched_counts(
     matched_counts: List[int] = []
 
     def update_and_lose_the_first_reply(
-        query: Mapping[str, object], update: Mapping[str, object]
+        query: Mapping[str, object],
+        update: Mapping[str, object],
+        session: object = None,
     ) -> UpdateResult:
         result = raw_collection.update_one(query, update)
         matched_counts.append(result.matched_count)

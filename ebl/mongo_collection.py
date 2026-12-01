@@ -93,14 +93,14 @@ class MongoCollection:
         else:
             return result
 
-    def delete_one(self, query: dict, session: Session = None) -> None:
+    def delete_one(self, query: Document, session: Session = None) -> None:
         if not bool(query):
             raise ValueError("Empty Query for delete one not allowed")
         result = self.__get_collection().delete_one(query, session=session)
         if result.deleted_count == 0:
             raise self.__not_found_error()
 
-    def delete_many(self, query: dict, session: Session = None) -> None:
+    def delete_many(self, query: Document, session: Session = None) -> None:
         if not bool(query):
             raise ValueError("Empty Query for delete many not allowed")
         result = self.__get_collection().delete_many(query, session=session)

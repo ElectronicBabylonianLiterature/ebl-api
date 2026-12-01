@@ -1,5 +1,6 @@
 import os
 import uuid
+from typing import Iterator
 
 import attr
 import pytest
@@ -15,6 +16,7 @@ from ebl.fragmentarium.application.annotations_service import AnnotationsService
 from ebl.users.domain.user import Guest, User
 from ebl.users.infrastructure.auth0 import Auth0User
 from ebl.fragmentarium.web.annotations import AnnotationResource
+from ebl.tests.mongo_replica_set import transactional_client
 
 
 @pytest.fixture(scope="session")
@@ -35,6 +37,12 @@ def database(mongo_client: MongoClient):
     database = str(uuid.uuid4())
     yield mongo_client[database]
     mongo_client.drop_database(database)
+
+
+@pytest.fixture(scope="session")
+def transactional_mongo_client(mongo_client: MongoClient) -> Iterator[MongoClient]:
+    with transactional_client(mongo_client) as client:
+        yield client
 
 
 @pytest.fixture

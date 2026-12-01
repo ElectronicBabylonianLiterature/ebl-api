@@ -14,23 +14,16 @@ from ebl.tests.media.in_memory_media import (
     InMemoryMediaRepository,
     InMemoryRepresentationStore,
 )
-from ebl.tests.mongo_replica_set import transactional_client
 
 MediaRepositoryFactory = Callable[[Sequence[StoredMedia]], MediaRepository]
 RepresentationStoreFactory = Callable[[], MediaRepresentationStore]
 
 
-@pytest.fixture(scope="session")
-def media_mongo_client(mongo_client: MongoClient) -> Iterator[MongoClient]:
-    with transactional_client(mongo_client) as client:
-        yield client
-
-
 @pytest.fixture
-def media_database(media_mongo_client: MongoClient) -> Iterator[Database]:
-    database = media_mongo_client[f"media_test_{uuid4().hex}"]
+def media_database(transactional_mongo_client: MongoClient) -> Iterator[Database]:
+    database = transactional_mongo_client[f"media_test_{uuid4().hex}"]
     yield database
-    media_mongo_client.drop_database(database.name)
+    transactional_mongo_client.drop_database(database.name)
 
 
 @pytest.fixture
