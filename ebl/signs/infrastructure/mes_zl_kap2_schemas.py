@@ -1,3 +1,5 @@
+from typing import Any
+
 from marshmallow import EXCLUDE, Schema, fields, post_load
 
 from ebl.signs.domain.mes_zl_kap2 import MesZlKap2Entry
@@ -17,5 +19,5 @@ class MesZlKap2DocumentSchema(Schema):
     aliases = fields.List(fields.String(), required=True)
 
     @post_load
-    def make_entry(self, data: dict, **kwargs) -> MesZlKap2Entry:
+    def make_entry(self, data: dict[str, Any], **kwargs: Any) -> MesZlKap2Entry:
         return MesZlKap2Entry(data["number"], data["text"])

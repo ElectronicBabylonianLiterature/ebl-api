@@ -1,4 +1,4 @@
-from typing import Mapping, Sequence, cast
+from typing import Any, Mapping, Sequence, cast
 
 from pymongo.database import Database
 
@@ -10,13 +10,14 @@ from ebl.signs.infrastructure.mes_zl_kap2_schemas import MesZlKap2DocumentSchema
 COLLECTION = "meszl_kap2"
 
 
-def load_entry(document: Mapping) -> MesZlKap2Entry:
+def load_entry(document: Mapping[str, Any]) -> MesZlKap2Entry:
     return cast(MesZlKap2Entry, MesZlKap2DocumentSchema().load(document))
 
 
 class MongoMesZlKap2Repository(MesZlKap2Repository):
     def __init__(self, database: Database) -> None:
         self._collection = MongoCollection(database, COLLECTION)
+        self._collection.create_index("aliases")
 
     def find_by_numbers(self, numbers: Sequence[str]) -> Sequence[MesZlKap2Entry]:
         keys = list(dict.fromkeys(numbers))
@@ -25,11 +26,13 @@ class MongoMesZlKap2Repository(MesZlKap2Repository):
         by_number: dict[str, MesZlKap2Entry] = {}
         by_alias: dict[str, MesZlKap2Entry] = {}
         for document in self._collection.find_many(
-            {"$or": [{"_id": {"$in": keys}}, {"aliases": {"$in": keys}}]}
+            {"$or": [{"_id": {"$in": keys}}, {"aliases": {"$in": keys}}]},
+            sort=[("_id", 1)],
         ):
             entry = load_entry(document)
             by_number[entry.number] = entry
-            by_alias.update((alias, entry) for alias in document["aliases"])
+            for alias in document["aliases"]:
+                by_alias.setdefault(alias, entry)
         entries_by_key = {**by_alias, **by_number}
         unique: dict[str, MesZlKap2Entry] = {}
         for key in keys:

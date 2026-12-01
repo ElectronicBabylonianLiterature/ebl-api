@@ -140,8 +140,9 @@ class MongoSignRepository(SignRepository):
         return self._load_signs(cursor)
 
     def search_by_lists_name(self, name: str, number: str) -> Sequence[Sign]:
+        spellings = [number.replace("\u2032", "'"), number.replace("'", "\u2032")]
         cursor = self._collection.find_many(
-            {"lists": {"$elemMatch": {"name": name, "number": number}}}
+            {"lists": {"$elemMatch": {"name": name, "number": {"$in": spellings}}}}
         )
         return self._load_signs(cursor)
 
