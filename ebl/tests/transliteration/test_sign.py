@@ -35,7 +35,7 @@ def test_sort_keys():
     assert sort_keys.neo_babylonian_offset == [1, 2]
 
 
-def test_fossey():
+def test_fossey() -> None:
     fossey = Fossey(
         405,
         25728,
@@ -68,7 +68,7 @@ def test_fossey():
     )
 
 
-def test_sign():
+def test_sign() -> None:
     name = SignName("KUR")
     lists = (SignListRecord("FOO", "123"),)
     values = (Value("kur", 8), Value("ruk"))

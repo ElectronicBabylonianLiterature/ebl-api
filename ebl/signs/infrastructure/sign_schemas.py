@@ -61,7 +61,7 @@ class FosseyKingSchema(Schema):
     is_uncertain = fields.Boolean(load_default=False, data_key="isUncertain")
 
     @post_load
-    def make_king(self, data: Dict[str, Any], **kwargs) -> FosseyKing:
+    def make_king(self, data: Dict[str, Any], **kwargs: Any) -> FosseyKing:
         return FosseyKing(**data)
 
 

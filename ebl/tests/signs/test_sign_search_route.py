@@ -1,14 +1,17 @@
 import copy
+from typing import cast
 
 import attr
 import falcon
+from falcon import testing
 import pytest
 
+from ebl.transliteration.application.sign_repository import SignRepository
 from ebl.signs.infrastructure.mongo_sign_repository import SignDtoSchema
 from ebl.transliteration.domain.sign import Sign, SignName, Fossey
 
 
-def test_signs_get(client, sign_repository):
+def test_signs_get(client: testing.TestClient, sign_repository: SignRepository) -> None:
     sign = Sign(
         name=SignName("test"),
         fossey=[
@@ -21,7 +24,7 @@ def test_signs_get(client, sign_repository):
         ],
     )
     sign_repository.create(sign)
-    result = client.simulate_get(f"/signs/{sign.name}")
+    result = cast(testing.Result, client.simulate_get(f"/signs/{sign.name}"))
 
     assert result.json == SignDtoSchema().dump(
         attr.evolve(

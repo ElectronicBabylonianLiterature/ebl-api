@@ -36,7 +36,7 @@ def test_logogram_schema():
     assert LogogramSchema().dump(logogram) == data
 
 
-def test_fossey_schema():
+def test_fossey_schema() -> None:
     data = {
         "page": 405,
         "number": 25728,
