@@ -1,40 +1,20 @@
-import base64
-from typing import cast
+from falcon import Request, Response
 
-import attr
-from cairosvg import svg2png
 from ebl.errors import DataError
 from ebl.signs.infrastructure.mongo_sign_repository import SignDtoSchema
 from ebl.transliteration.application.sign_repository import SignRepository
+from ebl.transliteration.domain.sign import SignName
 from ebl.transliteration.domain.atf_parsers.lark_parser_errors import (
     LINE_PARSE_ERRORS,
 )
 
 
 class SignsResource:
-    def __init__(self, signs: SignRepository):
+    def __init__(self, signs: SignRepository) -> None:
         self._signs = signs
 
-    def on_get(self, _req, resp, sign_name):
-        sign = self._signs.find(sign_name)
-        fosseysBase64 = []
-        for fossey in sign.fossey:
-            svg = fossey.sign
-            if svg != "":
-                binary = cast(
-                    bytes,
-                    svg2png(
-                        bytestring=svg,
-                        output_height=100,
-                        parent_width=200,
-                        parent_height=200,
-                    ),
-                )
-                b64 = base64.b64encode(binary).decode("utf-8")
-                fosseysBase64.append(attr.evolve(fossey, sign=b64))
-            else:
-                fosseysBase64.append(fossey)
-        resp.media = SignDtoSchema().dump(attr.evolve(sign, fossey=fosseysBase64))
+    def on_get(self, _request: Request, response: Response, sign_name: str) -> None:
+        response.media = SignDtoSchema().dump(self._signs.find(SignName(sign_name)))
 
 
 class SignsListResource:

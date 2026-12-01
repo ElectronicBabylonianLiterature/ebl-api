@@ -31,6 +31,12 @@ class Logogram:
 
 
 @attr.s(frozen=True, auto_attribs=True)
+class FosseyKing:
+    order_global: float
+    is_uncertain: bool = False
+
+
+@attr.s(frozen=True, auto_attribs=True)
 class Fossey:
     page: int = 0
     number: int = 0
@@ -42,9 +48,9 @@ class Fossey:
     museum_number: Optional[MuseumNumber] = None
     external_project: str = ""
     notes: str = ""
-    date: str = ""
     transliteration: str = ""
     sign: str = ""
+    king: Optional[FosseyKing] = None
 
 
 @attr.s(frozen=True, auto_attribs=True)
