@@ -52,9 +52,11 @@ class Auth0User(User):
         for scope in dict.fromkeys(scope_tokens + permission_tokens):
             if scope.startswith(prefix) and scope.endswith(suffix):
                 try:
-                    scopes.append(Scope.from_string(scope))
+                    parsed = Scope.from_string(scope)
                 except ValueError:
                     continue
+                if str(parsed) == scope:
+                    scopes.append(parsed)
 
         return scopes
 
