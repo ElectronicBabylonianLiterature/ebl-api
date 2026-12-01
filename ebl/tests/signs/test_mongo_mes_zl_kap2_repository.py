@@ -72,8 +72,8 @@ def test_an_entry_number_beats_an_alias(
 ) -> None:
     database[COLLECTION].insert_many(
         [
-            {"_id": "2", "text": "2\tTarget.", "aliases": ["2a"]},
             {"_id": "2a", "text": "2a\tOwn entry.", "aliases": []},
+            {"_id": "3", "text": "3\tClaims the alias.", "aliases": ["2a"]},
         ]
     )
     assert mes_zl_kap2_repository.find_by_numbers(["2a"]) == [
