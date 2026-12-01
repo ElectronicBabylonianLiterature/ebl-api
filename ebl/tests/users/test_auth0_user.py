@@ -190,3 +190,10 @@ def test_get_scopes_without_scope_claim_uses_permissions_only():
     )
 
     assert user.get_scopes() == [Scope.TRANSLITERATE_FRAGMENTS]
+
+
+@pytest.mark.parametrize("token", ["read:meszl", "read:CAIC"])
+def test_get_scopes_requires_the_exact_scope(token: str) -> None:
+    user = Auth0User({"permissions": [token]}, create_default_profile)
+
+    assert user.get_scopes() == []

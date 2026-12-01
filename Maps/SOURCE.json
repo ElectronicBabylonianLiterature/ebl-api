@@ -1,12 +1,18 @@
 {
   "schemaVersion": 1,
   "description": "Excavation GIS layers and working findspot spreadsheets retained from the reviewed map artifact source set.",
-  "origin": "Existing files introduced in eBL backend PR 810; original supplied paths are recorded per file.",
+  "origin": "Archaeological reports from the Archive of Mesopotamian Archaeological Reports (AMAR), Stony Brook University, for most or all of the underlying sources as reported by the project lead. GIS layers were independently reconstructed by the project. Original supplied paths are recorded per file.",
   "rights": {
-    "status": "maintainer-confirmation-pending",
-    "owner": null,
-    "license": null,
-    "note": "Public-source research on 2026-11-17 did not verify a redistribution grant for these exact GIS and ODS inputs. Maintainer confirmation remains required before merge; see LICENSING-RESEARCH.json."
+    "status": "maintainer-approved",
+    "owner": "Electronic Babylonian Library research contributors (eBL-held rights only; individual legal rights holders not independently established)",
+    "license": "CC-BY-NC-SA-4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    "legalCode": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode",
+    "attribution": "Electronic Babylonian Library (eBL) research contributors; cite the original archaeological publications for each site.",
+    "approvalDate": "2026-12-01",
+    "approvedBy": "Enrique Jiménez (eBL project lead)",
+    "note": "The license applies only to eBL's licensable research contributions, including independently reconstructed GIS data and their derivatives. It does not license AMAR scans, original publications or third-party rights. Preserve source attribution, indicate modifications and apply the license terms to covered adaptations.",
+    "notice": "LICENSE.txt"
   },
   "licenseResearch": "LICENSING-RESEARCH.json",
   "files": [
@@ -129,6 +135,39 @@
       "path": "uruk/uruk-tafeln-2025-07-24.ods",
       "originalPath": "Uruk Tafeln aktualisiert 24-07-25.ods",
       "sha256": "b84c2ea42346d4fdcece2c8dafe0e504c7cc33dfd74042fbe57dd399d7ce862f"
+    }
+  ],
+  "sourceArchive": {
+    "name": "Archive of Mesopotamian Archaeological Reports (AMAR)",
+    "url": "https://commons.library.stonybrook.edu/amar/",
+    "provenanceStatus": "maintainer-reported; most or all underlying publications",
+    "sourceRights": "AMAR's collection-level digital-file redistribution restriction and publication-specific rights notices remain applicable to original source material; no AMAR scan or third-party copyright is relicensed."
+  },
+  "publications": [
+    {
+      "site": "ASSUR",
+      "reference": "andrae1938assur@beilage",
+      "publication": "Walter Andrae, Das wiedererstandene Assur (1938)",
+      "archiveRecord": "https://commons.library.stonybrook.edu/amar/440/",
+      "status": "catalogue-match; exact map edition and contributors not independently verified"
+    },
+    {
+      "site": "KALHU",
+      "reference": "RN2323@201",
+      "status": "publication identification pending"
+    },
+    {
+      "site": "NIPPUR",
+      "reference": "RN2747@pl5",
+      "status": "publication identification pending"
+    },
+    {
+      "site": "URUK",
+      "reference": "eichmann1989uruk@Abb2",
+      "publication": "Ricardo Eichmann, Uruk, die Stratigraphie (1989)",
+      "archiveRecord": "https://commons.library.stonybrook.edu/amar/257/",
+      "relatedRecord": "https://commons.library.stonybrook.edu/amar/552/",
+      "status": "catalogue-match; exact figure and contributors not independently verified"
     }
   ]
 }

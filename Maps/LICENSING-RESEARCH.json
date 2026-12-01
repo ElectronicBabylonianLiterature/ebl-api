@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedOn": "2026-11-17",
-  "decision": "asset-specific-redistribution-permission-not-verified",
+  "decision": "project-lead-approved-data-license-with-third-party-rights-excluded",
   "scope": [
     "The 24 GIS sidecar and ODS files inventoried in Maps/SOURCE.json.",
     "The findspot/site membership snapshot documented in scripts/maps/data/SOURCE.json.",
@@ -48,6 +48,23 @@
       "licenseResponseHeaderFound": false,
       "licenseLinkHeaderFound": false,
       "assessment": "Public availability is documented. No licence declaration was found in the inspected response headers; that observation is not a permission grant."
+    },
+    {
+      "id": "amar-collection",
+      "url": "https://commons.library.stonybrook.edu/amar/",
+      "observedLicense": null,
+      "assessment": "Collection-level restrictions on distributing original digital files do not establish an open license for those files. Project lead reports independent GIS reconstruction; eBL's own contributions are licensed separately."
+    },
+    {
+      "id": "amar-assur",
+      "url": "https://commons.library.stonybrook.edu/amar/440/",
+      "assessment": "Publication-level noncommercial notice; not a Creative Commons grant."
+    },
+    {
+      "id": "amar-uruk",
+      "url": "https://commons.library.stonybrook.edu/amar/257/",
+      "relatedUrl": "https://commons.library.stonybrook.edu/amar/552/",
+      "assessment": "Publication-level noncommercial notices; not a Creative Commons grant."
     }
   ],
   "embeddedEvidence": {
@@ -68,7 +85,50 @@
     "citationAssessment": "These are bibliographic pointers recorded in the ODS map column. They are not treated as grants to redistribute the source plans or traced geometry.",
     "dataIntegrity": "The source-file SHA-256 inventory and the membership snapshot remain unchanged."
   },
-  "remainingConfirmation": {
+  "priorDecision": "asset-specific-redistribution-permission-not-verified",
+  "updatedOn": "2026-12-01",
+  "maintainerApproval": {
+    "date": "2026-12-01",
+    "approvedBy": "Enrique Jiménez (eBL project lead)",
+    "evidence": "Reported by the implementing maintainer in the project licensing discussion; AMAR supplied most or all of the underlying archaeological reports, the GIS layers were independently reconstructed, and the proposed CC BY-NC-SA 4.0 licensing of the eBL research data was approved.",
+    "scope": "eBL-created GIS layers, tablet spreadsheets, findspot membership snapshot and generated map data, insofar as eBL has the rights to license them."
+  },
+  "licenseDecision": {
+    "license": "CC-BY-NC-SA-4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    "legalCode": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode",
+    "softwareLicense": "MIT",
+    "notice": "Maps/LICENSE.txt",
+    "originalPublicationsExcluded": true
+  },
+  "publications": [
+    {
+      "site": "ASSUR",
+      "reference": "andrae1938assur@beilage",
+      "publication": "Walter Andrae, Das wiedererstandene Assur (1938)",
+      "archiveRecord": "https://commons.library.stonybrook.edu/amar/440/",
+      "status": "catalogue-match; exact map edition and contributors not independently verified"
+    },
+    {
+      "site": "KALHU",
+      "reference": "RN2323@201",
+      "status": "publication identification pending"
+    },
+    {
+      "site": "NIPPUR",
+      "reference": "RN2747@pl5",
+      "status": "publication identification pending"
+    },
+    {
+      "site": "URUK",
+      "reference": "eichmann1989uruk@Abb2",
+      "publication": "Ricardo Eichmann, Uruk, die Stratigraphie (1989)",
+      "archiveRecord": "https://commons.library.stonybrook.edu/amar/257/",
+      "relatedRecord": "https://commons.library.stonybrook.edu/amar/552/",
+      "status": "catalogue-match; exact figure and contributors not independently verified"
+    }
+  ],
+  "historicalRemainingConfirmation": {
     "scope": "Each GIS source family, the four spreadsheets and the API-derived snapshot; include the intended generated map/export outputs.",
     "evidenceNeeded": [
       "An authoritative source-specific licence or written redistribution permission.",
@@ -77,5 +137,14 @@
     ],
     "mergeHold": "Retain the maintainer permission/licensing prerequisite on PR #810 until this evidence is recorded.",
     "contactStatus": "No third party was contacted and no permission was inferred or invented."
+  },
+  "followUp": {
+    "maintainerPrerequisite": "Project lead approval reported on 2026-12-01; submit this documentation for maintainer re-review. No third-party rights or legal chain of title independently verified.",
+    "remainingProvenance": [
+      "Resolve RN2323 and RN2747 to exact publications.",
+      "Retain source citations and provenance when redistributing generated map data; carry the data notice into descendant backend and frontend distributions.",
+      "If separately protected third-party content is identified, confirm its rights or exclude it before redistribution."
+    ],
+    "contactStatus": "No third party contacted; approval is reported by the implementing maintainer."
   }
 }

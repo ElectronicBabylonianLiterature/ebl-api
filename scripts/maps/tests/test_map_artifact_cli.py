@@ -80,6 +80,7 @@ def test_generator_modules_execute_main_guard(
     ]
     arguments.extend(["--site", "ASSUR"])
     monkeypatch.setattr(sys, "argv", arguments)
+    monkeypatch.delitem(sys.modules, module_name, raising=False)
 
     with pytest.raises(SystemExit) as result:
         runpy.run_module(module_name, run_name="__main__")

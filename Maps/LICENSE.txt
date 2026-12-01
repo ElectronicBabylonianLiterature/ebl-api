@@ -1,0 +1,15 @@
+eBL archaeological map research data — CC BY-NC-SA 4.0
+
+The Electronic Babylonian Library (eBL) research contributors' rights in the independently reconstructed GIS layers and working tablet spreadsheets inventoried in Maps/SOURCE.json, the projected findspot/site membership snapshot in scripts/maps/data/map_site_membership.v1.json, and the generated map geometries, mappings and curation data derived from these inputs are licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International license, to the extent eBL has authority to license those rights.
+
+License: https://creativecommons.org/licenses/by-nc-sa/4.0/
+Full legal code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+SPDX identifier: CC-BY-NC-SA-4.0
+
+Attribution: Electronic Babylonian Library (eBL) research contributors, archaeological map and findspot data. Preserve source citations and dataset provenance (see Maps/SOURCE.json and scripts/maps/data/SOURCE.json), the license notice and link; indicate modifications. Covered adaptations must comply with the applicable ShareAlike terms. For the membership snapshot, credit the eBL findspot registry (https://www.ebl.lmu.de/api/findspots).
+
+Underlying archaeological publications are cited in Maps/SOURCE.json. Most or all were sourced through the Archive of Mesopotamian Archaeological Reports (AMAR), Stony Brook University (https://commons.library.stonybrook.edu/amar/), as reported by the project lead. The original reports, scans and other third-party rights are not licensed by this notice. No permission to redistribute AMAR digital files is granted here.
+
+The repository's root MIT LICENSE continues to apply to software and associated software documentation. This separate data license does not change it.
+
+Project lead approval reported 2026-12-01. See Maps/LICENSING-RESEARCH.json for the decision, attribution and scope limitations.
