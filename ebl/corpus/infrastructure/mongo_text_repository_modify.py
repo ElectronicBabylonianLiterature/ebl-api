@@ -23,6 +23,7 @@ from ebl.corpus.infrastructure.mongo_text_repository_base import (
 )
 from ebl.corpus.domain.chapter_revision import chapter_revision_conflict
 from ebl.errors import NotFoundError
+from ebl.mongo_collection import Update
 from ebl.transliteration.application.storage_serialization import (
     storage_serialization,
 )
@@ -87,11 +88,11 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
         self._create_chapter_indexes()
 
     def create(self, text: Text) -> None:
-        self._texts.insert_one(TextSchema(exclude=["chapters"]).dump(text))
+        self._texts.insert_one(cast(dict, TextSchema(exclude=["chapters"]).dump(text)))
 
     def create_chapter(self, chapter: Chapter) -> None:
         with storage_serialization():
-            document = ChapterSchema().dump(chapter)
+            document = cast(dict, ChapterSchema().dump(chapter))
         self._chapters.insert_one(document)
 
     def _create_update(self, chapter: Chapter, revision: str) -> dict:
@@ -138,7 +139,7 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
         )
 
     def _update_at_revision(
-        self, id_: ChapterId, revision: str, create_update: Callable[[str], object]
+        self, id_: ChapterId, revision: str, create_update: Callable[[str], Update]
     ) -> str:
         new_revision = str(ObjectId())
         try:
