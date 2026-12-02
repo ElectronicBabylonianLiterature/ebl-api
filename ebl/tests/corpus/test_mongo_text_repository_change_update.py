@@ -12,6 +12,7 @@ from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
 from ebl.corpus.infrastructure.mongo_text_repository_base import REVISION_FIELD
 from ebl.corpus.infrastructure.queries import chapter_id_query
 from ebl.errors import ConflictError
+from ebl.mongo_collection import Session, Update
 from ebl.tests.corpus.chapter_change_cases import (
     CHANGE_CASES,
     RANDOM_LINE_COUNT,
@@ -32,8 +33,6 @@ from ebl.tests.corpus.lines_edit_support import STALE_REVISION, find_stored_chap
 from ebl.tests.corpus.reference_save_support import ChapterCopies
 from ebl.transliteration.application.sign_repository import SignRepository
 
-Update = Mapping[str, object]
-
 
 @pytest.fixture
 def chapter(store_editable_chapter: Callable[[Chapter], Chapter]) -> Chapter:
@@ -52,9 +51,11 @@ def updates(
     updates: List[Sequence[object]] = []
     update_one = text_repository._chapters.update_one
 
-    def record_update(query: Mapping[str, object], update: object) -> object:
+    def record_update(
+        query: Mapping[str, object], update: Update, session: Session = None
+    ) -> object:
         updates.append((query, update))
-        return update_one(query, update)
+        return update_one(query, update, session)
 
     monkeypatch.setattr(text_repository._chapters, "update_one", record_update)
     return updates

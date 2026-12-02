@@ -6,7 +6,7 @@ from ebl.corpus.application.schemas import (
     TextSchema,
 )
 from ebl.corpus.domain.chapter import Chapter, ChapterId
-from ebl.corpus.domain.chapter_change import KEEP_NOTHING, KeptContent
+from ebl.corpus.domain.chapter_change import KEEP_NOTHING, LINES_FIELD, KeptContent
 from ebl.corpus.domain.line import Line
 from ebl.corpus.domain.text import Text
 from ebl.corpus.infrastructure.chapter_update_pipeline import (
@@ -23,7 +23,7 @@ from ebl.corpus.infrastructure.mongo_text_repository_base import (
 )
 from ebl.corpus.domain.chapter_revision import chapter_revision_conflict
 from ebl.errors import NotFoundError
-from ebl.mongo_collection import Update
+from ebl.mongo_collection import Session, Update
 from ebl.transliteration.application.storage_serialization import (
     storage_serialization,
 )
@@ -86,6 +86,7 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
     def create_indexes(self) -> None:
         self._create_text_indexes()
         self._create_chapter_indexes()
+        self._chapter_lines.create_indexes()
 
     def create(self, text: Text) -> None:
         self._texts.insert_one(cast(dict, TextSchema(exclude=["chapters"]).dump(text)))
@@ -93,7 +94,12 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
     def create_chapter(self, chapter: Chapter) -> None:
         with storage_serialization():
             document = cast(dict, ChapterSchema().dump(chapter))
-        self._chapters.insert_one(document)
+
+        def write(session: Session) -> None:
+            self._chapters.insert_one(document, session)
+            self._chapter_lines.replace(chapter.id_, chapter.lines, session)
+
+        self._write_chapter(write)
 
     def _create_update(self, chapter: Chapter, revision: str) -> dict:
         with storage_serialization():
@@ -113,9 +119,13 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
 
     def update(self, id_: ChapterId, chapter: Chapter) -> str:
         revision = str(ObjectId())
-        self._chapters.update_one(
-            chapter_id_query(id_), self._create_update(chapter, revision)
-        )
+        update = self._create_update(chapter, revision)
+
+        def write(session: Session) -> None:
+            self._chapters.update_one(chapter_id_query(id_), update, session)
+            self._chapter_lines.replace(id_, chapter.lines, session)
+
+        self._write_chapter(write)
         return revision
 
     def update_at_revision(
@@ -125,27 +135,56 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
         revision: str,
         kept: KeptContent = KEEP_NOTHING,
     ) -> str:
+        def write_lines(session: Session) -> None:
+            if LINES_FIELD not in kept.fields:
+                self._chapter_lines.change(id_, chapter.lines, kept.line_runs, session)
+
         return self._update_at_revision(
             id_,
             revision,
             lambda new_revision: create_chapter_update(chapter, kept, new_revision),
+            write_lines,
         )
 
     def update_lines_at_revision(
         self, id_: ChapterId, lines: Mapping[int, Line], revision: str
     ) -> str:
         return self._update_at_revision(
-            id_, revision, lambda new_revision: create_lines_update(lines, new_revision)
+            id_,
+            revision,
+            lambda new_revision: create_lines_update(lines, new_revision),
+            lambda session: self._chapter_lines.replace_positions(id_, lines, session),
         )
 
     def _update_at_revision(
-        self, id_: ChapterId, revision: str, create_update: Callable[[str], Update]
+        self,
+        id_: ChapterId,
+        revision: str,
+        create_update: Callable[[str], Update],
+        write_lines: Callable[[Session], None],
     ) -> str:
         new_revision = str(ObjectId())
+
+        def write(session: Session) -> None:
+            self._update_chapter_at_revision(
+                id_, revision, create_update(new_revision), new_revision, session
+            )
+            write_lines(session)
+
+        self._write_chapter(write)
+        return new_revision
+
+    def _update_chapter_at_revision(
+        self,
+        id_: ChapterId,
+        revision: str,
+        update: Update,
+        new_revision: str,
+        session: Session,
+    ) -> None:
         try:
             self._chapters.update_one(
-                {**chapter_id_query(id_), **revision_query(revision)},
-                create_update(new_revision),
+                {**chapter_id_query(id_), **revision_query(revision)}, update, session
             )
         except NotFoundError as error:
             stored_revision = self.find_chapter_revision(id_)
@@ -153,4 +192,3 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
                 raise chapter_revision_conflict(
                     id_, revision, stored_revision
                 ) from error
-        return new_revision

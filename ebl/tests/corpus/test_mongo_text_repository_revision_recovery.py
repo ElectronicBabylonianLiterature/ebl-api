@@ -12,6 +12,7 @@ from ebl.corpus.domain.chapter_revision import LEGACY_REVISION
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
 from ebl.corpus.infrastructure.mongo_text_repository_base import REVISION_FIELD
 from ebl.errors import ConflictError
+from ebl.tests.corpus.chapter_lines_support import assert_chapter_lines_match
 from ebl.tests.corpus.lines_edit_support import (
     STALE_REVISION,
     find_stored_chapter,
@@ -74,6 +75,7 @@ def test_update_at_revision_confirms_an_update_whose_reply_was_lost(
     assert matched_counts == [1, 0]
     assert revision == find_stored_chapter(database, chapter)[REVISION_FIELD]
     assert text_repository.find_chapter(chapter.id_).lines == updated_chapter.lines
+    assert_chapter_lines_match(database, chapter.id_)
 
 
 def test_update_at_stale_revision_conflicts_after_a_lost_reply(
@@ -91,6 +93,7 @@ def test_update_at_stale_revision_conflicts_after_a_lost_reply(
 
     assert matched_counts == [0, 0]
     assert find_stored_chapter(database, chapter) == stored_chapter
+    assert_chapter_lines_match(database, chapter.id_)
 
 
 def test_null_revision_is_the_legacy_revision(

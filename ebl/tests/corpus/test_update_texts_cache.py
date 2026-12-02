@@ -17,8 +17,10 @@ from ebl.corpus import update_texts
 from ebl.corpus.application.corpus import Corpus
 from ebl.corpus.domain.chapter import Chapter
 from ebl.tests.corpus import test_chapter_cache_races
+from ebl.tests.corpus.chapter_lines_support import assert_chapter_lines_match
 from ebl.tests.corpus.support import create_chapter_url, simulate_get
 from ebl.transliteration.domain.atf import ATF_PARSER_VERSION
+from ebl.transliteration.infrastructure.collections import CHAPTER_LINES_COLLECTION
 
 
 cached_chapter = test_chapter_cache_races.cached_chapter
@@ -48,6 +50,7 @@ def test_batch_worker_invalidates_every_chapter_and_line_display(
     for endpoint in endpoints:
         assert simulate_get(client, endpoint).status == falcon.HTTP_OK
     assert database["cache"].count_documents({}) == 4
+    database[CHAPTER_LINES_COLLECTION].delete_many({})
 
     result = update_texts.update(cached_chapter.text_id)
 
@@ -57,6 +60,7 @@ def test_batch_worker_invalidates_every_chapter_and_line_display(
         assert batch_context.text_repository.find_chapter(
             chapter.id_
         ).parser_version == (ATF_PARSER_VERSION)
+        assert_chapter_lines_match(database, chapter.id_)
         assert database["chapter_cache_state"].find_one(
             {"_id": str(chapter.id_)}, projection={"epoch": 0, "pendingUntil": 0}
         ) == {
