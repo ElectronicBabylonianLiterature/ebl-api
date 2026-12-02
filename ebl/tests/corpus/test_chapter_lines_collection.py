@@ -1,8 +1,10 @@
+from typing import List
+
 import attr
 import pytest
 from pymongo.database import Database
 
-from ebl.corpus.domain.chapter import Chapter
+from ebl.corpus.domain.chapter import Chapter, ChapterId
 from ebl.corpus.domain.chapter_revision import LEGACY_REVISION
 from ebl.corpus.infrastructure.chapter_lines import (
     CHAPTER_ID_FIELDS,
@@ -10,6 +12,9 @@ from ebl.corpus.infrastructure.chapter_lines import (
     ChapterLines,
 )
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
+from ebl.corpus.infrastructure.mongo_text_repository_base import REVISION_FIELD
+from ebl.corpus.infrastructure.queries import chapter_id_query
+from ebl.mongo_collection import Session
 from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.tests.corpus.chapter_change_support import insert_line
 from ebl.tests.corpus.chapter_lines_support import (
@@ -18,7 +23,10 @@ from ebl.tests.corpus.chapter_lines_support import (
 )
 from ebl.tests.corpus.line_move_support import LINE_COUNT, create_move_chapter
 from ebl.tests.corpus.lines_edit_support import find_stored_chapter
-from ebl.transliteration.infrastructure.collections import CHAPTER_LINES_COLLECTION
+from ebl.transliteration.infrastructure.collections import (
+    CHAPTER_LINES_COLLECTION,
+    CHAPTERS_COLLECTION,
+)
 
 
 @pytest.fixture
@@ -98,8 +106,14 @@ def test_failed_line_write_rolls_back_the_chapter(
 ) -> None:
     stored_chapter = find_stored_chapter(transactional_database, chapter)
     stored_lines = find_collection_lines(transactional_database, chapter.id_)
+    revisions_in_transaction: List[object] = []
 
-    def fail(*_: object) -> None:
+    def fail(id_: ChapterId, _lines: object, _runs: object, session: Session) -> None:
+        document = transactional_database[CHAPTERS_COLLECTION].find_one(
+            chapter_id_query(id_), session=session
+        )
+        assert document is not None
+        revisions_in_transaction.append(document.get(REVISION_FIELD))
         raise RuntimeError("line write failed")
 
     monkeypatch.setattr(repository._chapter_lines, "change", fail)
@@ -109,16 +123,22 @@ def test_failed_line_write_rolls_back_the_chapter(
             chapter.id_, insert_line(chapter, 1).new, LEGACY_REVISION
         )
 
+    assert len(revisions_in_transaction) == 1
+    assert revisions_in_transaction[0] not in (None, stored_chapter.get(REVISION_FIELD))
     assert find_stored_chapter(transactional_database, chapter) == stored_chapter
     assert find_collection_lines(transactional_database, chapter.id_) == stored_lines
 
 
 def test_no_positions_write_nothing(database: Database) -> None:
     chapter = create_move_chapter()
+    chapter_lines = ChapterLines(database)
+    chapter_lines.replace(chapter.id_, chapter.lines, None)
+    stored_lines = find_collection_lines(database, chapter.id_)
 
-    ChapterLines(database).replace_positions(chapter.id_, {}, None)
+    chapter_lines.replace_positions(chapter.id_, {}, None)
 
-    assert find_collection_lines(database, chapter.id_) == []
+    assert stored_lines != []
+    assert find_collection_lines(database, chapter.id_) == stored_lines
 
 
 def test_create_indexes_adds_the_unique_line_index(
