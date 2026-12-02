@@ -7,10 +7,16 @@
   "replay": "Supply --response-file, --fetched-at and --etag to reproduce a snapshot from the same saved raw response and metadata. sourceRevision checksums raw response bytes before projection.",
   "knownSourceAmbiguity": "Findspot ID 1 occurs with both null and Umma membership. No site assignment is inferred from that ambiguity.",
   "rights": {
-    "status": "maintainer-confirmation-pending",
-    "owner": null,
-    "license": null,
-    "note": "The inspected public endpoint and project licence statements did not establish a redistribution grant for this snapshot. Maintainer confirmation remains required before merge; see the linked research record."
+    "status": "maintainer-approved",
+    "owner": "Electronic Babylonian Library research contributors (eBL-held rights only; individual legal rights holders not independently established)",
+    "license": "CC-BY-NC-SA-4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    "legalCode": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode",
+    "attribution": "Electronic Babylonian Library (eBL), findspot registry; source https://www.ebl.lmu.de/api/findspots; preserve snapshot provenance and indicate projection/modifications.",
+    "approvalDate": "2026-12-01",
+    "approvedBy": "Enrique Jiménez (eBL project lead)",
+    "note": "Maintainer-approved licensing of eBL-held rights in the projected findspot/site membership dataset. The API response's earlier absence of a license header is not a license grant; the project approval is the basis for this notice. No independent third-party rights are granted.",
+    "notice": "../../../Maps/LICENSE.txt"
   },
   "licenseResearch": "../../../Maps/LICENSING-RESEARCH.json"
 }

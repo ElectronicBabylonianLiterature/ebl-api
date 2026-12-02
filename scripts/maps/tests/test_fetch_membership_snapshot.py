@@ -147,6 +147,10 @@ def test_snapshot_module_executes_main_guard(
         ],
     )
 
+    monkeypatch.delitem(
+        sys.modules, "scripts.maps.fetch_membership_snapshot", raising=False
+    )
+
     with pytest.raises(SystemExit) as result:
         runpy.run_module("scripts.maps.fetch_membership_snapshot", run_name="__main__")
 

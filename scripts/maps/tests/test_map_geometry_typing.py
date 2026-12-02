@@ -1,4 +1,5 @@
 import runpy
+import sys
 import typing
 
 import pytest
@@ -16,6 +17,7 @@ def test_geospatial_type_annotations_resolve_with_development_crs(
 ) -> None:
     monkeypatch.setattr(typing, "TYPE_CHECKING", True)
 
-    namespace = runpy.run_module(module_name)
+    monkeypatch.delitem(sys.modules, module_name, raising=False)
+    namespace = runpy.run_module(module_name, alter_sys=True)
 
     assert namespace["CRS"].from_epsg(4326).to_epsg() == 4326

@@ -1,4 +1,5 @@
 import attr
+from typing import Optional
 from falcon_auth.backends import AuthBackend
 from falcon_caching import Cache
 
@@ -23,6 +24,7 @@ from ebl.fragmentarium.infrastructure.cropped_sign_images_repository import (
     MongoCroppedSignImagesRepository,
 )
 from ebl.lemmatization.application.suggestion_finder import LemmaRepository
+from ebl.signs.application.mes_zl_kap2_repository import MesZlKap2Repository
 from ebl.transliteration.application.parallel_line_injector import ParallelLineInjector
 from ebl.transliteration.application.sign_repository import SignRepository
 from ebl.transliteration.application.transliteration_query_factory import (
@@ -36,6 +38,10 @@ from ebl.dossiers.application.dossiers_repository import DossiersRepository
 from ebl.provenance.application.provenance_repository import ProvenanceRepository
 from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.realia.application.realia_repository import RealiaRepository
+from ebl.media.application.media_runtime import MediaRuntime
+from ebl.sumerian_dictionary.application.sumerian_word_repository import (
+    SumerianWordRepository,
+)
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -64,7 +70,10 @@ class Context:
     provenance_repository: ProvenanceRepository
     provenance_service: ProvenanceService
     realia_repository: RealiaRepository
+    sumerian_word_repository: SumerianWordRepository
+    mes_zl_kap2_repository: MesZlKap2Repository
     map_artifact_repository: MapArtifactRepository = attr.Factory(MapArtifactRepository)
+    media: Optional[MediaRuntime] = None
 
     def get_bibliography(self):
         return Bibliography(self.bibliography_repository, self.changelog)
