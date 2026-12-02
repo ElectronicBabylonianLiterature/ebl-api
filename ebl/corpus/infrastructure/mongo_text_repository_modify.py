@@ -19,9 +19,13 @@ from ebl.corpus.infrastructure.queries import (
 from ebl.corpus.infrastructure.mongo_text_repository_base import (
     REVISION_FIELD,
     MongoTextRepositoryBase,
+    chapter_not_found,
     revision_query,
 )
-from ebl.corpus.domain.chapter_revision import chapter_revision_conflict
+from ebl.corpus.domain.chapter_revision import (
+    LEGACY_REVISION,
+    chapter_revision_conflict,
+)
 from ebl.errors import NotFoundError
 from ebl.mongo_collection import Session, Update
 from ebl.transliteration.application.storage_serialization import (
@@ -187,8 +191,20 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
                 {**chapter_id_query(id_), **revision_query(revision)}, update, session
             )
         except NotFoundError as error:
-            stored_revision = self.find_chapter_revision(id_)
+            stored_revision = self._find_stored_revision(id_, session)
             if stored_revision != new_revision:
                 raise chapter_revision_conflict(
                     id_, revision, stored_revision
                 ) from error
+
+    def _find_stored_revision(self, id_: ChapterId, session: Session) -> str:
+        try:
+            document = self._chapters.find_one(
+                chapter_id_query(id_),
+                projection={REVISION_FIELD: True},
+                session=session,
+            )
+        except NotFoundError as error:
+            raise chapter_not_found(id_) from error
+        revision = document.get(REVISION_FIELD)
+        return LEGACY_REVISION if revision is None else revision
