@@ -10,6 +10,7 @@ from ebl.fragmentarium.web.annotations import AnnotationResource
 from ebl.fragmentarium.web.edition import EditionResource
 from ebl.fragmentarium.web.findspots import FindspotResource
 from ebl.fragmentarium.web.findspot_map_data import FindspotMapDataResource
+from ebl.fragmentarium.web.findspot_map_location import FindspotMapLocationResource
 from ebl.fragmentarium.web.folio_pager import FolioPagerResource
 from ebl.fragmentarium.web.folios import FoliosResource
 from ebl.fragmentarium.web.fragment_genre import FragmentGenreResource
@@ -155,14 +156,15 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
     folios = FoliosResource(finder)
     chapters = ChaptersByFragmentResource(corpus, finder)
     findspots = FindspotResource(context.findspot_repository)
-    findspot_map_data = FindspotMapDataResource(
-        FindspotMapDataService(
-            context.findspot_repository,
-            context.fragment_repository,
-            context.map_artifact_repository,
-        ),
-        provenance_service,
+    findspot_map_service = FindspotMapDataService(
+        context.findspot_repository,
+        context.fragment_repository,
+        context.map_artifact_repository,
     )
+    findspot_map_data = FindspotMapDataResource(
+        findspot_map_service, provenance_service
+    )
+    findspot_map_location = FindspotMapLocationResource(findspot_map_service)
 
     all_fragments = FragmentsListResource(context.fragment_repository)
     all_signs = make_all_fragment_signs_resource(
@@ -211,6 +213,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
         ("/fragments/colophon-names", colophon_names),
         ("/findspots", findspots),
         ("/findspots/map-data", findspot_map_data),
+        ("/findspots/{findspot_id}/map-location", findspot_map_location),
         ("/fragments/{number}/scopes", scopes),
         ("/fragments/{number}/named-entities", named_entities),
     ]
