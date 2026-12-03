@@ -13,6 +13,7 @@ from ebl.fragmentarium.application.map_artifact_storage import (
 from ebl.fragmentarium.application.map_location_schema import MapLocationSchema
 from ebl.fragmentarium.application.map_json import is_bson_int64, load_strict_json
 from ebl.fragmentarium.application.map_paths import MAP_DATA_DIR
+from ebl.fragmentarium.application.map_polygon_inventory import validated_polygon_ids
 from ebl.fragmentarium.application.map_site_config import SITE_NAMES
 from ebl.fragmentarium.domain.map_location import MapLocation
 
@@ -106,20 +107,7 @@ class MapArtifactRepository:
         inventory = load_strict_json(raw, filename)
         if not isinstance(inventory, list):
             raise ValueError(f"Polygon inventory for {site_id} must be a JSON array.")
-        polygon_ids: set[str] = set()
-        for record in inventory:
-            if not isinstance(record, dict) or record.get("siteId") != site_id:
-                raise ValueError(
-                    f"Polygon inventory entry has the wrong site for {site_id}."
-                )
-            polygon_id = record.get("polygonId")
-            if (
-                not isinstance(polygon_id, str)
-                or not polygon_id.strip()
-                or polygon_id in polygon_ids
-            ):
-                raise ValueError(f"Invalid polygon identity in {site_id} inventory.")
-            polygon_ids.add(polygon_id)
+        polygon_ids = validated_polygon_ids(inventory, site_id)
         for findspot_id, row in locations.items():
             if not polygon_ids.issuperset(row.location.polygon_ids):
                 raise ValueError(
