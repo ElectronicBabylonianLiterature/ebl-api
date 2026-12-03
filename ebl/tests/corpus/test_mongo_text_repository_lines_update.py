@@ -11,7 +11,9 @@ from ebl.corpus.domain.chapter_revision import LEGACY_REVISION
 from ebl.corpus.domain.line import Line
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
 from ebl.corpus.infrastructure.mongo_text_repository_base import REVISION_FIELD
+from ebl.mongo_collection import Session, Update
 from ebl.errors import ConflictError, NotFoundError
+from ebl.tests.corpus.chapter_lines_support import assert_chapter_lines_match
 from ebl.tests.corpus.chapter_change_support import FIRST_EDITED_NUMBER, edit_line
 from ebl.tests.corpus.line_annotation_support import (
     ANNOTATION_LINE_COUNT,
@@ -127,8 +129,10 @@ def test_lines_update_confirms_an_update_whose_reply_was_lost(
     update_one = text_repository._chapters.update_one
     line = edit(chapter, 0)
 
-    def update_and_lose_the_reply(query: Mapping[str, object], update: object) -> None:
-        update_one(query, update)
+    def update_and_lose_the_reply(
+        query: Mapping[str, object], update: Update, session: Session = None
+    ) -> None:
+        update_one(query, update, session)
         raise NotFoundError("chapter not found.")
 
     monkeypatch.setattr(
@@ -141,6 +145,7 @@ def test_lines_update_confirms_an_update_whose_reply_was_lost(
 
     assert revision == find_stored_chapter(database, chapter)[REVISION_FIELD]
     assert text_repository.find_chapter(chapter.id_).lines[0] == line
+    assert_chapter_lines_match(database, chapter.id_)
 
 
 @pytest.mark.parametrize(

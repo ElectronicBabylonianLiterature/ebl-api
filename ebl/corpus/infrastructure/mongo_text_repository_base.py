@@ -1,12 +1,18 @@
+from functools import cached_property
+from typing import Callable, Optional, TypeVar
+
 from ebl.bibliography.infrastructure.bibliography import MongoBibliographyRepository
+from pymongo.client_session import ClientSession
 from pymongo.database import Database
 from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.corpus.application.text_repository import TextRepository
 from ebl.corpus.domain.chapter import ChapterId
 from ebl.corpus.domain.text import TextId
 from ebl.corpus.domain.chapter_revision import LEGACY_REVISION
+from ebl.corpus.infrastructure.chapter_lines import ChapterLines
 from ebl.errors import NotFoundError
 from ebl.mongo_collection import MongoCollection
+from ebl.mongo_transaction import run_in_transaction, supports_transactions
 from ebl.transliteration.infrastructure.collections import (
     CHAPTERS_COLLECTION,
     TEXTS_COLLECTION,
@@ -26,6 +32,7 @@ def line_not_found(id_: ChapterId, number: int) -> Exception:
 
 
 REVISION_FIELD = "_cacheRevision"
+Result = TypeVar("Result")
 
 
 def revision_query(revision: str) -> dict:
@@ -36,7 +43,22 @@ class MongoTextRepositoryBase(TextRepository):
     def __init__(
         self, database: Database, provenance_service: ProvenanceService
     ) -> None:
+        self._database = database
         self._texts = MongoCollection(database, TEXTS_COLLECTION)
         self._chapters = MongoCollection(database, CHAPTERS_COLLECTION)
         self._provenance_service = provenance_service
         self._bibliography_repository = MongoBibliographyRepository(database)
+        self._chapter_lines = ChapterLines(database)
+
+    @cached_property
+    def _supports_transactions(self) -> bool:
+        return supports_transactions(self._database.client)
+
+    def _write_chapter(
+        self, operation: Callable[[Optional[ClientSession]], Result]
+    ) -> Result:
+        return (
+            run_in_transaction(self._database.client, operation)
+            if self._supports_transactions
+            else operation(None)
+        )
