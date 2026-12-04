@@ -38,8 +38,13 @@ def test_search_by_lists_name_accepts_both_prime_spellings(
         ("93a", "93A"),
         ("93A", "93a"),
         ("093a", "0093a"),
+        ("93", "0093"),
+        ("093", "00093"),
+        ("0093a", "093A"),
         ("7", "7"),
         ("0", "000"),
+        ("000", "0"),
+        ("93", " 93 "),
     ],
 )
 def test_search_by_lists_name_matches_lak_and_abz_loosely(

@@ -6,6 +6,7 @@ from pymongo.database import Database
 
 from ebl.errors import NotFoundError
 from ebl.mongo_collection import MongoCollection
+from ebl.signs.infrastructure.sign_list_number_query import list_number_query
 from ebl.signs.infrastructure.sign_unicode_lookup import get_unicode_from_atf
 from ebl.signs.infrastructure.sign_schemas import (
     COLLECTION,
@@ -24,24 +25,6 @@ __all__ = [
     "SignSchema",
     "get_unicode_from_atf",
 ]
-
-
-_LOOSE_NUMBER_LISTS = frozenset(["LAK", "ABZ"])
-_LOOSE_NUMBER = re.compile(r"0*(\d+)([A-Za-z]?)")
-
-
-def _number_query(name: str, number: str) -> Dict[str, Any]:
-    """An exact match (either prime spelling), or a loose one for LAK and ABZ.
-
-    In LAK and ABZ leading zeros are ignored and a trailing letter matches in
-    either case; a number without a letter also finds its lettered variants:
-    "93" and "093" find "093", "93a" and "93B", "93A" finds "93a"."""
-    loose = _LOOSE_NUMBER.fullmatch(number.strip())
-    if name in _LOOSE_NUMBER_LISTS and loose:
-        digits, letter = loose.groups()
-        suffix = f"[{letter.lower()}{letter.upper()}]" if letter else "[A-Za-z]?"
-        return {"$regex": f"^0*{digits}{suffix}$"}
-    return {"$in": [number.replace("\u2032", "'"), number.replace("'", "\u2032")]}
 
 
 class MongoSignRepository(SignRepository):
@@ -158,13 +141,8 @@ class MongoSignRepository(SignRepository):
         return self._load_signs(cursor)
 
     def search_by_lists_name(self, name: str, number: str) -> Sequence[Sign]:
-        cursor = self._collection.find_many(
-            {
-                "lists": {
-                    "$elemMatch": {"name": name, "number": _number_query(name, number)}
-                }
-            }
-        )
+        query = {"name": name, "number": list_number_query(name, number)}
+        cursor = self._collection.find_many({"lists": {"$elemMatch": query}})
         return self._load_signs(cursor)
 
     def search_include_homophones(self, reading: str) -> Sequence[Sign]:
