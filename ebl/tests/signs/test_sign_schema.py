@@ -51,6 +51,7 @@ def test_fossey_schema() -> None:
         "transliteration": "me-luḫ-ḫa",
         "sign": "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
         "king": {"orderGlobal": 104.0, "isUncertain": False},
+        "isCf": False,
     }
     fossey = Fossey(
         405,
@@ -70,6 +71,31 @@ def test_fossey_schema() -> None:
 
     assert FosseySchema().load(data) == fossey
     assert FosseySchema().dump(fossey) == data
+
+
+def test_fossey_schema_cf_without_cdli_number_and_external_project() -> None:
+    data = {
+        "page": 12,
+        "number": 345,
+        "suffix": "",
+        "reference": "",
+        "newEdition": "",
+        "secondaryLiterature": "",
+        "museumNumber": None,
+        "notes": "",
+        "transliteration": "",
+        "sign": "",
+        "isCf": True,
+    }
+    fossey = Fossey(page=12, number=345, is_cf=True)
+
+    assert FosseySchema().load(data) == fossey
+    assert FosseySchema().dump(fossey) == {
+        **data,
+        "cdliNumber": "",
+        "externalProject": "",
+        "king": None,
+    }
 
 
 def test_fossey_schema_without_king_ignores_the_old_date() -> None:

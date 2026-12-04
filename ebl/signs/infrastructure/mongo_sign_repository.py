@@ -26,6 +26,24 @@ __all__ = [
 ]
 
 
+LOOSE_NUMBER_LISTS = frozenset(["LAK", "ABZ"])
+LOOSE_NUMBER = re.compile(r"0*(\d+)([A-Za-z]?)")
+
+
+def number_query(name: str, number: str) -> Dict[str, Any]:
+    """An exact match (either prime spelling), or a loose one for LAK and ABZ.
+
+    In LAK and ABZ leading zeros are ignored and a trailing letter matches in
+    either case; a number without a letter also finds its lettered variants:
+    "93" and "093" find "093", "93a" and "93B", "93A" finds "93a"."""
+    loose = LOOSE_NUMBER.fullmatch(number.strip())
+    if name in LOOSE_NUMBER_LISTS and loose:
+        digits, letter = loose.groups()
+        suffix = f"[{letter.lower()}{letter.upper()}]" if letter else "[A-Za-z]?"
+        return {"$regex": f"^0*{digits}{suffix}$"}
+    return {"$in": [number.replace("\u2032", "'"), number.replace("'", "\u2032")]}
+
+
 class MongoSignRepository(SignRepository):
     def __init__(self, database: Database):
         self._collection = MongoCollection(database, COLLECTION)
@@ -140,9 +158,12 @@ class MongoSignRepository(SignRepository):
         return self._load_signs(cursor)
 
     def search_by_lists_name(self, name: str, number: str) -> Sequence[Sign]:
-        spellings = [number.replace("\u2032", "'"), number.replace("'", "\u2032")]
         cursor = self._collection.find_many(
-            {"lists": {"$elemMatch": {"name": name, "number": {"$in": spellings}}}}
+            {
+                "lists": {
+                    "$elemMatch": {"name": name, "number": number_query(name, number)}
+                }
+            }
         )
         return self._load_signs(cursor)
 

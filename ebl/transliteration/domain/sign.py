@@ -51,6 +51,7 @@ class Fossey:
     transliteration: str = ""
     sign: str = ""
     king: Optional[FosseyKing] = None
+    is_cf: bool = False
 
 
 @attr.s(frozen=True, auto_attribs=True)
