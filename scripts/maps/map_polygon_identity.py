@@ -4,15 +4,23 @@ import re
 import unicodedata
 
 from ebl.fragmentarium.application.map_polygon_identity import (
-    contains_control_character as contains_control_character,
+    contains_control_character,
     polygon_id_from_checksum,
-    polygon_match_key as polygon_match_key,
-    slugify as slugify,
+    polygon_match_key,
+    slugify,
 )
 from scripts.maps.map_geometry import (
     MultiPolygon,
     canonical_geometry_checksum,
 )
+
+__all__ = [
+    "build_polygon_id",
+    "contains_control_character",
+    "normalize_label",
+    "polygon_match_key",
+    "slugify",
+]
 
 
 def build_polygon_id(

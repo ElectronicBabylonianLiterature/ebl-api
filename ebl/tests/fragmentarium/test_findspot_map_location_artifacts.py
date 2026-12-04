@@ -61,6 +61,7 @@ def test_preview_matches_published_site_artifacts(
         "missing-declared-inventory",
         "digest-mismatch",
         "invalid-mapping",
+        "non-array-inventory",
         "unknown-polygon",
         "wrong-inventory-site",
     ],
@@ -79,7 +80,12 @@ def test_preview_reports_artifact_failures_as_server_errors(
             inventory[0]["siteId"] = "NIPPUR"
         if problem == "invalid-mapping":
             records[0]["polygonIds"] = []
-        publish_preview_artifacts(tmp_path, "ASSUR", records, inventory)
+        publish_preview_artifacts(
+            tmp_path,
+            "ASSUR",
+            records,
+            {} if problem == "non-array-inventory" else inventory,
+        )
         inventory_path = tmp_path / "assur_polygon_inventory.json"
         if problem == "missing-declared-inventory":
             inventory_path.unlink()

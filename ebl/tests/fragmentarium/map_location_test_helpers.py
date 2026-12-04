@@ -48,7 +48,7 @@ def publish_preview_artifacts(
     directory: Path,
     site_id: str,
     records: list[CuratedMappingRecord],
-    inventory: list[dict[str, str]],
+    inventory: list[dict[str, str]] | dict[str, str],
 ) -> None:
     prefix = site_id.lower()
     publish_artifact_set(
