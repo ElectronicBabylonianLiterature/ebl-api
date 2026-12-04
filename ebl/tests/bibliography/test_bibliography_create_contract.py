@@ -93,7 +93,8 @@ def test_a_bibtex_conversion_with_csl_1_0_2_variables_is_accepted(
     result = create(client, entry)
 
     assert result.status == falcon.HTTP_CREATED
-    stored = cast(testing.Result, client.simulate_get(f"/bibliography/{NEW_ID}")).json
+    response = cast(testing.Result, client.simulate_get(f"/bibliography/{NEW_ID}"))
+    stored = cast(dict, response.json)
     assert stored == entry
     assert "citationKey" not in stored
 
