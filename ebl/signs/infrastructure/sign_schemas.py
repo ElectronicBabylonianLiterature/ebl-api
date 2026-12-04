@@ -73,15 +73,9 @@ class FosseySchema(Schema):
     number = fields.Integer(required=True)
     suffix = fields.String(required=True)
     reference = fields.String(required=True)
-    new_edition = fields.String(required=True, data_key="newEdition")
-    secondary_literature = fields.String(required=True, data_key="secondaryLiterature")
     museum_number = fields.Nested(
         MuseumNumberSchema, required=True, allow_none=True, data_key="museumNumber"
     )
-    cdli_number = fields.String(load_default="", data_key="cdliNumber")
-    external_project = fields.String(load_default="", data_key="externalProject")
-    notes = fields.String(required=True)
-    transliteration = fields.String(required=True)
     sign = fields.String(required=True)
     king = fields.Nested(FosseyKingSchema, allow_none=True, load_default=None)
     is_cf = fields.Boolean(load_default=False, data_key="isCf")
