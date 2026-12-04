@@ -1,5 +1,7 @@
 """`POST /bibliography` is an ordinary create, not an identity endpoint."""
 
+from typing import cast
+
 import falcon
 import pytest
 from falcon import testing
@@ -91,7 +93,7 @@ def test_a_bibtex_conversion_with_csl_1_0_2_variables_is_accepted(
     result = create(client, entry)
 
     assert result.status == falcon.HTTP_CREATED
-    stored = client.simulate_get(f"/bibliography/{NEW_ID}").json
+    stored = cast(testing.Result, client.simulate_get(f"/bibliography/{NEW_ID}")).json
     assert stored == entry
     assert "citationKey" not in stored
 
