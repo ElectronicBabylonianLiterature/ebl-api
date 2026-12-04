@@ -4,6 +4,10 @@ from marshmallow import fields
 
 from ebl.bibliography.application.reference_schema import ApiReferenceSchema
 from ebl.errors import DataError
+from ebl.fragmentarium.application.archaeology_schemas import (
+    ArchaeologySchema,
+    FindspotSchema,
+)
 from ebl.fragmentarium.application.fragment_schema import FragmentSchema
 from ebl.fragmentarium.application.realia_info import (
     RealiaInfoSchema,
@@ -27,7 +31,25 @@ fragment_realia_info_context: contextvars.ContextVar = contextvars.ContextVar(
 )
 
 
+class FindspotDtoSchema(FindspotSchema):
+    site_id = fields.Function(
+        lambda value: getattr(value.site, "id", None),
+        data_key="siteId",
+    )
+
+
+class ArchaeologyDtoSchema(ArchaeologySchema):
+    site_id = fields.Function(
+        lambda value: getattr(value.site, "id", None),
+        data_key="siteId",
+    )
+    findspot = fields.Nested(FindspotDtoSchema, allow_none=True, load_default=None)
+
+
 class FragmentDtoSchema(FragmentSchema):
+    archaeology = fields.Nested(
+        ArchaeologyDtoSchema, allow_none=True, dump_default=None
+    )
     atf = fields.Function(lambda fragment: fragment.text.atf)
     has_photo = fields.Function(
         lambda _: fragment_has_photo_context.get(), data_key="hasPhoto"

@@ -56,6 +56,13 @@ def has_photo():
 
 @pytest.fixture
 def expected_dto(lemmatized_fragment, has_photo):
+    archaeology = lemmatized_fragment.archaeology
+    archaeology_dto = cast(dict, ArchaeologySchema().dump(archaeology))
+    archaeology_dto["siteId"] = getattr(archaeology.site, "id", None)
+    if archaeology.findspot is not None:
+        archaeology_dto["findspot"]["siteId"] = getattr(
+            archaeology.findspot.site, "id", None
+        )
     return pydash.omit_by(
         {
             "museumNumber": attr.asdict(lemmatized_fragment.number),
@@ -138,7 +145,7 @@ def expected_dto(lemmatized_fragment, has_photo):
                 ResearchProject["AMPS"].abbreviation,
                 ResearchProject["RECC"].abbreviation,
             ],
-            "archaeology": ArchaeologySchema().dump(lemmatized_fragment.archaeology),
+            "archaeology": archaeology_dto,
             "colophon": ColophonSchema().dump(lemmatized_fragment.colophon),
             "authorizedScopes": [],
             "ocredSigns": "ABZ10 X",

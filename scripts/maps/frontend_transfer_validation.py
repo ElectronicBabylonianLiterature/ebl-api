@@ -1,24 +1,16 @@
 from __future__ import annotations
 
-import re
 from typing import Mapping, cast
 from marshmallow import ValidationError
 
-from scripts.maps.map_artifact_types import (
-    CurationRecord,
-    InventoryRecord,
-)
+from scripts.maps.map_artifact_types import CurationRecord
 from scripts.maps.map_curated_mappings import (
     CuratedMappingRecord,
     PendingCuratedCrosswalkRow,
 )
 from ebl.fragmentarium.application.map_json import load_strict_json
 from ebl.fragmentarium.application.map_location_schema import MapLocationSchema
-from scripts.maps.map_polygon_identity import (
-    contains_control_character,
-    polygon_match_key,
-    slugify,
-)
+from ebl.fragmentarium.application.map_polygon_inventory import validated_polygon_ids
 from scripts.maps.map_site_config import CRS_EPSG, SITE_CONFIGS
 
 MAPPING_LOCATION_KEYS = (
@@ -38,7 +30,6 @@ CURATION_TEMPLATE_VALUES = {
 }
 CURATION_TEXT_KEYS = ("area", "sector", "building", "map")
 MAX_JSON_SAFE_INTEGER = 2**53 - 1
-INVENTORY_KEYS = frozenset(InventoryRecord.__annotations__)
 RECORD_KEYS = {
     "mapping": frozenset(CuratedMappingRecord.__annotations__),
     "curation": frozenset(CurationRecord.__annotations__),
@@ -66,45 +57,6 @@ def _is_text(value: object) -> bool:
 
 def _differs(record: dict[str, object], expected: Mapping[str, object]) -> bool:
     return any(record.get(key) != value for key, value in expected.items())
-
-
-def _inventory_identity(record: dict[str, object], site_id: str) -> tuple[str, str]:
-    error = f"Invalid inventory identity for {site_id}"
-    name = record.get("name")
-    checksum = record.get("geometryChecksum")
-    if (
-        not isinstance(name, str)
-        or not name.strip()
-        or contains_control_character(name)
-    ):
-        raise ValueError(error)
-    if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{12}", checksum):
-        raise ValueError(error)
-    polygon_id = f"{site_id.lower()}-{slugify(name)}-{checksum}"
-    expected = {
-        "polygonId": polygon_id,
-        "areaName": polygon_match_key(name),
-        "siteId": site_id,
-        "siteName": SITE_CONFIGS[site_id].site_name,
-    }
-    if not _is_text(record.get("areaName")) or _differs(record, expected):
-        raise ValueError(error)
-    return polygon_id, checksum
-
-
-def _validated_polygon_ids(inventory: list[object], site_id: str) -> set[str]:
-    polygon_ids: set[str] = set()
-    checksums: set[str] = set()
-    for item in inventory:
-        record = _typed_record(
-            item, INVENTORY_KEYS, f"Invalid inventory record for {site_id}"
-        )
-        polygon_id, checksum = _inventory_identity(record, site_id)
-        if polygon_id in polygon_ids or checksum in checksums:
-            raise ValueError(f"Invalid inventory identity for {site_id}")
-        polygon_ids.add(polygon_id)
-        checksums.add(checksum)
-    return polygon_ids
 
 
 def _is_polygon_id_list(value: object, polygon_ids: set[str]) -> bool:
@@ -208,7 +160,7 @@ def site_summary(
     curation = _json_array(
         contents, f"{prefix}_findspot_polygon_curation_template.json"
     )
-    polygon_ids = _validated_polygon_ids(inventory, site_id)
+    polygon_ids = validated_polygon_ids(inventory, site_id)
     findspot_ids = _validated_findspot_ids(
         {"mapping": mappings, "curation": curation},
         site_id,

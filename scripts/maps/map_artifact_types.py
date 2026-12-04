@@ -1,16 +1,10 @@
 from typing import TypedDict
 
+from ebl.fragmentarium.application.map_polygon_inventory import (
+    InventoryRecord as InventoryRecord,
+)
 from scripts.maps.map_curated_mappings import CuratedMappingRecord
 from scripts.maps.map_mapping_rules import DerivationRecord
-
-
-class InventoryRecord(TypedDict):
-    polygonId: str
-    name: str
-    areaName: str
-    siteId: str
-    siteName: str
-    geometryChecksum: str
 
 
 class SourceRowEvidence(TypedDict):
