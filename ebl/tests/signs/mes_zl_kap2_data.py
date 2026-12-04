@@ -14,13 +14,28 @@ ANHANG_EARLIER = MesZlKap2Entry(
 ANHANG_SIGN = "KAxANHANG"
 OTHER_ANHANG_SIGN = "LAGABxANHANG"
 
-ALIASES = {
-    SHARED.number: ["115a", "115b"],
+ALIASES = {SHARED.number: ["115a", "115b"]}
+SIGNS = {
     ANHANG_LATER.number: [ANHANG_SIGN, OTHER_ANHANG_SIGN],
     ANHANG_EARLIER.number: [ANHANG_SIGN],
 }
 
 DOCUMENTS = [
-    {"_id": entry.number, "text": entry.text, "aliases": ALIASES.get(entry.number, [])}
-    for entry in (FIRST, SECOND, PRIMED, SHARED, ANHANG_LATER, ANHANG_EARLIER)
+    *(
+        {
+            "_id": entry.number,
+            "text": entry.text,
+            "aliases": ALIASES.get(entry.number, []),
+        }
+        for entry in (FIRST, SECOND, PRIMED, SHARED)
+    ),
+    *(
+        {
+            "_id": entry.number,
+            "text": entry.text,
+            "aliases": [],
+            "signs": SIGNS[entry.number],
+        }
+        for entry in (ANHANG_LATER, ANHANG_EARLIER)
+    ),
 ]

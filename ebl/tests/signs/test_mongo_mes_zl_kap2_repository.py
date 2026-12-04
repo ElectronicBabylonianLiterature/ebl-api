@@ -111,6 +111,12 @@ def test_indexes_the_aliases(
     assert "aliases_1" in database[COLLECTION].index_information()
 
 
+def test_indexes_the_signs(
+    mes_zl_kap2_repository: MongoMesZlKap2Repository, database: Database
+) -> None:
+    assert "signs_1" in database[COLLECTION].index_information()
+
+
 @pytest.mark.usefixtures("mes_zl_kap2_entries")
 def test_find_by_sign_appends_the_anhang_paragraphs_naming_the_sign(
     mes_zl_kap2_repository: MongoMesZlKap2Repository,
@@ -152,7 +158,12 @@ def test_find_by_sign_matches_the_name_exactly(
     mes_zl_kap2_repository: MongoMesZlKap2Repository, database: Database
 ) -> None:
     database[COLLECTION].insert_one(
-        {"_id": "2. Anhang p1 n1", "text": "p1 n1) Text.", "aliases": ["KA×A"]}
+        {
+            "_id": "2. Anhang p1 n1",
+            "text": "p1 n1) Text.",
+            "aliases": [],
+            "signs": ["KA×A"],
+        }
     )
     assert mes_zl_kap2_repository.find_by_sign("KA", []) == []
     assert mes_zl_kap2_repository.find_by_sign("ka×a", []) == []
@@ -166,3 +177,24 @@ def test_natural_key() -> None:
         ["2. Anhang p1080 n35104", "2. Anhang p999 n2", "2. Anhang p999 n10"],
         key=natural_key,
     ) == ["2. Anhang p999 n2", "2. Anhang p999 n10", "2. Anhang p1080 n35104"]
+
+
+def test_sign_names_and_number_aliases_are_kept_apart(
+    mes_zl_kap2_repository: MongoMesZlKap2Repository, database: Database
+) -> None:
+    database[COLLECTION].insert_many(
+        [
+            {
+                "_id": "2. Anhang p2 n2",
+                "text": "p2 n2) Text.",
+                "aliases": [],
+                "signs": ["9a"],
+            },
+            {"_id": "9", "text": "9\tEntry.", "aliases": ["NAME"]},
+        ]
+    )
+    assert mes_zl_kap2_repository.find_by_numbers(["9a"]) == []
+    assert mes_zl_kap2_repository.find_by_sign("NAME", []) == []
+    assert mes_zl_kap2_repository.find_by_sign("9a", []) == [
+        MesZlKap2Entry("2. Anhang p2 n2", "p2 n2) Text.")
+    ]

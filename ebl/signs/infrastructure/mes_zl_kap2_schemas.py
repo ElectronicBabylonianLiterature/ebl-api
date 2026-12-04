@@ -17,6 +17,7 @@ class MesZlKap2DocumentSchema(Schema):
     number = fields.String(required=True, data_key="_id")
     text = fields.String(required=True)
     aliases = fields.List(fields.String(), required=True)
+    signs = fields.List(fields.String(), load_default=list)
 
     @post_load
     def make_entry(self, data: dict[str, Any], **kwargs: Any) -> MesZlKap2Entry:

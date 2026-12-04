@@ -27,6 +27,7 @@ class MongoMesZlKap2Repository(MesZlKap2Repository):
     def __init__(self, database: Database) -> None:
         self._collection = MongoCollection(database, COLLECTION)
         self._collection.create_index("aliases")
+        self._collection.create_index("signs")
 
     def find_by_numbers(self, numbers: Sequence[str]) -> Sequence[MesZlKap2Entry]:
         keys = list(dict.fromkeys(numbers))
@@ -59,7 +60,7 @@ class MongoMesZlKap2Repository(MesZlKap2Repository):
         named = [
             entry
             for entry in map(
-                load_entry, self._collection.find_many({"aliases": sign_name})
+                load_entry, self._collection.find_many({"signs": sign_name})
             )
             if entry.number not in found
         ]
