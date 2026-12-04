@@ -173,7 +173,7 @@ def test_mutating_the_partner_contract_leaves_the_stored_schema_intact():
 
 
 @pytest.mark.parametrize("name", sorted(SCHEMAS))
-def test_every_contract_accepts_the_csl_1_0_2_citation_key(name):
+def test_every_contract_accepts_the_csl_1_0_2_citation_key(name: str) -> None:
     jsonschema.validate(
         {
             "id": "X",

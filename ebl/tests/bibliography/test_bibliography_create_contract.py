@@ -2,6 +2,7 @@
 
 import falcon
 import pytest
+from falcon import testing
 
 from ebl.tests.bibliography.identity_preservation_test_helpers import (
     SERVER_OWNED_VALUES,
@@ -67,7 +68,9 @@ def test_rich_metadata_is_accepted(client):
     assert client.simulate_get(f"/bibliography/{NEW_ID}").json == entry
 
 
-def test_a_bibtex_conversion_with_csl_1_0_2_variables_is_accepted(client):
+def test_a_bibtex_conversion_with_csl_1_0_2_variables_is_accepted(
+    client: testing.TestClient,
+) -> None:
     """citation-js converts a BibTeX key to the CSL 1.0.2 `citation-key`
     variable. It is ordinary metadata, distinct from the server-owned
     `citationKey`."""
