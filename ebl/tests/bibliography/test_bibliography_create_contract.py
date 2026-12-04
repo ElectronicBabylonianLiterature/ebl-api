@@ -67,6 +67,32 @@ def test_rich_metadata_is_accepted(client):
     assert client.simulate_get(f"/bibliography/{NEW_ID}").json == entry
 
 
+def test_a_bibtex_conversion_with_csl_1_0_2_variables_is_accepted(client):
+    """citation-js converts a BibTeX key to the CSL 1.0.2 `citation-key`
+    variable. It is ordinary metadata, distinct from the server-owned
+    `citationKey`."""
+    entry = new_entry(
+        type="article-journal",
+        author=[{"family": "Aaboe", "given": "Asger Hartvig"}],
+        title="On the Babylonian Origin of some Hipparchian Parameters",
+        accessed={"date-parts": [[2014, 10, 10]]},
+        **{
+            "citation-key": "aaboe1955onthebabyl",
+            "container-title": "Centaurus",
+            "number-of-pages": "4",
+            "publisher-place": "Copenhagen",
+            "available-date": {"date-parts": [[1955]]},
+        },
+    )
+
+    result = create(client, entry)
+
+    assert result.status == falcon.HTTP_CREATED
+    stored = client.simulate_get(f"/bibliography/{NEW_ID}").json
+    assert stored == entry
+    assert "citationKey" not in stored
+
+
 @pytest.mark.parametrize("field", sorted(SERVER_OWNED_VALUES))
 def test_a_server_owned_field_is_rejected(field, client):
     result = create(client, new_entry(**{field: SERVER_OWNED_VALUES[field]}))
