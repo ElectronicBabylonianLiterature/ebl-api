@@ -170,3 +170,16 @@ def test_mutating_the_partner_contract_leaves_the_stored_schema_intact():
         )
     finally:
         properties(PARTNER_CSL_JSON_SCHEMA)["title"]["type"] = stored_type
+
+
+@pytest.mark.parametrize("name", sorted(SCHEMAS))
+def test_every_contract_accepts_the_csl_1_0_2_citation_key(name: str) -> None:
+    jsonschema.validate(
+        {
+            "id": "X",
+            "type": "article-journal",
+            "citation-key": "aaboe1955onthebabyl",
+            "chair": [{"family": "Aaboe"}],
+        },
+        SCHEMAS[name],
+    )
