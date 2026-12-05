@@ -326,10 +326,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CslName'
-        editor-translator:
-          type: array
-          items:
-            $ref: '#/components/schemas/CslName'
         editorial-director:
           type: array
           items:
@@ -498,7 +494,7 @@ components:
           type: string
         page-first:
           type: string
-        part:
+        part-number:
           anyOf:
             - type: string
             - type: number
@@ -509,9 +505,7 @@ components:
         PMID:
           type: string
         printing:
-          anyOf:
-            - type: string
-            - type: number
+          type: string
         publisher:
           type: string
         publisher-place:
@@ -554,6 +548,18 @@ components:
           type: string
         custom:
           type: object
+          description: 'Converter-specific extras, e.g. {"S2ID": "..."}. Keys must be non-empty, must not start with `$`, and must not contain `.` or NUL. Values are a string, number or boolean, or an array of only strings or only numbers.'
+          additionalProperties:
+            anyOf:
+              - type: string
+              - type: number
+              - type: boolean
+              - type: array
+                items:
+                  type: string
+              - type: array
+                items:
+                  type: number
     CslName:
       type: object
       properties:

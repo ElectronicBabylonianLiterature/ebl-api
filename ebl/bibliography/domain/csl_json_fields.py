@@ -47,7 +47,6 @@ NAME_VARIABLES = (
     "curator",
     "director",
     "editor",
-    "editor-translator",
     "editorial-director",
     "executive-producer",
     "guest",
@@ -113,3 +112,18 @@ CSL_TYPES = (
     "treaty",
     "webpage",
 )
+
+
+CUSTOM_FIELD_SCHEMA = {
+    "type": "object",
+    "propertyNames": {"minLength": 1, "pattern": r"^(?!\$)[^.\x00]*$"},
+    "additionalProperties": {
+        "anyOf": [
+            {"type": "string"},
+            {"type": "number"},
+            {"type": "boolean"},
+            {"type": "array", "items": {"type": "string"}},
+            {"type": "array", "items": {"type": "number"}},
+        ]
+    },
+}

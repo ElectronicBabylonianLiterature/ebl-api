@@ -3,6 +3,7 @@ from typing import Any, cast
 
 from ebl.bibliography.domain.csl_json_fields import (
     CSL_TYPES,
+    CUSTOM_FIELD_SCHEMA,
     DATE_SCHEMA,
     NAME_SCHEMA,
     NAME_VARIABLES,
@@ -98,11 +99,11 @@ CSL_JSON_SCHEMA = {
         "original-title": {"type": "string"},
         "page": {"type": "string"},
         "page-first": {"type": "string"},
-        "part": {"type": ["string", "number"]},
+        "part-number": {"type": ["string", "number"]},
         "part-title": {"type": "string"},
         "PMCID": {"type": "string"},
         "PMID": {"type": "string"},
-        "printing": {"type": ["string", "number"]},
+        "printing": {"type": "string"},
         "publisher": {"type": "string"},
         "publisher-place": {"type": "string"},
         "references": {"type": "string"},
@@ -121,7 +122,7 @@ CSL_JSON_SCHEMA = {
         "volume-title": {"type": "string"},
         "volume-title-short": {"type": "string"},
         "year-suffix": {"type": "string"},
-        "custom": {"type": "object"},
+        "custom": CUSTOM_FIELD_SCHEMA,
     },
     "required": ["type", "id"],
     "allOf": [

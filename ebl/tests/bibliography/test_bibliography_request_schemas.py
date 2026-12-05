@@ -179,7 +179,7 @@ def test_every_contract_accepts_the_csl_1_0_2_citation_key(name: str) -> None:
             "id": "X",
             "type": "article-journal",
             "citation-key": "aaboe1955onthebabyl",
-            "editor-translator": [{"family": "Aaboe"}],
+            "chair": [{"family": "Aaboe"}],
         },
         SCHEMAS[name],
     )
