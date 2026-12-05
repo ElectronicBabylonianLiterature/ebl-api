@@ -42,34 +42,75 @@ def test_fossey_schema() -> None:
         "number": 25728,
         "suffix": "B",
         "reference": "Mai: MDP, VI, 11.I, 11",
-        "newEdition": "Paulus AOAT 50, 981",
-        "secondaryLiterature": "NABU 1997/1",
-        "cdliNumber": "P123456",
         "museumNumber": MuseumNumberSchema().dump(MuseumNumber.of("K.4562")),
-        "externalProject": "dcclt",
-        "notes": "Das Zeichen ist eigentlich ZA₇",
-        "transliteration": "me-luḫ-ḫa",
         "sign": "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
         "king": {"orderGlobal": 104.0, "isUncertain": False},
+        "isCf": False,
     }
     fossey = Fossey(
-        405,
-        25728,
-        "B",
-        "Mai: MDP, VI, 11.I, 11",
-        "Paulus AOAT 50, 981",
-        "NABU 1997/1",
-        "P123456",
-        MuseumNumber.of("K.4562"),
-        "dcclt",
-        "Das Zeichen ist eigentlich ZA₇",
-        "me-luḫ-ḫa",
-        "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
-        FosseyKing(104),
+        page=405,
+        number=25728,
+        suffix="B",
+        reference="Mai: MDP, VI, 11.I, 11",
+        museum_number=MuseumNumber.of("K.4562"),
+        sign="M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
+        king=FosseyKing(104),
     )
 
     assert FosseySchema().load(data) == fossey
     assert FosseySchema().dump(fossey) == data
+
+
+def test_fossey_schema_cf() -> None:
+    data = {
+        "page": 12,
+        "number": 345,
+        "suffix": "",
+        "reference": "",
+        "museumNumber": None,
+        "sign": "",
+        "isCf": True,
+    }
+    fossey = Fossey(page=12, number=345, is_cf=True)
+
+    assert FosseySchema().load(data) == fossey
+    assert FosseySchema().dump(fossey) == {**data, "king": None}
+
+
+def test_fossey_schema_ignores_the_removed_fields() -> None:
+    data = {
+        "page": 405,
+        "number": 25728,
+        "suffix": "B",
+        "reference": "Mai: MDP, VI, 11.I, 11",
+        "newEdition": "Paulus AOAT 50, 981",
+        "secondaryLiterature": "NABU 1997/1",
+        "cdliNumber": "P123456",
+        "museumNumber": None,
+        "externalProject": "dcclt",
+        "notes": "Das Zeichen ist eigentlich ZA₇",
+        "transliteration": "me-luḫ-ḫa",
+        "sign": "M15,21.7c",
+    }
+    fossey = Fossey(
+        page=405,
+        number=25728,
+        suffix="B",
+        reference="Mai: MDP, VI, 11.I, 11",
+        sign="M15,21.7c",
+    )
+
+    assert FosseySchema().load(data) == fossey
+    dumped = FosseySchema().dump(fossey)
+    for removed in (
+        "newEdition",
+        "secondaryLiterature",
+        "notes",
+        "transliteration",
+        "cdliNumber",
+        "externalProject",
+    ):
+        assert removed not in dumped
 
 
 def test_fossey_schema_without_king_ignores_the_old_date() -> None:
@@ -78,13 +119,9 @@ def test_fossey_schema_without_king_ignores_the_old_date() -> None:
         "number": 1,
         "suffix": "",
         "reference": "",
-        "newEdition": "",
-        "secondaryLiterature": "",
         "cdliNumber": "",
         "museumNumber": None,
         "externalProject": "",
-        "notes": "",
-        "transliteration": "",
         "sign": "",
         "date": "Šulgi, 2093-2046 BCE",
     }

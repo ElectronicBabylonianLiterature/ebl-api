@@ -1,7 +1,9 @@
+import attr
+
 from ebl.signs.infrastructure.memoizing_sign_repository import (
     MemoizingSignRepository,
 )
-from ebl.transliteration.domain.sign import SignName
+from ebl.transliteration.domain.sign import SignListRecord, SignName
 
 
 def test_find_memoization(sign_repository, signs, when):
@@ -53,6 +55,20 @@ def test_search_by_lists_name_memoization(sign_repository, signs):
 
     assert [sign] == first
     assert first is second
+
+
+def test_search_by_lists_name_loose_lak_number(sign_repository, signs):
+    sign = attr.evolve(signs[0], lists=(SignListRecord("LAK", "093a"),))
+
+    memoizing_sign_repository = MemoizingSignRepository(sign_repository)
+    memoizing_sign_repository.create(sign)
+
+    first = memoizing_sign_repository.search_by_lists_name("LAK", "93")
+    second = memoizing_sign_repository.search_by_lists_name("LAK", "93")
+
+    assert [sign] == first
+    assert first is second
+    assert memoizing_sign_repository.search_by_lists_name("LAK", "93A") == [sign]
 
 
 def test_search_include_homophones(sign_repository, signs):

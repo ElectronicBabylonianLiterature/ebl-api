@@ -8,6 +8,7 @@ from ebl.signs.web.logograms_injector import inject_logograms_unicode
 from ebl.transliteration.domain.sign import Sign
 
 LIST_ALL = frozenset(["listAll"])
+SINGLE_VALUE_PARAMETERS = ("listsName", "listsNumber")
 
 
 def sub_index_of(params: Mapping[str, str]) -> int:
@@ -41,9 +42,12 @@ class SignsSearch:
         self._dispatch = create_dispatcher(commands)
 
     @staticmethod
-    def _validate_sub_index(params: Mapping[str, str]) -> Mapping[str, str]:
+    def _validate(params: Mapping[str, str]) -> Mapping[str, str]:
         if "subIndex" in params:
             sub_index_of(params)
+        for name in SINGLE_VALUE_PARAMETERS:
+            if name in params and not isinstance(params[name], str):
+                raise DataError(f"{name} has to be a single value")
         return params
 
     def _search(self, params: Mapping[str, str]) -> Sequence[Sign]:
@@ -58,7 +62,7 @@ class SignsSearch:
         return list(self.sign_repository.list_all_signs())
 
     def on_get(self, req, resp) -> None:
-        params = self._validate_sub_index(req.params)
+        params = self._validate(req.params)
         resp.media = (
             self._list_all_sign_names()
             if frozenset(params) == LIST_ALL
