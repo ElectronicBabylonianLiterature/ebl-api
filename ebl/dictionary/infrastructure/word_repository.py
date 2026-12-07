@@ -231,7 +231,9 @@ class MongoWordRepository(WordRepository):
     def update(self, word) -> None:
         self._collection.update_one_by_id(word["_id"], {"$set": word})
 
-    def has_lemma_spelling(self, lemma: str, homonym: str, exclude_id: str = "") -> bool:
+    def has_lemma_spelling(
+        self, lemma: str, homonym: str, exclude_id: str = ""
+    ) -> bool:
         spellings = list(
             dict.fromkeys([normalize("NFC", lemma), normalize("NFD", lemma)])
         )
