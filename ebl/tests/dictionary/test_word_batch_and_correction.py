@@ -49,6 +49,10 @@ def test_correction_keeps_identity_and_metadata(editor_client, word_repository):
     assert response.json["legacyLemma"] == "Sin-naṣir"
     assert response.json["namedEntityTags"] == ["PN"]
     assert word_repository.query_by_id(word_id)["guideWord"] == "Sîn-nāṣir"
+    duplicate = editor_client.simulate_post(
+        "/words/batch", json={"ids": [word_id]}
+    )
+    assert duplicate.json[0]["lemma"] == ["Sîn-nāṣir"]
     stale = editor_client.simulate_post(
         "/words/correct-proper-noun",
         json={"id": word_id, "expectedLemma": "Sin-naṣir", "lemma": "Other"},
@@ -74,3 +78,13 @@ def test_correction_rejects_duplicate(editor_client, word_repository):
     )
     assert response.status == falcon.HTTP_CONFLICT
     assert word_repository.query_by_id(word_id)["lemma"] == ["Name"]
+
+
+def test_correction_rejects_non_personal_name(editor_client, word_repository):
+    word_id = word_repository.create_proper_noun("Marduk", ["DN"])
+    response = editor_client.simulate_post(
+        "/words/correct-proper-noun",
+        json={"id": word_id, "expectedLemma": "Marduk", "lemma": "Other"},
+    )
+    assert response.status == falcon.HTTP_UNPROCESSABLE_ENTITY
+    assert word_repository.query_by_id(word_id)["lemma"] == ["Marduk"]
