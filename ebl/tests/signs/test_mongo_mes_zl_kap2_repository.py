@@ -118,43 +118,32 @@ def test_indexes_the_signs(
 
 
 @pytest.mark.usefixtures("mes_zl_kap2_entries")
-def test_find_by_sign_appends_the_anhang_paragraphs_naming_the_sign(
+def test_find_by_sign_name_in_page_order(
     mes_zl_kap2_repository: MongoMesZlKap2Repository,
 ) -> None:
-    assert mes_zl_kap2_repository.find_by_sign(ANHANG_SIGN, ["580", "115a"]) == [
-        SECOND,
-        SHARED,
+    assert mes_zl_kap2_repository.find_by_sign_name(ANHANG_SIGN) == [
         ANHANG_EARLIER,
         ANHANG_LATER,
     ]
+    assert mes_zl_kap2_repository.find_by_sign_name(OTHER_ANHANG_SIGN) == [ANHANG_LATER]
 
 
 @pytest.mark.usefixtures("mes_zl_kap2_entries")
-def test_find_by_sign_without_mes_zl_numbers(
+def test_find_by_sign_name_without_paragraphs(
     mes_zl_kap2_repository: MongoMesZlKap2Repository,
 ) -> None:
-    assert mes_zl_kap2_repository.find_by_sign(OTHER_ANHANG_SIGN, []) == [ANHANG_LATER]
+    assert mes_zl_kap2_repository.find_by_sign_name("ŠE") == []
+    assert mes_zl_kap2_repository.find_by_sign_name("") == []
 
 
 @pytest.mark.usefixtures("mes_zl_kap2_entries")
-def test_find_by_sign_without_anhang_paragraphs(
+def test_find_by_numbers_leaves_out_the_paragraphs(
     mes_zl_kap2_repository: MongoMesZlKap2Repository,
 ) -> None:
-    assert mes_zl_kap2_repository.find_by_sign("ŠE", ["579"]) == [FIRST]
-    assert mes_zl_kap2_repository.find_by_sign("ŠE", []) == []
-    assert mes_zl_kap2_repository.find_by_sign("", ["579"]) == [FIRST]
+    assert mes_zl_kap2_repository.find_by_numbers([ANHANG_SIGN, "579"]) == [FIRST]
 
 
-@pytest.mark.usefixtures("mes_zl_kap2_entries")
-def test_find_by_sign_returns_an_entry_once(
-    mes_zl_kap2_repository: MongoMesZlKap2Repository,
-) -> None:
-    assert mes_zl_kap2_repository.find_by_sign(
-        OTHER_ANHANG_SIGN, [ANHANG_LATER.number, "579"]
-    ) == [ANHANG_LATER, FIRST]
-
-
-def test_find_by_sign_matches_the_name_exactly(
+def test_find_by_sign_name_matches_exactly(
     mes_zl_kap2_repository: MongoMesZlKap2Repository, database: Database
 ) -> None:
     database[COLLECTION].insert_one(
@@ -165,9 +154,9 @@ def test_find_by_sign_matches_the_name_exactly(
             "signs": ["KA×A"],
         }
     )
-    assert mes_zl_kap2_repository.find_by_sign("KA", []) == []
-    assert mes_zl_kap2_repository.find_by_sign("ka×a", []) == []
-    assert mes_zl_kap2_repository.find_by_sign("KA×A", []) == [
+    assert mes_zl_kap2_repository.find_by_sign_name("KA") == []
+    assert mes_zl_kap2_repository.find_by_sign_name("ka×a") == []
+    assert mes_zl_kap2_repository.find_by_sign_name("KA×A") == [
         MesZlKap2Entry("2. Anhang p1 n1", "p1 n1) Text.")
     ]
 
@@ -194,7 +183,7 @@ def test_sign_names_and_number_aliases_are_kept_apart(
         ]
     )
     assert mes_zl_kap2_repository.find_by_numbers(["9a"]) == []
-    assert mes_zl_kap2_repository.find_by_sign("NAME", []) == []
-    assert mes_zl_kap2_repository.find_by_sign("9a", []) == [
+    assert mes_zl_kap2_repository.find_by_sign_name("NAME") == []
+    assert mes_zl_kap2_repository.find_by_sign_name("9a") == [
         MesZlKap2Entry("2. Anhang p2 n2", "p2 n2) Text.")
     ]

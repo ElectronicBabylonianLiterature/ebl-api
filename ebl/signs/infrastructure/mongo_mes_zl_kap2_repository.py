@@ -50,18 +50,10 @@ class MongoMesZlKap2Repository(MesZlKap2Repository):
                 unique.setdefault(entries_by_key[key].number, entries_by_key[key])
         return list(unique.values())
 
-    def find_by_sign(
-        self, sign_name: str, numbers: Sequence[str]
-    ) -> Sequence[MesZlKap2Entry]:
-        entries = list(self.find_by_numbers(numbers))
+    def find_by_sign_name(self, sign_name: str) -> Sequence[MesZlKap2Entry]:
         if not sign_name:
-            return entries
-        found = {entry.number for entry in entries}
-        named = [
-            entry
-            for entry in map(
-                load_entry, self._collection.find_many({"signs": sign_name})
-            )
-            if entry.number not in found
-        ]
-        return entries + sorted(named, key=lambda entry: natural_key(entry.number))
+            return []
+        documents = self._collection.find_many({"signs": sign_name})
+        return sorted(
+            map(load_entry, documents), key=lambda entry: natural_key(entry.number)
+        )

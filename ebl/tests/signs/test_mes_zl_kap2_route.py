@@ -10,11 +10,8 @@ import ebl.app
 from ebl.context import Context
 from ebl.signs.domain.mes_zl_kap2 import MesZlKap2Entry
 from ebl.tests.signs.mes_zl_kap2_data import (
-    ANHANG_EARLIER,
-    ANHANG_LATER,
     ANHANG_SIGN,
     FIRST,
-    OTHER_ANHANG_SIGN,
     PRIMED,
     SECOND,
     SHARED,
@@ -98,33 +95,13 @@ def test_sign_without_entries(
 
 
 @pytest.mark.usefixtures("mes_zl_kap2_entries")
-def test_appends_the_anhang_paragraphs_naming_the_sign(
+def test_leaves_out_the_anhang_paragraphs(
     full_editor_client: testing.TestClient, sign_repository: SignRepository
 ) -> None:
     sign_repository.create(sign(ANHANG_SIGN, SignListRecord("MZL", "580")))
     result = get(full_editor_client, f"/signs/{ANHANG_SIGN}/meszl-kap2")
     assert result.status == falcon.HTTP_OK
-    assert result.json == entries_json(SECOND, ANHANG_EARLIER, ANHANG_LATER)
-
-
-@pytest.mark.usefixtures("mes_zl_kap2_entries")
-def test_anhang_paragraphs_of_a_sign_without_mes_zl_number(
-    full_editor_client: testing.TestClient, sign_repository: SignRepository
-) -> None:
-    sign_repository.create(sign(OTHER_ANHANG_SIGN, SignListRecord("ABZ", "1")))
-    result = get(full_editor_client, f"/signs/{OTHER_ANHANG_SIGN}/meszl-kap2")
-    assert result.status == falcon.HTTP_OK
-    assert result.json == entries_json(ANHANG_LATER)
-
-
-@pytest.mark.usefixtures("mes_zl_kap2_entries")
-def test_anhang_paragraphs_require_the_scope(
-    client_without_scope: testing.TestClient, sign_repository: SignRepository
-) -> None:
-    sign_repository.create(sign(OTHER_ANHANG_SIGN))
-    result = get(client_without_scope, f"/signs/{OTHER_ANHANG_SIGN}/meszl-kap2")
-    assert result.status == falcon.HTTP_FORBIDDEN
-    assert ANHANG_LATER.text not in result.text
+    assert result.json == entries_json(SECOND)
 
 
 def test_unknown_sign(full_editor_client: testing.TestClient) -> None:
