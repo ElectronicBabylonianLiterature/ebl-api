@@ -46,7 +46,9 @@ class WordRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def has_lemma_spelling(self, lemma: str, homonym: str, exclude_id: str = "") -> bool:
+    def has_lemma_spelling(
+        self, lemma: str, homonym: str, exclude_id: str = ""
+    ) -> bool:
         raise NotImplementedError
 
     @abstractmethod
