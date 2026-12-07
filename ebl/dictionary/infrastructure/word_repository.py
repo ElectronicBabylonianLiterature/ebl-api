@@ -232,20 +232,32 @@ class MongoWordRepository(WordRepository):
         self._collection.update_one_by_id(word["_id"], {"$set": word})
 
     def has_lemma_spelling(self, lemma: str, homonym: str, exclude_id: str = "") -> bool:
-        spellings = list(dict.fromkeys([normalize("NFC", lemma), normalize("NFD", lemma)]))
+        spellings = list(
+            dict.fromkeys([normalize("NFC", lemma), normalize("NFD", lemma)])
+        )
         return self._collection.exists(
             {
                 "_id": {"$ne": exclude_id},
                 "homonym": homonym,
-                "lemma": {"$in": [[spelling] for spelling in spellings]},
+                "$or": [{"lemma": [spelling]} for spelling in spellings],
             }
         )
 
     def update_proper_noun_spelling(self, old_word: dict, changes: dict) -> None:
-        query = {"_id": old_word["_id"], "lemma": old_word["lemma"]}
+        query = {
+            "_id": old_word["_id"],
+            "lemma": old_word["lemma"],
+            "homonym": old_word["homonym"],
+            **{
+                field: old_word.get(field, {"$exists": False})
+                for field in ("namedEntityTags", "pos")
+            },
+        }
         if "guideWord" in changes:
             query["guideWord"] = old_word["guideWord"]
         try:
             self._collection.update_one(query, {"$set": changes})
         except NotFoundError as error:
-            raise ConflictError("The dictionary entry changed. Reload it before correcting it.") from error
+            raise ConflictError(
+                "The dictionary entry changed. Reload it before correcting it."
+            ) from error
