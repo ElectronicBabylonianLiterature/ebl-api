@@ -126,7 +126,9 @@ class Dictionary:
             raise DataError("Only personal-name dictionary entries can be corrected here.")
         old_lemma = old_word.get("lemma")
         if old_lemma != [expected_lemma]:
-            raise ConflictError("The dictionary entry changed. Reload it before correcting it.")
+            raise ConflictError(
+                "The dictionary entry changed. Reload it before correcting it."
+            )
         lemma = normalize("NFC", lemma.strip())
         if not lemma:
             raise DataError("A personal name must not be blank.")
@@ -136,7 +138,7 @@ class Dictionary:
             lemma, old_word["homonym"], exclude_id=word_id
         ):
             raise DuplicateError("A dictionary entry with this spelling already exists.")
-        changes = {"lemma": [lemma]}
+        changes: dict[str, Any] = {"lemma": [lemma]}
         if old_word.get("guideWord") == expected_lemma:
             changes["guideWord"] = lemma
         updated_word = {**old_word, **changes}
