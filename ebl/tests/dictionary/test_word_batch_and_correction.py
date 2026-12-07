@@ -49,9 +49,7 @@ def test_correction_keeps_identity_and_metadata(editor_client, word_repository):
     assert response.json["legacyLemma"] == "Sin-naṣir"
     assert response.json["namedEntityTags"] == ["PN"]
     assert word_repository.query_by_id(word_id)["guideWord"] == "Sîn-nāṣir"
-    duplicate = editor_client.simulate_post(
-        "/words/batch", json={"ids": [word_id]}
-    )
+    duplicate = editor_client.simulate_post("/words/batch", json={"ids": [word_id]})
     assert duplicate.json[0]["lemma"] == ["Sîn-nāṣir"]
     stale = editor_client.simulate_post(
         "/words/correct-proper-noun",
