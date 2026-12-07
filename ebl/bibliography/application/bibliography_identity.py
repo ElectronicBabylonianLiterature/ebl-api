@@ -7,6 +7,7 @@ from ebl.bibliography.application.bibliography_repository import (
     BibliographyRepository,
     LookupValueInUseError,
 )
+from ebl.bibliography.application.event_fields import reject_conflicting_event_names
 from ebl.bibliography.application.lookup_identity import bibliography_lookup_values
 from ebl.bibliography.application.lookup_reservation import (
     new_lookup_reservation_operation,
@@ -39,6 +40,7 @@ def create_with_identity_claims(
     user: User,
 ) -> str:
     ensure_storable(entry)
+    reject_conflicting_event_names(entry)
     repository = context.repository
     now = datetime.now(timezone.utc)
     operation = new_lookup_reservation_operation(entry["id"], now)
@@ -86,6 +88,7 @@ def _persist_with_identity_claims(
     persist: Callable[[dict[str, Any], dict[str, Any]], None],
 ) -> str:
     ensure_storable(entry)
+    reject_conflicting_event_names(entry)
     repository = context.repository
     if stored_entry.get("id") != entry["id"]:
         raise Defect(
