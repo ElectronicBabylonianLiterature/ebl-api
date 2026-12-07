@@ -1,3 +1,5 @@
+from typing import cast
+
 import falcon
 import pytest
 from falcon import testing
@@ -15,7 +17,8 @@ def test_batch_preserves_exact_ids_and_omits_missing(
         "/words/batch", json={"ids": [word_id, word_id, "missing I"]}
     )
     assert response.status == falcon.HTTP_OK
-    assert [word["_id"] for word in response.json] == [word_id]
+    matches = cast(testing.Result, response).json
+    assert matches == [{"_id": word_id}]
 
 
 @pytest.mark.parametrize("ids", [["x"] * 201, [""], [123], ["x" * 1025]])

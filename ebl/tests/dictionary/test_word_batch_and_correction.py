@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from typing import cast
 from urllib.parse import quote
 
 import attr
@@ -48,28 +49,30 @@ def test_correction_keeps_identity_and_metadata(
         json={"id": word_id, "expectedLemma": "Sin-naṣir", "lemma": "Si\u0302n-nāṣir"},
     )
     assert response.status == falcon.HTTP_OK
-    assert response.json["_id"] == word_id
-    assert response.json["lemma"] == ["Sîn-nāṣir"]
-    assert response.json["legacyLemma"] == "Sin-naṣir"
-    assert response.json["namedEntityTags"] == ["PN"]
+    corrected = cast(testing.Result, response).json
+    assert isinstance(corrected, dict)
+    assert corrected["_id"] == word_id
+    assert corrected["lemma"] == ["Sîn-nāṣir"]
+    assert corrected["legacyLemma"] == "Sin-naṣir"
+    assert corrected["namedEntityTags"] == ["PN"]
     assert word_repository.query_by_id(word_id)["guideWord"] == "Sîn-nāṣir"
     duplicate = editor_client.simulate_post("/words/batch", json={"ids": [word_id]})
-    assert duplicate.json[0]["lemma"] == ["Sîn-nāṣir"]
+    assert cast(testing.Result, duplicate).json == [corrected]
     stale = editor_client.simulate_post(
         "/words/correct-proper-noun",
         json={"id": word_id, "expectedLemma": "Sin-naṣir", "lemma": "Other"},
     )
     assert stale.status == falcon.HTTP_CONFLICT
-    assert word_repository.query_by_id(word_id) == response.json
+    assert word_repository.query_by_id(word_id) == corrected
     no_op = editor_client.simulate_post(
         "/words/correct-proper-noun",
         json={
             "id": word_id,
-            "expectedLemma": response.json["lemma"][0],
-            "lemma": response.json["lemma"][0],
+            "expectedLemma": "Sîn-nāṣir",
+            "lemma": "Sîn-nāṣir",
         },
     )
-    assert no_op.json == response.json
+    assert cast(testing.Result, no_op).json == corrected
     assert database.changelog.count_documents({"resource_id": word_id}) == 1
 
 
@@ -141,9 +144,11 @@ def test_concurrent_corrections_allow_only_one_spelling(
     user: User,
     database: Database,
 ) -> None:
-    names = ["First", "Second"]
-    ids = [word_repository.create_proper_noun(name, ["PN"]) for name in names]
-    ready = Barrier(len(names), timeout=10)
+    entries = [
+        (word_repository.create_proper_noun(name, ["PN"]), name)
+        for name in ("First", "Second")
+    ]
+    ready = Barrier(len(entries), timeout=10)
 
     def correct(entry: tuple[str, str]) -> bool:
         word_id, name = entry
@@ -155,10 +160,11 @@ def test_concurrent_corrections_allow_only_one_spelling(
         return True
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(correct, zip(ids, names, strict=True)))
+        results = list(pool.map(correct, entries))
 
     assert results.count(True) == 1
-    for word_id, name, saved in zip(ids, names, results, strict=True):
+    for index, (word_id, name) in enumerate(entries):
+        saved = results[index]
         assert dictionary.find(word_id)["lemma"] == ["Shared" if saved else name]
         assert database.changelog.count_documents({"resource_id": word_id}) == int(
             saved
@@ -172,10 +178,13 @@ def test_save_rejects_an_old_dictionary_form_and_accepts_a_reloaded_form(
 ) -> None:
     word_id = word_repository.create_proper_noun("Name", ["PN"])
     original = word_repository.query_by_id(word_id)
-    corrected = editor_client.simulate_post(
+    response = editor_client.simulate_post(
         "/words/correct-proper-noun",
         json={"id": word_id, "expectedLemma": "Name", "lemma": "Corrected"},
-    ).json
+    )
+    assert response.status == falcon.HTTP_OK
+    corrected = cast(testing.Result, response).json
+    assert isinstance(corrected, dict)
     url = f"/words/{quote(word_id)}"
     stale = editor_client.simulate_post(url, json={**original, "meaning": "stale"})
     assert stale.status == falcon.HTTP_CONFLICT

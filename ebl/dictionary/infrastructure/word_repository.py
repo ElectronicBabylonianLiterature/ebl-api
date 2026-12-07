@@ -129,8 +129,8 @@ class MongoWordRepository(WordRepository):
         self._collection = MongoCollection(database, COLLECTION)
         self._writer = MongoWordWriter(database, COLLECTION)
 
-    def create(self, document):
-        return self._collection.insert_one(document)
+    def create(self, word):
+        return self._collection.insert_one(word)
 
     def create_proper_noun(self, lemma: str, named_entity_tags: list[str]) -> WordId:
         word = {

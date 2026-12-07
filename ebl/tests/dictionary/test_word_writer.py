@@ -79,7 +79,7 @@ def test_first_write_uses_a_lock_created_by_another_writer(
     monkeypatch.setattr(type(locks), "update_one", create_first)
     word_id = dictionary.create_proper_noun("Name", ["PN"])
     assert dictionary.find(word_id)["lemma"] == ["Name"]
-    assert locks.find_one({"_id": "spelling"})["revision"] == 1
+    assert locks.find_one({"_id": "spelling", "revision": 1}) is not None
 
 
 def test_write_stops_when_its_lock_disappears(
