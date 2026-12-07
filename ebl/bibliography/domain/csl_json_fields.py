@@ -104,7 +104,6 @@ CSL_TYPES = (
     "report",
     "review",
     "review-book",
-    "software",
     "song",
     "speech",
     "standard",

@@ -19,41 +19,12 @@ from ebl.bibliography.application.server_owned_fields import (
 )
 from ebl.bibliography.domain.bibliography_entry import CSL_JSON_SCHEMA
 from ebl.bibliography.domain.csl_json_fields import CSL_TYPES, CUSTOM_FIELD_SCHEMA
+from ebl.tests.bibliography.citation_js_editor_model import (
+    CITATION_JS_0_6_9_FIELDS,
+    CITATION_JS_0_6_9_TYPE_REWRITES,
+    CITATION_JS_0_6_9_TYPES,
+)
 from ebl.tests.factories.bibliography import BibliographyEntryFactory
-
-CITATION_JS_0_6_9_FIELDS = frozenset(
-    """
-    author chair collection-editor compiler composer container-author
-    contributor curator director editor editorial-director executive-producer
-    guest host interviewer illustrator narrator organizer original-author
-    performer producer reviewed-author recipient script-writer series-creator
-    translator accessed available-date container event-date issued
-    original-date submitted type categories custom id language
-    journalAbbreviation shortTitle abstract annote archive archive_collection
-    archive_location archive-place authority call-number chapter-number
-    citation-number citation-key citation-label collection-number
-    collection-title container-title container-title-short dimensions division
-    DOI edition event event-title event-place first-reference-note-number genre
-    ISBN ISSN issue jurisdiction keyword locator medium note number
-    number-of-pages number-of-volumes original-publisher
-    original-publisher-place original-title page page-first part-number
-    part-title PMCID PMID printing publisher publisher-place references
-    reviewed-title reviewed-genre scale section source status supplement title
-    title-short URL version volume volume-title volume-title-short year-suffix
-    """.split()
-)
-
-CITATION_JS_0_6_9_TYPES = frozenset(
-    """
-    article article-journal article-magazine article-newspaper bill book
-    broadcast chapter classic collection dataset document entry
-    entry-dictionary entry-encyclopedia event figure graphic hearing interview
-    legal_case legislation manuscript map motion_picture musical_score pamphlet
-    paper-conference patent performance periodical personal_communication post
-    post-weblog regulation report review review-book software song speech
-    standard thesis treaty webpage
-    """.split()
-)
 
 
 def test_every_client_editable_field_survives_the_editor() -> None:
@@ -62,6 +33,12 @@ def test_every_client_editable_field_survives_the_editor() -> None:
 
 def test_every_accepted_type_survives_the_editor() -> None:
     assert set(CSL_TYPES) <= CITATION_JS_0_6_9_TYPES
+
+
+def test_no_type_the_editor_rewrites_into_is_accepted() -> None:
+    rewritten_types = {target for _, target in CITATION_JS_0_6_9_TYPE_REWRITES}
+
+    assert rewritten_types.isdisjoint(CSL_TYPES)
 
 
 @pytest.mark.parametrize(
