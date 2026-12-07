@@ -22,7 +22,9 @@ def create_dictionary_routes(api: falcon.App, context: Context):
     proper_noun_creation = ProperNounCreationResource(dictionary)
     api.add_route("/words/create-proper-noun", proper_noun_creation)
     api.add_route("/words/batch", WordBatchResource(dictionary))
-    api.add_route("/words/correct-proper-noun", ProperNounCorrectionResource(dictionary))
+    api.add_route(
+        "/words/correct-proper-noun", ProperNounCorrectionResource(dictionary)
+    )
     api.add_route("/words", word_search)
     api.add_route("/words/{object_id}", words)
     api.add_route("/words/all", word_list)
