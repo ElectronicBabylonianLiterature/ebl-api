@@ -24,22 +24,22 @@ class ProperNounCorrectionSchema(Schema):
 
 
 class WordBatchResource:
-    def __init__(self, dictionary: Dictionary):
+    def __init__(self, dictionary: Dictionary) -> None:
         self._dictionary = dictionary
 
     @validate(WordBatchSchema())
-    def on_post(self, req, resp):
+    def on_post(self, req: falcon.Request, resp: falcon.Response) -> None:
         data = WordBatchSchema().load(req.media)
         resp.media = self._dictionary.find_many(data["ids"])
 
 
 class ProperNounCorrectionResource:
-    def __init__(self, dictionary: Dictionary):
+    def __init__(self, dictionary: Dictionary) -> None:
         self._dictionary = dictionary
 
     @falcon.before(require_scope, "write:words")
     @validate(ProperNounCorrectionSchema())
-    def on_post(self, req, resp):
+    def on_post(self, req: falcon.Request, resp: falcon.Response) -> None:
         data = ProperNounCorrectionSchema().load(req.media)
         resp.media = self._dictionary.correct_proper_noun(
             data["word_id"], data["expected_lemma"], data["lemma"], req.context.user

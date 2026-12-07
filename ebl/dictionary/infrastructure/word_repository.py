@@ -1,11 +1,8 @@
 from typing import Sequence, Optional
-from unicodedata import normalize
-
-from ebl.changelog import Changelog
-from ebl.errors import ConflictError, NotFoundError
 from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
 from ebl.dictionary.infrastructure.akkadian_sort import create_mongo_sort_key
+from ebl.dictionary.infrastructure.mongo_word_writer import MongoWordWriter
 from ebl.mongo_collection import MongoCollection
 from ebl.common.query.query_collation import CollatedFieldQuery
 
@@ -130,7 +127,7 @@ def _create_query_by_origin(origin: Optional[list[str]]) -> dict:
 class MongoWordRepository(WordRepository):
     def __init__(self, database):
         self._collection = MongoCollection(database, COLLECTION)
-        self._changelog = Changelog(database)
+        self._writer = MongoWordWriter(database, COLLECTION)
 
     def create(self, document):
         return self._collection.insert_one(document)
@@ -156,7 +153,7 @@ class MongoWordRepository(WordRepository):
             "oraccWords": [],
             "roots": [],
         }
-        return self._collection.insert_one(word)
+        return self._writer.create_proper_noun(word)
 
     def query_by_id(self, id_: WordId):
         return self._collection.find_one_by_id(id_)
@@ -231,35 +228,12 @@ class MongoWordRepository(WordRepository):
     def update(self, word) -> None:
         self._collection.update_one_by_id(word["_id"], {"$set": word})
 
-    def has_lemma_spelling(
-        self, lemma: str, homonym: str, exclude_id: str = ""
-    ) -> bool:
-        spellings = list(
-            dict.fromkeys([normalize("NFC", lemma), normalize("NFD", lemma)])
-        )
-        return self._collection.exists(
-            {
-                "_id": {"$ne": exclude_id},
-                "homonym": homonym,
-                "$or": [{"lemma": [spelling]} for spelling in spellings],
-            }
-        )
-
-    def update_proper_noun_spelling(self, old_word: dict, changes: dict) -> None:
-        query = {
-            "_id": old_word["_id"],
-            "lemma": old_word["lemma"],
-            "homonym": old_word["homonym"],
-            **{
-                field: old_word.get(field, {"$exists": False})
-                for field in ("namedEntityTags", "pos")
-            },
-        }
-        if "guideWord" in changes:
-            query["guideWord"] = old_word["guideWord"]
-        try:
-            self._collection.update_one(query, {"$set": changes})
-        except NotFoundError as error:
-            raise ConflictError(
-                "The dictionary entry changed. Reload it before correcting it."
-            ) from error
+    def save_word(
+        self,
+        old_word: dict,
+        word: dict,
+        user_profile: dict,
+        *,
+        correction: bool = False,
+    ) -> dict:
+        return self._writer.save_word(old_word, word, user_profile, correction)

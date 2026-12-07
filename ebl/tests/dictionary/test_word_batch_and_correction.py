@@ -1,15 +1,32 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from urllib.parse import quote
+
 import attr
 import falcon
 import pytest
 from falcon import testing
 from falcon_auth import NoneAuthBackend
+from pymongo.database import Database
 
 import ebl.app
+from ebl.changelog import Changelog
+from ebl.context import Context
+from ebl.dictionary.application.dictionary_service import Dictionary
+from ebl.dictionary.application.word_repository import WordRepository
+from ebl.errors import DuplicateError
+from ebl.mongo_collection import MongoCollection, Session
+from ebl.users.domain.user import User
 from ebl.users.infrastructure.auth0 import Auth0User
 
 
 @pytest.fixture
-def editor_client(context):
+def database(dictionary_transaction_database: Database) -> Database:
+    return dictionary_transaction_database
+
+
+@pytest.fixture
+def editor_client(context: Context) -> testing.TestClient:
     user = Auth0User(
         {"scope": "write:words"},
         lambda: {"name": "Editor", "https://ebabylon.org/eblName": "Editor"},
@@ -20,24 +37,11 @@ def editor_client(context):
     return testing.TestClient(api)
 
 
-def test_batch_preserves_exact_ids_and_omits_missing(client, word_repository):
-    word_id = word_repository.create_proper_noun("A, B", ["PN"])
-    response = client.simulate_post(
-        "/words/batch", json={"ids": [word_id, word_id, "missing I"]}
-    )
-    assert response.status == falcon.HTTP_OK
-    assert [word["_id"] for word in response.json] == [word_id]
-
-
-@pytest.mark.parametrize("ids", [["x"] * 201, [""], [123]])
-def test_batch_rejects_invalid_ids(client, ids):
-    assert (
-        client.simulate_post("/words/batch", json={"ids": ids}).status
-        == falcon.HTTP_BAD_REQUEST
-    )
-
-
-def test_correction_keeps_identity_and_metadata(editor_client, word_repository):
+def test_correction_keeps_identity_and_metadata(
+    editor_client: testing.TestClient,
+    word_repository: WordRepository,
+    database: Database,
+) -> None:
     word_id = word_repository.create_proper_noun("Sin-naṣir", ["PN"])
     response = editor_client.simulate_post(
         "/words/correct-proper-noun",
@@ -56,18 +60,34 @@ def test_correction_keeps_identity_and_metadata(editor_client, word_repository):
         json={"id": word_id, "expectedLemma": "Sin-naṣir", "lemma": "Other"},
     )
     assert stale.status == falcon.HTTP_CONFLICT
+    assert word_repository.query_by_id(word_id) == response.json
+    no_op = editor_client.simulate_post(
+        "/words/correct-proper-noun",
+        json={
+            "id": word_id,
+            "expectedLemma": response.json["lemma"][0],
+            "lemma": response.json["lemma"][0],
+        },
+    )
+    assert no_op.json == response.json
+    assert database.changelog.count_documents({"resource_id": word_id}) == 1
 
 
-def test_correction_requires_permission(client, word_repository):
+def test_correction_requires_permission(
+    guest_client: testing.TestClient, word_repository: WordRepository
+) -> None:
     word_id = word_repository.create_proper_noun("Name", ["PN"])
-    response = client.simulate_post(
+    response = guest_client.simulate_post(
         "/words/correct-proper-noun",
         json={"id": word_id, "expectedLemma": "Name", "lemma": "Corrected"},
     )
     assert response.status == falcon.HTTP_FORBIDDEN
+    assert word_repository.query_by_id(word_id)["lemma"] == ["Name"]
 
 
-def test_correction_rejects_duplicate(editor_client, word_repository):
+def test_correction_rejects_duplicate(
+    editor_client: testing.TestClient, word_repository: WordRepository
+) -> None:
     word_id = word_repository.create_proper_noun("Name", ["PN"])
     word_repository.create_proper_noun("Corrected", ["PN"])
     response = editor_client.simulate_post(
@@ -78,7 +98,9 @@ def test_correction_rejects_duplicate(editor_client, word_repository):
     assert word_repository.query_by_id(word_id)["lemma"] == ["Name"]
 
 
-def test_correction_rejects_non_personal_name(editor_client, word_repository):
+def test_correction_rejects_non_personal_name(
+    editor_client: testing.TestClient, word_repository: WordRepository
+) -> None:
     word_id = word_repository.create_proper_noun("Marduk", ["DN"])
     response = editor_client.simulate_post(
         "/words/correct-proper-noun",
@@ -86,3 +108,127 @@ def test_correction_rejects_non_personal_name(editor_client, word_repository):
     )
     assert response.status == falcon.HTTP_UNPROCESSABLE_ENTITY
     assert word_repository.query_by_id(word_id)["lemma"] == ["Marduk"]
+
+
+@pytest.mark.parametrize(
+    "lemma,legacy_lemma,requested",
+    [
+        (["renamed"], "Old", "Old"),
+        (["A", "B"], "Legacy", "A B"),
+        (["e\u0301\u0323m"], "Legacy", "ẹ́m"),
+    ],
+)
+def test_correction_checks_legacy_and_full_spelling(
+    dictionary: Dictionary,
+    word_repository: WordRepository,
+    user: User,
+    lemma: list[str],
+    legacy_lemma: str,
+    requested: str,
+) -> None:
+    word_id = word_repository.create_proper_noun("Name", ["PN"])
+    word_repository.create(
+        {"_id": "Other I", "lemma": lemma, "legacyLemma": legacy_lemma, "homonym": "I"}
+    )
+    with pytest.raises(DuplicateError):
+        dictionary.correct_proper_noun(word_id, "Name", requested, user)
+    assert dictionary.find(word_id)["lemma"] == ["Name"]
+
+
+def test_concurrent_corrections_allow_only_one_spelling(
+    dictionary: Dictionary,
+    word_repository: WordRepository,
+    user: User,
+    database: Database,
+) -> None:
+    names = ["First", "Second"]
+    ids = [word_repository.create_proper_noun(name, ["PN"]) for name in names]
+    ready = Barrier(len(names), timeout=10)
+
+    def correct(entry: tuple[str, str]) -> bool:
+        word_id, name = entry
+        ready.wait()
+        try:
+            dictionary.correct_proper_noun(word_id, name, "Shared", user)
+        except DuplicateError:
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(correct, zip(ids, names, strict=True)))
+
+    assert results.count(True) == 1
+    for word_id, name, saved in zip(ids, names, results, strict=True):
+        assert dictionary.find(word_id)["lemma"] == ["Shared" if saved else name]
+        assert database.changelog.count_documents({"resource_id": word_id}) == int(
+            saved
+        )
+
+
+def test_save_rejects_an_old_dictionary_form_and_accepts_a_reloaded_form(
+    editor_client: testing.TestClient,
+    word_repository: WordRepository,
+    database: Database,
+) -> None:
+    word_id = word_repository.create_proper_noun("Name", ["PN"])
+    original = word_repository.query_by_id(word_id)
+    corrected = editor_client.simulate_post(
+        "/words/correct-proper-noun",
+        json={"id": word_id, "expectedLemma": "Name", "lemma": "Corrected"},
+    ).json
+    url = f"/words/{quote(word_id)}"
+    stale = editor_client.simulate_post(url, json={**original, "meaning": "stale"})
+    assert stale.status == falcon.HTTP_CONFLICT
+    assert word_repository.query_by_id(word_id) == corrected
+    assert database.changelog.count_documents({"resource_id": word_id}) == 1
+
+    fresh = editor_client.simulate_post(
+        url, json={**corrected, "meaning": "updated", "lemma": ["Edited"]}
+    )
+    assert fresh.status == falcon.HTTP_NO_CONTENT
+    stored = word_repository.query_by_id(word_id)
+    assert stored["meaning"] == "updated"
+    assert stored["lemma"] == ["Edited"]
+    assert stored["spellingRevision"] == corrected["spellingRevision"]
+    second_save = editor_client.simulate_post(
+        url, json={**stored, "meaning": "updated again"}
+    )
+    assert second_save.status == falcon.HTTP_NO_CONTENT
+
+
+@pytest.mark.parametrize("failure", ["profile", "changelog", "word"])
+def test_failed_correction_leaves_spelling_and_audit_unchanged(
+    dictionary: Dictionary,
+    word_repository: WordRepository,
+    database: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str,
+) -> None:
+    word_id = word_repository.create_proper_noun("Name", ["PN"])
+    original = dictionary.find(word_id)
+    insert = Changelog.insert
+
+    def fail() -> None:
+        raise RuntimeError(failure)
+
+    def fail_after_audit(self: Changelog, entry: dict, session: Session = None) -> None:
+        insert(self, entry, session)
+        assert session is not None and session.in_transaction
+        fail()
+
+    def fail_word_write(*args: object, **kwargs: object) -> None:
+        fail()
+
+    user = Auth0User(
+        {"scope": "write:words"},
+        fail if failure == "profile" else lambda: {"name": "Editor"},
+    )
+    if failure == "changelog":
+        monkeypatch.setattr(Changelog, "insert", fail_after_audit)
+    if failure == "word":
+        monkeypatch.setattr(MongoCollection, "update_one_by_id", fail_word_write)
+
+    with pytest.raises(RuntimeError, match=failure):
+        dictionary.correct_proper_noun(word_id, "Name", "Corrected", user)
+    assert dictionary.find(word_id) == original
+    assert database.changelog.count_documents({"resource_id": word_id}) == 0

@@ -69,7 +69,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
     finder = FragmentFinder(
         context.get_bibliography(),
         context.fragment_repository,
-        Dictionary(context.word_repository, context.changelog),
+        Dictionary(context.word_repository),
         context.photo_repository,
         context.folio_repository,
         context.thumbnail_repository,

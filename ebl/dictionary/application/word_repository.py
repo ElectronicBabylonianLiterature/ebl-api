@@ -46,11 +46,12 @@ class WordRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def has_lemma_spelling(
-        self, lemma: str, homonym: str, exclude_id: str = ""
-    ) -> bool:
-        raise NotImplementedError
-
-    @abstractmethod
-    def update_proper_noun_spelling(self, old_word: dict, changes: dict) -> None:
+    def save_word(
+        self,
+        old_word: dict,
+        word: dict,
+        user_profile: dict,
+        *,
+        correction: bool = False,
+    ) -> dict:
         raise NotImplementedError

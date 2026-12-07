@@ -62,8 +62,8 @@ def word_repository(database):
 
 
 @pytest.fixture
-def dictionary(word_repository, changelog):
-    return Dictionary(word_repository, changelog)
+def dictionary(word_repository: TestWordRepository) -> Dictionary:
+    return Dictionary(word_repository)
 
 
 @pytest.fixture

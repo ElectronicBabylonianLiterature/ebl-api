@@ -1,8 +1,7 @@
 from typing import Sequence, Any
 from urllib.parse import parse_qsl
 from unicodedata import normalize
-from ebl.errors import ConflictError, DataError, DuplicateError
-from ebl.changelog import Changelog
+from ebl.errors import ConflictError, DataError
 from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
 from ebl.users.domain.user import User
@@ -10,6 +9,11 @@ from ebl.common.query.query_collation import make_query_params
 
 
 COLLECTION = "words"
+SPELLING_REVISION = "spellingRevision"
+
+
+def _is_personal_name(word: dict) -> bool:
+    return any("PN" in (word.get(field) or []) for field in ("namedEntityTags", "pos"))
 
 
 def _parse_vowel_class_value(value: str) -> tuple[str, ...]:
@@ -69,9 +73,8 @@ def get_search_params(query: str) -> dict[str, Any]:
 
 
 class Dictionary:
-    def __init__(self, repository: WordRepository, changelog: Changelog):
+    def __init__(self, repository: WordRepository):
         self._repository = repository
-        self._changelog = changelog
 
     def create(self, word) -> WordId:
         return self._repository.create(word)
@@ -80,10 +83,6 @@ class Dictionary:
         lemma = normalize("NFC", lemma.strip())
         if not lemma:
             raise DataError("A proper noun lemma must not be blank.")
-        if self._repository.has_lemma_spelling(lemma, "I"):
-            raise DuplicateError(
-                "A dictionary entry with this spelling already exists."
-            )
         return self._repository.create_proper_noun(lemma, named_entity_tags)
 
     def find(self, id_):
@@ -113,18 +112,20 @@ class Dictionary:
     def list_all_words(self) -> Sequence[str]:
         return self._repository.list_all_words()
 
-    def update(self, word, user: User) -> None:
+    def update(self, word: dict, user: User) -> None:
         old_word = self.find(word["_id"])
-        self._changelog.create(COLLECTION, user.profile, old_word, word)
-        self._repository.update(word)
+        if word.get(SPELLING_REVISION) != old_word.get(SPELLING_REVISION):
+            raise ConflictError(
+                "The dictionary spelling changed. Reload the entry before editing it."
+            )
+        updated_word = {**old_word, **word}
+        self._repository.save_word(old_word, updated_word, user.profile)
 
     def correct_proper_noun(
         self, word_id: str, expected_lemma: str, lemma: str, user: User
     ) -> dict:
         old_word = self.find(word_id)
-        tags = old_word.get("namedEntityTags", []) or []
-        pos = old_word.get("pos", []) or []
-        if "PN" not in tags and "PN" not in pos:
+        if not _is_personal_name(old_word):
             raise DataError(
                 "Only personal-name dictionary entries can be corrected here."
             )
@@ -138,16 +139,13 @@ class Dictionary:
             raise DataError("A personal name must not be blank.")
         if old_lemma == [lemma]:
             return old_word
-        if self._repository.has_lemma_spelling(
-            lemma, old_word["homonym"], exclude_id=word_id
-        ):
-            raise DuplicateError(
-                "A dictionary entry with this spelling already exists."
-            )
-        changes: dict[str, Any] = {"lemma": [lemma]}
+        changes: dict[str, Any] = {
+            "lemma": [lemma],
+            SPELLING_REVISION: old_word.get(SPELLING_REVISION, 0) + 1,
+        }
         if old_word.get("guideWord") == expected_lemma:
             changes["guideWord"] = lemma
         updated_word = {**old_word, **changes}
-        self._repository.update_proper_noun_spelling(old_word, changes)
-        self._changelog.create(COLLECTION, user.profile, old_word, updated_word)
-        return self.find(word_id)
+        return self._repository.save_word(
+            old_word, updated_word, user.profile, correction=True
+        )

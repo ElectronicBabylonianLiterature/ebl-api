@@ -15,7 +15,7 @@ from ebl.dictionary.web.words import (
 
 
 def create_dictionary_routes(api: falcon.App, context: Context):
-    dictionary = Dictionary(context.word_repository, context.changelog)
+    dictionary = Dictionary(context.word_repository)
     words = WordsResource(dictionary)
     word_search = WordSearch(dictionary)
     word_list = WordsListResource(dictionary)

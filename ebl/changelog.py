@@ -5,7 +5,7 @@ import dictdiffer
 from bson import ObjectId
 from pymongo.common import MAX_BSON_SIZE
 
-from ebl.mongo_collection import MongoCollection
+from ebl.mongo_collection import MongoCollection, Session
 
 
 def create_entry(user_profile: dict, resource_type, resource_id, diff) -> dict:
@@ -28,12 +28,13 @@ class Changelog:
     def __init__(self, database):
         self._collection = MongoCollection(database, "changelog")
 
-    def create(self, resource_type, user_profile, old, new):
+    def create(self, resource_type, user_profile, old, new, session: Session = None):
         return self.insert(
             create_entry(
                 user_profile, resource_type, old["_id"], list(dictdiffer.diff(old, new))
-            )
+            ),
+            session=session,
         )
 
-    def insert(self, entry: dict) -> ObjectId:
-        return self._collection.insert_one(entry)
+    def insert(self, entry: dict, session: Session = None) -> ObjectId:
+        return self._collection.insert_one(entry, session)
