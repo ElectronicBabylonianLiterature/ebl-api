@@ -81,7 +81,9 @@ class Dictionary:
         if not lemma:
             raise DataError("A proper noun lemma must not be blank.")
         if self._repository.has_lemma_spelling(lemma, "I"):
-            raise DuplicateError("A dictionary entry with this spelling already exists.")
+            raise DuplicateError(
+                "A dictionary entry with this spelling already exists."
+            )
         return self._repository.create_proper_noun(lemma, named_entity_tags)
 
     def find(self, id_):
@@ -123,7 +125,9 @@ class Dictionary:
         tags = old_word.get("namedEntityTags", []) or []
         pos = old_word.get("pos", []) or []
         if "PN" not in tags and "PN" not in pos:
-            raise DataError("Only personal-name dictionary entries can be corrected here.")
+            raise DataError(
+                "Only personal-name dictionary entries can be corrected here."
+            )
         old_lemma = old_word.get("lemma")
         if old_lemma != [expected_lemma]:
             raise ConflictError(
@@ -137,7 +141,9 @@ class Dictionary:
         if self._repository.has_lemma_spelling(
             lemma, old_word["homonym"], exclude_id=word_id
         ):
-            raise DuplicateError("A dictionary entry with this spelling already exists.")
+            raise DuplicateError(
+                "A dictionary entry with this spelling already exists."
+            )
         changes: dict[str, Any] = {"lemma": [lemma]}
         if old_word.get("guideWord") == expected_lemma:
             changes["guideWord"] = lemma
