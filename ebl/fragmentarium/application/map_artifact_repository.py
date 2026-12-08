@@ -7,7 +7,6 @@ from typing import Sequence, cast
 
 from ebl.fragmentarium.application.map_artifact_storage import (
     artifact_manifest_name,
-    read_validated_artifact,
     read_validated_artifacts,
 )
 from ebl.fragmentarium.application.map_location_schema import MapLocationSchema
@@ -28,7 +27,6 @@ class MapArtifactRepository:
     def __init__(self, data_dir: Path = MAP_DATA_DIR) -> None:
         self._data_dir = data_dir.resolve()
         self._site_locations: dict[str, dict[int, SiteMapLocation]] = {}
-        self._inventory_checked_sites: set[str] = set()
         self._cache_lock = Lock()
 
     def known_site_ids(self) -> tuple[str, ...]:
@@ -47,23 +45,12 @@ class MapArtifactRepository:
         MapArtifactRepository._require_known_site(site_id)
         return SITE_NAMES[site_id]
 
-    def load_site_map_locations(self, site_id: str) -> dict[int, SiteMapLocation]:
+    def _load_validated_site_locations(
+        self, site_id: str
+    ) -> dict[int, SiteMapLocation]:
         self._require_known_site(site_id)
         with self._cache_lock:
             if site_id not in self._site_locations:
-                filename = self._mappings_filename(site_id)
-                raw = read_validated_artifact(self._data_dir, site_id.lower(), filename)
-                self._site_locations[site_id] = self._parse_site_map_locations(
-                    site_id, raw
-                )
-            return dict(self._site_locations[site_id])
-
-    def find_site_map_location(
-        self, site_id: str, findspot_id: int
-    ) -> SiteMapLocation | None:
-        self._require_known_site(site_id)
-        with self._cache_lock:
-            if site_id not in self._inventory_checked_sites:
                 inventory_filename = f"{site_id.lower()}_polygon_inventory.json"
                 raw_mappings, raw_inventory = read_validated_artifacts(
                     self._data_dir,
@@ -75,8 +62,15 @@ class MapArtifactRepository:
                     site_id, locations, raw_inventory, inventory_filename
                 )
                 self._site_locations[site_id] = locations
-                self._inventory_checked_sites.add(site_id)
-            return self._site_locations[site_id].get(findspot_id)
+            return self._site_locations[site_id]
+
+    def load_site_map_locations(self, site_id: str) -> dict[int, SiteMapLocation]:
+        return dict(self._load_validated_site_locations(site_id))
+
+    def find_site_map_location(
+        self, site_id: str, findspot_id: int
+    ) -> SiteMapLocation | None:
+        return self._load_validated_site_locations(site_id).get(findspot_id)
 
     @classmethod
     def _parse_site_map_locations(

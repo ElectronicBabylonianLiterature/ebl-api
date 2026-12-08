@@ -38,12 +38,12 @@ def map_data(
         tmp_path,
         "ASSUR",
         [
-            mapping_record(100, "assur-a"),
-            mapping_record(101, "assur-a", "assur-b"),
-            mapping_record(102, "assur-a"),
+            mapping_record(100, "assur-a-000000000001"),
+            mapping_record(101, "assur-a-000000000001", "assur-b-000000000002"),
+            mapping_record(102, "assur-a-000000000001"),
         ],
     )
-    write_mappings(tmp_path, "NIPPUR", [mapping_record(104, "nippur-a")])
+    write_mappings(tmp_path, "NIPPUR", [mapping_record(104, "nippur-a-000000000001")])
     for findspot in [
         FindspotFactory.build(
             id_=100, site=assur, sector="S1", area="A1", building="B1", room="R1"
@@ -92,7 +92,7 @@ def test_map_data_omits_unmapped_and_exposes_polygons(
     assert 103 not in [item["findspotId"] for item in payload]
     assert next((item for item in payload if item["findspotId"] == 101))[
         "polygonIds"
-    ] == ["assur-a", "assur-b"]
+    ] == ["assur-a-000000000001", "assur-b-000000000002"]
     assert (
         next((item for item in payload if item["findspotId"] == 100))["siteId"]
         == "ASSUR"
@@ -224,10 +224,10 @@ def test_map_data_rejects_missing_and_wrong_site_metadata(
         tmp_path,
         "ASSUR",
         [
-            mapping_record(300, "assur-a"),
-            mapping_record(301, "assur-b"),
-            mapping_record(302, "assur-c"),
-            mapping_record(303, "assur-d"),
+            mapping_record(300, "assur-a-000000000001"),
+            mapping_record(301, "assur-b-000000000002"),
+            mapping_record(302, "assur-c-000000000003"),
+            mapping_record(303, "assur-d-000000000004"),
         ],
     )
     findspot_repository.create(FindspotFactory.build(id_=300, site=assur))

@@ -8,10 +8,13 @@ import pytest
 from ebl.context import Context
 from ebl.fragmentarium.application import map_artifact_repository
 from ebl.fragmentarium.application.map_artifact_repository import MapArtifactRepository
-from ebl.fragmentarium.application.map_artifact_storage import read_validated_artifact
+from ebl.fragmentarium.application.map_artifact_storage import (
+    publish_artifact_set,
+    read_validated_artifact,
+)
 from ebl.fragmentarium.application.map_paths import MAP_DATA_DIR
 from ebl.fragmentarium.domain.findspot import Findspot
-from ebl.tests.fragmentarium.map_data_test_helpers import mapping_record, write_mappings
+from ebl.tests.fragmentarium.map_data_test_helpers import mapping_record
 from ebl.tests.fragmentarium.map_location_test_helpers import (
     ASSUR_POLYGONS,
     MAPPED_ID,
@@ -72,7 +75,12 @@ def test_preview_reports_artifact_failures_as_server_errors(
     records = [mapping_record(MAPPED_ID, *ASSUR_POLYGONS)]
     inventory = assur_inventory()
     if problem == "undeclared-inventory":
-        write_mappings(tmp_path, "ASSUR", records)
+        publish_artifact_set(
+            tmp_path,
+            "assur",
+            "test-revision",
+            {"assur_findspot_polygon_mappings.json": json.dumps(records)},
+        )
     elif problem != "missing-manifest":
         if problem == "unknown-polygon":
             inventory.pop()
@@ -98,10 +106,17 @@ def test_preview_reports_artifact_failures_as_server_errors(
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     context.findspot_repository.create(mapped_findspot(context))
 
-    result = preview_location(preview_client(context, tmp_path), MAPPED_ID)
+    client = preview_client(context, tmp_path)
+    result = preview_location(client, MAPPED_ID)
+    bulk = client.simulate_get("/findspots/map-data?site=ASSUR")
 
     assert result.status == falcon.HTTP_INTERNAL_SERVER_ERROR
     assert result.json == {"title": "500 Internal Server Error"}
+    assert bulk.status == (
+        falcon.HTTP_NOT_FOUND
+        if problem == "missing-manifest"
+        else falcon.HTTP_INTERNAL_SERVER_ERROR
+    )
 
 
 @pytest.mark.parametrize(
@@ -150,9 +165,8 @@ def test_preview_reuses_the_validated_artifact_between_requests(
     )
     client = preview_client(context, tmp_path)
 
-    first = preview_location(client, MAPPED_ID)
+    first = client.simulate_get("/findspots/map-data?site=ASSUR")
     second = preview_location(client, MAPPED_ID)
 
     assert first.status == second.status == falcon.HTTP_OK
-    assert first.json == second.json
     read_artifacts.assert_called_once()
