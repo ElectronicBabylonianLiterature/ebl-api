@@ -8,6 +8,7 @@ from ebl.transliteration.domain.museum_number import MuseumNumber
 from pathlib import Path
 import json
 from ebl.fragmentarium.application.map_artifact_storage import publish_artifact_set
+from ebl.fragmentarium.application.map_site_config import SITE_NAMES
 from scripts.maps.map_curated_mappings import CuratedMappingRecord
 
 
@@ -26,9 +27,28 @@ def write_mappings(
     data_dir: Path, site_id: str, records: list[CuratedMappingRecord]
 ) -> None:
     prefix = site_id.lower()
-    filename = f"{prefix}_findspot_polygon_mappings.json"
+    polygon_ids = sorted(
+        {polygon_id for record in records for polygon_id in record["polygonIds"]}
+    )
+    inventory = [
+        {
+            "polygonId": polygon_id,
+            "name": polygon_id[len(prefix) + 1 :].rsplit("-", 1)[0],
+            "areaName": polygon_id[len(prefix) + 1 :].rsplit("-", 1)[0],
+            "siteId": site_id,
+            "siteName": SITE_NAMES[site_id],
+            "geometryChecksum": polygon_id.rsplit("-", 1)[-1],
+        }
+        for polygon_id in polygon_ids
+    ]
     publish_artifact_set(
-        data_dir, prefix, "test-revision", {filename: json.dumps(records)}
+        data_dir,
+        prefix,
+        "test-revision",
+        {
+            f"{prefix}_findspot_polygon_mappings.json": json.dumps(records),
+            f"{prefix}_polygon_inventory.json": json.dumps(inventory),
+        },
     )
 
 

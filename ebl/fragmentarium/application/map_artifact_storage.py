@@ -81,6 +81,13 @@ def publish_artifact_set(
 
 
 def read_validated_artifact(data_dir: Path, prefix: str, filename: str) -> str:
+    (content,) = read_validated_artifacts(data_dir, prefix, (filename,))
+    return content
+
+
+def read_validated_artifacts(
+    data_dir: Path, prefix: str, filenames: tuple[str, ...]
+) -> tuple[str, ...]:
     if not data_dir.is_dir():
         raise FileNotFoundError(f"Map artifact directory does not exist: {data_dir}")
     with artifact_directory_lock(data_dir, exclusive=False):
@@ -95,10 +102,12 @@ def read_validated_artifact(data_dir: Path, prefix: str, filename: str) -> str:
             ),
             data_dir,
         )
-        target = data_dir / filename
-        if filename not in manifest["files"]:
-            raise ValueError(f"Artifact manifest does not declare {filename}.")
-        return target.read_text(encoding="utf-8")
+        for filename in filenames:
+            if filename not in manifest["files"]:
+                raise ValueError(f"Artifact manifest does not declare {filename}.")
+        return tuple(
+            (data_dir / filename).read_text(encoding="utf-8") for filename in filenames
+        )
 
 
 def _write_and_validate_staging(staging_dir: Path, contents: dict[str, str]) -> None:

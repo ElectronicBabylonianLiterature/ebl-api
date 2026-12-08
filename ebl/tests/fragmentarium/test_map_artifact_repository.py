@@ -10,6 +10,7 @@ from ebl.fragmentarium.application.map_artifact_repository import (
 )
 from ebl.fragmentarium.application.map_artifact_storage import publish_artifact_set
 from ebl.fragmentarium.application.map_paths import MAP_DATA_DIR
+from ebl.fragmentarium.application.map_site_config import SITE_NAMES
 from ebl.fragmentarium.domain.map_location import (
     MapLocation,
     MapLocationMatchMethod,
@@ -20,7 +21,7 @@ from ebl.fragmentarium.domain.map_location import (
 def _mapping(findspot_id: object, **extra: object) -> dict[str, object]:
     return {
         "findspotId": findspot_id,
-        "polygonIds": ["assur-a"],
+        "polygonIds": ["assur-a-000000000001"],
         "locationPrecision": "excavation-area",
         "matchMethod": "verified-source",
         "source": "test source",
@@ -31,12 +32,26 @@ def _mapping(findspot_id: object, **extra: object) -> dict[str, object]:
 
 def _publish(tmp_path: Path, site_id: str, mappings: object) -> None:
     prefix = site_id.lower()
-    filename = f"{prefix}_findspot_polygon_mappings.json"
+    polygon_id = f"{prefix}-a-000000000001"
     publish_artifact_set(
         tmp_path,
         prefix,
         "test revision",
-        {filename: json.dumps(mappings)},
+        {
+            f"{prefix}_findspot_polygon_mappings.json": json.dumps(mappings),
+            f"{prefix}_polygon_inventory.json": json.dumps(
+                [
+                    {
+                        "polygonId": polygon_id,
+                        "name": "a",
+                        "areaName": "a",
+                        "siteId": site_id,
+                        "siteName": SITE_NAMES[site_id],
+                        "geometryChecksum": "000000000001",
+                    }
+                ]
+            ),
+        },
     )
 
 
@@ -51,7 +66,7 @@ def test_loads_strict_mapping_and_preserves_site_identity(tmp_path: Path) -> Non
         17: SiteMapLocation(
             site_id="ASSUR",
             location=MapLocation(
-                polygon_ids=("assur-a",),
+                polygon_ids=("assur-a-000000000001",),
                 location_precision=MapLocationPrecision.EXCAVATION_AREA,
                 match_method=MapLocationMatchMethod.VERIFIED_SOURCE,
                 source="test source",
@@ -65,7 +80,7 @@ def test_combines_distinct_site_mappings_and_lists_manifest_activated_sites(
     tmp_path: Path,
 ) -> None:
     _publish(tmp_path, "ASSUR", [_mapping(17)])
-    _publish(tmp_path, "URUK", [_mapping(18)])
+    _publish(tmp_path, "URUK", [_mapping(18, polygonIds=["uruk-a-000000000001"])])
     repository = MapArtifactRepository(tmp_path)
 
     assert repository.known_site_ids() == ("ASSUR", "URUK")
@@ -111,7 +126,7 @@ def test_rejects_non_array_artifact(tmp_path: Path) -> None:
         MapArtifactRepository(tmp_path).load_site_map_locations("ASSUR")
 
 
-@pytest.mark.parametrize("entry", [17, {"polygonIds": ["assur-a"]}])
+@pytest.mark.parametrize("entry", [17, {"polygonIds": ["assur-a-000000000001"]}])
 def test_rejects_non_object_or_missing_findspot_id(
     tmp_path: Path, entry: object
 ) -> None:
@@ -130,7 +145,7 @@ def test_rejects_duplicate_findspot_ids_within_site(tmp_path: Path) -> None:
 
 def test_rejects_duplicate_findspot_ids_across_sites(tmp_path: Path) -> None:
     _publish(tmp_path, "ASSUR", [_mapping(17)])
-    _publish(tmp_path, "URUK", [_mapping(17)])
+    _publish(tmp_path, "URUK", [_mapping(17, polygonIds=["uruk-a-000000000001"])])
 
     with pytest.raises(ValueError, match="across sites ASSUR and URUK"):
         MapArtifactRepository(tmp_path).load_map_locations(("ASSUR", "URUK"))

@@ -35,7 +35,8 @@ def test_map_data_uses_canonical_artifact_site_identity(
     site: tuple[str, str],
 ) -> None:
     site_id, site_name = site
-    write_mappings(tmp_path, site_id, [mapping_record(400, "polygon-a")])
+    polygon_id = f"{site_id.lower()}-a-000000000001"
+    write_mappings(tmp_path, site_id, [mapping_record(400, polygon_id)])
     live_site = seeded_provenance_service.find_by_id(site_id)
     findspot_repository.create(
         FindspotFactory.build(
@@ -51,7 +52,7 @@ def test_map_data_uses_canonical_artifact_site_identity(
             "findspotId": 400,
             "siteId": site_id,
             "siteName": site_name,
-            "polygonIds": ["polygon-a"],
+            "polygonIds": [polygon_id],
             "accessibleFragmentCount": 0,
             "locationPrecision": "excavation-area",
             "matchMethod": "verified-source",
@@ -75,7 +76,7 @@ def test_configured_unpublished_site_does_not_masquerade_as_empty(
 def test_map_data_rejects_findspot_ids_that_are_not_json_safe(
     tmp_path: Path, map_client: testing.TestClient
 ) -> None:
-    write_mappings(tmp_path, "ASSUR", [mapping_record(2**53, "unsafe-findspot-id")])
+    write_mappings(tmp_path, "ASSUR", [mapping_record(2**53, "assur-a-000000000001")])
     response = cast(
         testing.Result, map_client.simulate_get("/findspots/map-data?site=ASSUR")
     )

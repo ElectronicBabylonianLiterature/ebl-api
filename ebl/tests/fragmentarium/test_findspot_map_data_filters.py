@@ -29,7 +29,7 @@ def map_data_with_script_and_genre(
     seeded_provenance_service: ProvenanceService,
 ) -> testing.TestClient:
     assur = seeded_provenance_service.find_by_id("ASSUR")
-    write_mappings(tmp_path, "ASSUR", [mapping_record(200, "assur-c")])
+    write_mappings(tmp_path, "ASSUR", [mapping_record(200, "assur-c-000000000003")])
     findspot_repository.create(FindspotFactory.build(id_=200, site=assur))
     fragment_repository.create(
         FragmentFactory.build(
