@@ -3,73 +3,11 @@ from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
 from ebl.dictionary.infrastructure.akkadian_sort import create_mongo_sort_key
 from ebl.dictionary.infrastructure.mongo_word_writer import MongoWordWriter
+from ebl.dictionary.infrastructure.lemma_search_pipeline import create_lemma_search_pipeline
 from ebl.mongo_collection import MongoCollection
 from ebl.common.query.query_collation import CollatedFieldQuery
 
 COLLECTION = "words"
-LEMMA_SEARCH_LIMIT = 15
-
-
-def _create_substring_expression(query, _input):
-    return {
-        "$eq": [
-            {
-                "$substrCP": [
-                    {
-                        "$reduce": {
-                            "input": _input,
-                            "initialValue": "",
-                            "in": {"$concat": ["$$value", "$$this", " "]},
-                        }
-                    },
-                    0,
-                    len(query),
-                ]
-            },
-            query,
-        ]
-    }
-
-
-def _create_lemma_search_pipeline(query):
-    return [
-        {
-            "$match": {
-                "$or": [
-                    {"$expr": _create_substring_expression(query, "$lemma")},
-                    {
-                        "$expr": {
-                            "$anyElementTrue": {
-                                "$map": {
-                                    "input": "$forms",
-                                    "as": "form",
-                                    "in": _create_substring_expression(
-                                        query, "$$form.lemma"
-                                    ),
-                                }
-                            }
-                        }
-                    },
-                ]
-            }
-        },
-        {
-            "$addFields": {
-                "lemmaLength": {
-                    "$sum": {
-                        "$map": {
-                            "input": "$lemma",
-                            "as": "part",
-                            "in": {"$strLenCP": "$$part"},
-                        }
-                    }
-                }
-            }
-        },
-        {"$sort": {"lemmaLength": 1, "_id": 1}},
-        {"$limit": LEMMA_SEARCH_LIMIT},
-        {"$project": {"lemmaLength": 0}},
-    ]
 
 
 def _create_query_by_lemma(word: str, collate: bool) -> dict:
@@ -216,7 +154,7 @@ class MongoWordRepository(WordRepository):
 
     def query_by_lemma_prefix(self, query: str) -> Sequence:
         cursor = self._collection.aggregate(
-            _create_lemma_search_pipeline(query),
+            create_lemma_search_pipeline(query),
             collation={"locale": "en", "strength": 1, "normalization": True},
         )
 
