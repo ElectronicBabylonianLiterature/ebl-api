@@ -10,6 +10,7 @@ from ebl.common.query.query_collation import make_query_params
 
 COLLECTION = "words"
 SPELLING_REVISION = "spellingRevision"
+SPELLING_FIELDS = ("lemma", "legacyLemma", "homonym", "guideWord", "forms")
 
 
 def _is_personal_name(word: dict) -> bool:
@@ -112,14 +113,25 @@ class Dictionary:
     def list_all_words(self) -> Sequence[str]:
         return self._repository.list_all_words()
 
-    def update(self, word: dict, user: User) -> None:
+    def update(self, word: dict, user: User) -> dict:
         old_word = self.find(word["_id"])
         if word.get(SPELLING_REVISION) != old_word.get(SPELLING_REVISION):
             raise ConflictError(
                 "The dictionary spelling changed. Reload the entry before editing it."
             )
         updated_word = {**old_word, **word}
-        self._repository.save_word(old_word, updated_word, user.profile)
+        if updated_word.get("lemma") != old_word.get("lemma"):
+            updated_word["lemma"] = [
+                normalize("NFC", part) for part in updated_word["lemma"]
+            ]
+        for field in ("legacyLemma", "guideWord"):
+            if updated_word.get(field) != old_word.get(field):
+                updated_word[field] = normalize("NFC", updated_word[field])
+        if any(
+            updated_word.get(field) != old_word.get(field) for field in SPELLING_FIELDS
+        ):
+            updated_word[SPELLING_REVISION] = old_word.get(SPELLING_REVISION, 0) + 1
+        return self._repository.save_word(old_word, updated_word, user.profile)
 
     def correct_proper_noun(
         self, word_id: str, expected_lemma: str, lemma: str, user: User
