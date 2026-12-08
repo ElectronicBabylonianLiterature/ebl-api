@@ -51,7 +51,7 @@ def test_return_word_supports_consecutive_saves(
         url, params={"returnWord": "true"}, json={**original, "lemma": ["Sîn"]}
     )
     assert first.status == falcon.HTTP_OK
-    saved = cast(dict, first.json)
+    saved = cast(dict, cast(testing.Result, first).json)
     assert saved == word_repository.query_by_id(word_id)
     assert saved["spellingRevision"] == 1
 
@@ -63,7 +63,7 @@ def test_return_word_supports_consecutive_saves(
         url, params={"returnWord": "true"}, json={**saved, "lemma": ["Sîn-nāṣir"]}
     )
     assert second.status == falcon.HTTP_OK
-    second_word = cast(dict, second.json)
+    second_word = cast(dict, cast(testing.Result, second).json)
     assert second_word["spellingRevision"] == 2
 
     metadata = client.simulate_post(url, json={**second_word, "meaning": "Updated"})
