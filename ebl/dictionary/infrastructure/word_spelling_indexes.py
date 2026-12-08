@@ -26,14 +26,32 @@ def spelling_query(spelling: str, homonym: str) -> dict:
 
 def create_spelling_indexes(database: Database) -> list[str]:
     words = database["words"]
-    return [
-        words.create_index(
-            [("homonym", 1), (field, 1)],
-            name=name,
-            collation=SPELLING_COLLATION,
+    existing = words.index_information()
+    names: list[str] = []
+    for name, field in SPELLING_INDEXES.items():
+        keys = [("homonym", 1), (field, 1)]
+        compatible = next(
+            (
+                index_name
+                for index_name, options in existing.items()
+                if options["key"] == keys
+                and all(
+                    options.get("collation", {}).get(key) == value
+                    for key, value in SPELLING_COLLATION.items()
+                )
+                and not any(
+                    options.get(option)
+                    for option in ("hidden", "sparse", "partialFilterExpression")
+                )
+            ),
+            None,
         )
-        for name, field in SPELLING_INDEXES.items()
-    ]
+        if compatible is None:
+            compatible = words.create_index(
+                keys, name=name, collation=SPELLING_COLLATION
+            )
+        names.append(compatible)
+    return names
 
 
 def main() -> None:
