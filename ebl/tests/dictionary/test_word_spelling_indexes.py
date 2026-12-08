@@ -25,6 +25,21 @@ def test_spelling_indexes_are_explicit_and_idempotent(database: Database) -> Non
     assert create_spelling_indexes(database) == list(SPELLING_INDEXES)
 
 
+def test_spelling_index_rollout_reuses_compatible_existing_index(
+    database: Database,
+) -> None:
+    name = database.words.create_index(
+        [("homonym", 1), ("lemma", 1)],
+        name="existing_collated_lemma",
+        collation=SPELLING_COLLATION,
+    )
+    assert create_spelling_indexes(database) == [
+        name,
+        "word_homonym_legacy_spelling",
+    ]
+    assert "word_homonym_lemma_spelling" not in database.words.index_information()
+
+
 def test_spelling_indexes_preserve_lookup_results(database: Database) -> None:
     words = database.words
     words.insert_many(
