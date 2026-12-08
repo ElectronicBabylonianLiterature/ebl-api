@@ -1,5 +1,5 @@
 from functools import cached_property
-from typing import Callable, Optional, TypeVar
+from typing import Callable, Optional
 
 from ebl.bibliography.infrastructure.bibliography import MongoBibliographyRepository
 from pymongo.client_session import ClientSession
@@ -32,7 +32,6 @@ def line_not_found(id_: ChapterId, number: int) -> Exception:
 
 
 REVISION_FIELD = "_cacheRevision"
-Result = TypeVar("Result")
 
 
 def revision_query(revision: str) -> dict:
@@ -55,10 +54,16 @@ class MongoTextRepositoryBase(TextRepository):
         return supports_transactions(self._database.client)
 
     def _write_chapter(
-        self, operation: Callable[[Optional[ClientSession]], Result]
-    ) -> Result:
-        return (
-            run_in_transaction(self._database.client, operation)
-            if self._supports_transactions
-            else operation(None)
-        )
+        self,
+        write_chapter: Callable[[Optional[ClientSession]], object],
+        write_lines: Callable[[Optional[ClientSession]], object],
+    ) -> None:
+        if not self._supports_transactions:
+            write_chapter(None)
+            return
+
+        def write(session: ClientSession) -> None:
+            write_chapter(session)
+            write_lines(session)
+
+        run_in_transaction(self._database.client, write)

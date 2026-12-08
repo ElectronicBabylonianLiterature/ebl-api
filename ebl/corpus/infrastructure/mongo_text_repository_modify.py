@@ -99,11 +99,12 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
         with storage_serialization():
             document = cast(dict, ChapterSchema().dump(chapter))
 
-        def write(session: Session) -> None:
-            self._chapters.insert_one(document, session)
-            self._chapter_lines.replace(chapter.id_, chapter.lines, session)
-
-        self._write_chapter(write)
+        self._write_chapter(
+            lambda session: self._chapters.insert_one(document, session),
+            lambda session: self._chapter_lines.replace(
+                chapter.id_, chapter.lines, session
+            ),
+        )
 
     def _create_update(self, chapter: Chapter, revision: str) -> dict:
         with storage_serialization():
@@ -125,11 +126,12 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
         revision = str(ObjectId())
         update = self._create_update(chapter, revision)
 
-        def write(session: Session) -> None:
-            self._chapters.update_one(chapter_id_query(id_), update, session)
-            self._chapter_lines.replace(id_, chapter.lines, session)
-
-        self._write_chapter(write)
+        self._write_chapter(
+            lambda session: self._chapters.update_one(
+                chapter_id_query(id_), update, session
+            ),
+            lambda session: self._chapter_lines.replace(id_, chapter.lines, session),
+        )
         return revision
 
     def update_at_revision(
@@ -169,13 +171,12 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
     ) -> str:
         new_revision = str(ObjectId())
 
-        def write(session: Session) -> None:
-            self._update_chapter_at_revision(
+        self._write_chapter(
+            lambda session: self._update_chapter_at_revision(
                 id_, revision, create_update(new_revision), new_revision, session
-            )
-            write_lines(session)
-
-        self._write_chapter(write)
+            ),
+            write_lines,
+        )
         return new_revision
 
     def _update_chapter_at_revision(

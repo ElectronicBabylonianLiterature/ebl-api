@@ -1,11 +1,13 @@
-from typing import List
+from typing import List, Sequence, Tuple
 
 import attr
 import pytest
 from pymongo.database import Database
 
 from ebl.corpus.domain.chapter import Chapter, ChapterId
+from ebl.corpus.domain.chapter_change import LineRun
 from ebl.corpus.domain.chapter_revision import LEGACY_REVISION
+from ebl.corpus.domain.line import Line
 from ebl.corpus.infrastructure.chapter_lines import (
     CHAPTER_ID_FIELDS,
     LINE_INDEX,
@@ -53,15 +55,37 @@ def test_create_chapter_writes_every_line(
 
 
 def test_create_chapter_replaces_left_over_lines(
-    database: Database, text_repository: MongoTextRepository
+    transactional_database: Database, repository: MongoTextRepository
 ) -> None:
     chapter = create_move_chapter()
-    text_repository.create_chapter(chapter)
-    database["chapters"].delete_many({})
+    repository.create_chapter(chapter)
+    transactional_database[CHAPTERS_COLLECTION].delete_many({})
 
-    text_repository.create_chapter(attr.evolve(chapter, lines=chapter.lines[:1]))
+    repository.create_chapter(attr.evolve(chapter, lines=chapter.lines[:1]))
 
-    assert_chapter_lines_match(database, chapter.id_)
+    assert_chapter_lines_match(transactional_database, chapter.id_)
+
+
+def test_standalone_saves_write_only_the_chapter(
+    transactional_database: Database,
+    repository: MongoTextRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(repository, "_supports_transactions", False)
+    chapter = create_move_chapter()
+    change = insert_line(chapter, 1)
+
+    repository.create_chapter(chapter)
+    revision = repository.update_at_revision(
+        chapter.id_, change.new, LEGACY_REVISION, change.kept
+    )
+    revision = repository.update_lines_at_revision(
+        chapter.id_, {0: chapter.lines[2]}, revision
+    )
+    repository.update(chapter.id_, chapter)
+
+    assert repository.find_chapter(chapter.id_).lines == chapter.lines
+    assert find_collection_lines(transactional_database, chapter.id_) == []
 
 
 def test_update_replaces_every_line(
@@ -98,33 +122,51 @@ def test_update_lines_at_revision_replaces_the_positions(
     assert_chapter_lines_match(transactional_database, chapter.id_)
 
 
-def test_failed_line_write_rolls_back_the_chapter(
+def test_failed_line_write_rolls_back_both_collections(
     transactional_database: Database,
     repository: MongoTextRepository,
     chapter: Chapter,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    repository.create_indexes()
     stored_chapter = find_stored_chapter(transactional_database, chapter)
     stored_lines = find_collection_lines(transactional_database, chapter.id_)
-    revisions_in_transaction: List[object] = []
+    change = insert_line(chapter, 1)
+    change_lines = repository._chapter_lines.change
+    states_in_transaction: List[Tuple[object, List[dict]]] = []
 
-    def fail(id_: ChapterId, _lines: object, _runs: object, session: Session) -> None:
+    def change_and_fail(
+        id_: ChapterId,
+        lines: Sequence[Line],
+        runs: Sequence[LineRun],
+        session: Session,
+    ) -> None:
+        change_lines(id_, lines, runs, session)
         document = transactional_database[CHAPTERS_COLLECTION].find_one(
             chapter_id_query(id_), session=session
         )
         assert document is not None
-        revisions_in_transaction.append(document.get(REVISION_FIELD))
+        lines_in_transaction = list(
+            transactional_database[CHAPTER_LINES_COLLECTION]
+            .find(chapter_id_query(id_), {"_id": False}, session=session)
+            .sort(LINE_INDEX, 1)
+        )
+        states_in_transaction.append(
+            (document.get(REVISION_FIELD), lines_in_transaction)
+        )
         raise RuntimeError("line write failed")
 
-    monkeypatch.setattr(repository._chapter_lines, "change", fail)
+    monkeypatch.setattr(repository._chapter_lines, "change", change_and_fail)
 
     with pytest.raises(RuntimeError):
         repository.update_at_revision(
-            chapter.id_, insert_line(chapter, 1).new, LEGACY_REVISION
+            chapter.id_, change.new, LEGACY_REVISION, change.kept
         )
 
-    assert len(revisions_in_transaction) == 1
-    assert revisions_in_transaction[0] not in (None, stored_chapter.get(REVISION_FIELD))
+    [(revision_in_transaction, lines_in_transaction)] = states_in_transaction
+    assert revision_in_transaction not in (None, stored_chapter.get(REVISION_FIELD))
+    assert len(lines_in_transaction) == LINE_COUNT + 1
+    assert lines_in_transaction != stored_lines
     assert find_stored_chapter(transactional_database, chapter) == stored_chapter
     assert find_collection_lines(transactional_database, chapter.id_) == stored_lines
 
