@@ -7,11 +7,15 @@ from ebl.bibliography.application.bibliography_repository import (
     BibliographyRepository,
     LookupValueInUseError,
 )
+from ebl.bibliography.application.event_fields import reject_conflicting_event_names
 from ebl.bibliography.application.lookup_identity import bibliography_lookup_values
 from ebl.bibliography.application.lookup_reservation import (
     new_lookup_reservation_operation,
 )
-from ebl.bibliography.application.serialization import create_mongo_entry
+from ebl.bibliography.application.serialization import (
+    create_mongo_entry,
+    ensure_storable,
+)
 from ebl.bibliography.application.server_owned_fields import stored_server_owned_fields
 from ebl.changelog import Changelog
 from ebl.errors import Defect, DuplicateError, NotFoundError
@@ -35,6 +39,8 @@ def create_with_identity_claims(
     entry: dict[str, Any],
     user: User,
 ) -> str:
+    ensure_storable(entry)
+    reject_conflicting_event_names(entry)
     repository = context.repository
     now = datetime.now(timezone.utc)
     operation = new_lookup_reservation_operation(entry["id"], now)
@@ -81,6 +87,8 @@ def _persist_with_identity_claims(
     stored_entry: dict[str, Any],
     persist: Callable[[dict[str, Any], dict[str, Any]], None],
 ) -> str:
+    ensure_storable(entry)
+    reject_conflicting_event_names(entry)
     repository = context.repository
     if stored_entry.get("id") != entry["id"]:
         raise Defect(

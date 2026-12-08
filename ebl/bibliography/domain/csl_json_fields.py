@@ -1,0 +1,128 @@
+NAME_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "family": {"type": "string"},
+        "given": {"type": "string"},
+        "dropping-particle": {"type": "string"},
+        "non-dropping-particle": {"type": "string"},
+        "suffix": {"type": "string"},
+        "comma-suffix": {"type": ["string", "number", "boolean"]},
+        "static-ordering": {"type": ["string", "number", "boolean"]},
+        "literal": {"type": "string"},
+        "parse-names": {"type": ["string", "number", "boolean"]},
+    },
+    "additionalProperties": False,
+}
+
+
+DATE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "date-parts": {
+            "type": "array",
+            "items": {
+                "type": "array",
+                "items": {"type": ["string", "number"]},
+                "maxItems": 3,
+            },
+            "maxItems": 2,
+        },
+        "season": {"type": ["string", "number"]},
+        "circa": {"type": ["string", "number", "boolean"]},
+        "literal": {"type": "string"},
+        "raw": {"type": "string"},
+    },
+    "additionalProperties": False,
+}
+
+
+NAME_VARIABLES = (
+    "author",
+    "chair",
+    "collection-editor",
+    "compiler",
+    "composer",
+    "container-author",
+    "contributor",
+    "curator",
+    "director",
+    "editor",
+    "editorial-director",
+    "executive-producer",
+    "guest",
+    "host",
+    "illustrator",
+    "interviewer",
+    "narrator",
+    "organizer",
+    "original-author",
+    "performer",
+    "producer",
+    "recipient",
+    "reviewed-author",
+    "script-writer",
+    "series-creator",
+    "translator",
+)
+
+CSL_TYPES = (
+    "article",
+    "article-journal",
+    "article-magazine",
+    "article-newspaper",
+    "bill",
+    "book",
+    "broadcast",
+    "chapter",
+    "classic",
+    "collection",
+    "dataset",
+    "document",
+    "entry",
+    "entry-dictionary",
+    "entry-encyclopedia",
+    "event",
+    "figure",
+    "graphic",
+    "hearing",
+    "interview",
+    "legal_case",
+    "legislation",
+    "manuscript",
+    "map",
+    "motion_picture",
+    "musical_score",
+    "pamphlet",
+    "paper-conference",
+    "patent",
+    "performance",
+    "periodical",
+    "personal_communication",
+    "post",
+    "post-weblog",
+    "regulation",
+    "report",
+    "review",
+    "review-book",
+    "song",
+    "speech",
+    "standard",
+    "thesis",
+    "treaty",
+    "webpage",
+)
+
+
+CUSTOM_FIELD_SCHEMA = {
+    "type": "object",
+    "propertyNames": {"minLength": 1, "pattern": r"^(?!\$)[^.\x00]*$"},
+    "additionalProperties": {
+        "anyOf": [
+            {"type": "string"},
+            {"type": "number"},
+            {"type": "boolean"},
+            {"type": "array", "items": {"type": "string"}},
+            {"type": "array", "items": {"type": "number"}},
+        ]
+    },
+}

@@ -1,7 +1,10 @@
 """`POST /bibliography` is an ordinary create, not an identity endpoint."""
 
+from typing import cast
+
 import falcon
 import pytest
+from falcon import testing
 
 from ebl.tests.bibliography.identity_preservation_test_helpers import (
     SERVER_OWNED_VALUES,
@@ -65,6 +68,35 @@ def test_rich_metadata_is_accepted(client):
 
     assert result.status == falcon.HTTP_CREATED
     assert client.simulate_get(f"/bibliography/{NEW_ID}").json == entry
+
+
+def test_a_bibtex_conversion_with_csl_1_0_2_variables_is_accepted(
+    client: testing.TestClient,
+) -> None:
+    """citation-js converts a BibTeX key to the CSL 1.0.2 `citation-key`
+    variable. It is ordinary metadata, distinct from the server-owned
+    `citationKey`."""
+    entry = new_entry(
+        type="article-journal",
+        author=[{"family": "Aaboe", "given": "Asger Hartvig"}],
+        title="On the Babylonian Origin of some Hipparchian Parameters",
+        accessed={"date-parts": [[2014, 10, 10]]},
+        **{
+            "citation-key": "aaboe1955onthebabyl",
+            "container-title": "Centaurus",
+            "number-of-pages": "4",
+            "publisher-place": "Copenhagen",
+            "available-date": {"date-parts": [[1955]]},
+        },
+    )
+
+    result = create(client, entry)
+
+    assert result.status == falcon.HTTP_CREATED
+    response = cast(testing.Result, client.simulate_get(f"/bibliography/{NEW_ID}"))
+    stored = cast(dict, response.json)
+    assert stored == entry
+    assert "citationKey" not in stored
 
 
 @pytest.mark.parametrize("field", sorted(SERVER_OWNED_VALUES))
