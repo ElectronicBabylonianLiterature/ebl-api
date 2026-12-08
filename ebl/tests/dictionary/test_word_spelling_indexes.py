@@ -1,6 +1,7 @@
+from typing import Any
+
 from bson.codec_options import CodecOptions
 from pymongo.database import Database
-from typing import Any
 
 from ebl.dictionary.infrastructure.word_repository import MongoWordRepository
 from ebl.dictionary.infrastructure.word_spelling_indexes import (
@@ -29,15 +30,24 @@ def test_spelling_indexes_preserve_lookup_results(database: Database) -> None:
     words.insert_many(
         [
             {"_id": "current I", "lemma": ["Sîn"], "homonym": "I"},
-            {"_id": "legacy I", "lemma": ["Renamed"], "legacyLemma": "Sîn", "homonym": "I"},
+            {
+                "_id": "legacy I",
+                "lemma": ["Renamed"],
+                "legacyLemma": "Sîn",
+                "homonym": "I",
+            },
             {"_id": "other II", "lemma": ["Sîn"], "homonym": "II"},
         ]
     )
     query = spelling_query("Sîn", "I")
     expected = {"current I", "legacy I"}
-    assert {word["_id"] for word in words.find(query, collation=SPELLING_COLLATION)} == expected
+    assert {
+        word["_id"] for word in words.find(query, collation=SPELLING_COLLATION)
+    } == expected
     create_spelling_indexes(database)
-    assert {word["_id"] for word in words.find(query, collation=SPELLING_COLLATION)} == expected
+    assert {
+        word["_id"] for word in words.find(query, collation=SPELLING_COLLATION)
+    } == expected
 
 
 def _index_scans(value: Any) -> set[str]:
@@ -52,7 +62,12 @@ def _index_scans(value: Any) -> set[str]:
 def test_spelling_query_can_use_both_collated_indexes(database: Database) -> None:
     database.words.insert_many(
         [
-            {"_id": f"word {i}", "lemma": [f"word {i}"], "legacyLemma": f"old {i}", "homonym": "I"}
+            {
+                "_id": f"word {i}",
+                "lemma": [f"word {i}"],
+                "legacyLemma": f"old {i}",
+                "homonym": "I",
+            }
             for i in range(500)
         ]
     )
@@ -91,7 +106,10 @@ def test_autocomplete_keeps_current_matches_before_legacy_only(
     repository = MongoWordRepository(database)
     found = repository.query_by_lemma_prefix("Old")
     assert [word["_id"] for word in found] == [
-        "both I", "form I", "current I", "legacy I"
+        "both I",
+        "form I",
+        "current I",
+        "legacy I",
     ]
     assert all("legacyOnly" not in word and "lemmaLength" not in word for word in found)
     assert repository.query_by_lemma_prefix("absent") == []
