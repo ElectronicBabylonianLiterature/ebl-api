@@ -79,9 +79,7 @@ def test_standalone_saves_write_only_the_chapter(
     revision = repository.update_at_revision(
         chapter.id_, change.new, LEGACY_REVISION, change.kept
     )
-    revision = repository.update_lines_at_revision(
-        chapter.id_, {0: chapter.lines[2]}, revision
-    )
+    repository.update_lines_at_revision(chapter.id_, {0: chapter.lines[2]}, revision)
     repository.update(chapter.id_, chapter)
 
     assert repository.find_chapter(chapter.id_).lines == chapter.lines
