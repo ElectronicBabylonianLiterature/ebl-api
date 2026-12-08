@@ -1,0 +1,97 @@
+from bson.codec_options import CodecOptions
+from pymongo.database import Database
+from typing import Any
+
+from ebl.dictionary.infrastructure.word_repository import MongoWordRepository
+from ebl.dictionary.infrastructure.word_spelling_indexes import (
+    SPELLING_COLLATION,
+    SPELLING_INDEXES,
+    create_spelling_indexes,
+    spelling_query,
+)
+
+
+def test_spelling_indexes_are_explicit_and_idempotent(database: Database) -> None:
+    database.words.insert_one({"_id": "A I", "lemma": ["A"], "homonym": "I"})
+    assert not set(SPELLING_INDEXES).intersection(database.words.index_information())
+    assert create_spelling_indexes(database) == list(SPELLING_INDEXES)
+    indexes = database.words.index_information()
+    for name, field in SPELLING_INDEXES.items():
+        assert indexes[name]["key"] == [("homonym", 1), (field, 1)]
+        assert not indexes[name].get("unique", False)
+        for option, value in SPELLING_COLLATION.items():
+            assert indexes[name]["collation"][option] == value
+    assert create_spelling_indexes(database) == list(SPELLING_INDEXES)
+
+
+def test_spelling_indexes_preserve_lookup_results(database: Database) -> None:
+    words = database.words
+    words.insert_many(
+        [
+            {"_id": "current I", "lemma": ["Sîn"], "homonym": "I"},
+            {"_id": "legacy I", "lemma": ["Renamed"], "legacyLemma": "Sîn", "homonym": "I"},
+            {"_id": "other II", "lemma": ["Sîn"], "homonym": "II"},
+        ]
+    )
+    query = spelling_query("Sîn", "I")
+    expected = {"current I", "legacy I"}
+    assert {word["_id"] for word in words.find(query, collation=SPELLING_COLLATION)} == expected
+    create_spelling_indexes(database)
+    assert {word["_id"] for word in words.find(query, collation=SPELLING_COLLATION)} == expected
+
+
+def _index_scans(value: Any) -> set[str]:
+    if isinstance(value, dict):
+        scans = {value["indexName"]} if value.get("stage") == "IXSCAN" else set()
+        return scans.union(*(_index_scans(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(_index_scans(item) for item in value))
+    return set()
+
+
+def test_spelling_query_can_use_both_collated_indexes(database: Database) -> None:
+    database.words.insert_many(
+        [
+            {"_id": f"word {i}", "lemma": [f"word {i}"], "legacyLemma": f"old {i}", "homonym": "I"}
+            for i in range(500)
+        ]
+    )
+    create_spelling_indexes(database)
+    codec_options: CodecOptions[dict[str, Any]] = CodecOptions(
+        unicode_decode_error_handler="replace"
+    )
+    plan = database.command(
+        "explain",
+        {
+            "find": "words",
+            "filter": spelling_query("absent", "I"),
+            "collation": SPELLING_COLLATION,
+            "projection": {"_id": 1},
+        },
+        verbosity="queryPlanner",
+        codec_options=codec_options,
+    )
+    assert set(SPELLING_INDEXES).issubset(
+        _index_scans(plan["queryPlanner"]["winningPlan"])
+    )
+
+
+def test_autocomplete_keeps_current_matches_before_legacy_only(
+    database: Database,
+) -> None:
+    database.words.insert_many(
+        [
+            {"_id": "legacy I", "lemma": ["New"], "legacyLemma": "Old", "forms": []},
+            {"_id": "current I", "lemma": ["Old-longer"], "forms": []},
+            {"_id": "form I", "lemma": ["Word"], "forms": [{"lemma": ["Old"]}]},
+            {"_id": "both I", "lemma": ["Old"], "legacyLemma": "Old", "forms": []},
+            {"_id": "unrelated I", "lemma": ["Other"], "forms": []},
+        ]
+    )
+    repository = MongoWordRepository(database)
+    found = repository.query_by_lemma_prefix("Old")
+    assert [word["_id"] for word in found] == [
+        "both I", "form I", "current I", "legacy I"
+    ]
+    assert all("legacyOnly" not in word and "lemmaLength" not in word for word in found)
+    assert repository.query_by_lemma_prefix("absent") == []
