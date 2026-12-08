@@ -226,4 +226,3 @@ def test_update(word_repository, word):
     word_repository.update(updated_word)
 
     assert word_repository.query_by_id(word_id) == updated_word
-
