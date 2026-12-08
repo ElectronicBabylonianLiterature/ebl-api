@@ -24,3 +24,16 @@ class MesZlKap2Resource:
         sign = self._signs.find(SignName(sign_name))
         entries = self._entries.find_by_numbers(mes_zl_numbers(sign))
         response.media = MesZlKap2EntrySchema(many=True).dump(entries)
+
+
+class MesZlAnhang2Resource:
+    def __init__(self, signs: SignRepository, entries: MesZlKap2Repository) -> None:
+        self._signs = signs
+        self._entries = entries
+
+    @falcon.before(require_scope, READ_SCOPE)
+    @cache_control(["private", "no-store"])
+    def on_get(self, _request: Request, response: Response, sign_name: str) -> None:
+        sign = self._signs.find(SignName(sign_name))
+        entries = self._entries.find_by_sign_name(sign.name)
+        response.media = MesZlKap2EntrySchema(many=True).dump(entries)

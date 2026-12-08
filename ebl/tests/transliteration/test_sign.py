@@ -37,32 +37,22 @@ def test_sort_keys():
 
 def test_fossey() -> None:
     fossey = Fossey(
-        405,
-        25728,
-        "B",
-        "Mai: MDP, VI, 11.I, 11",
-        "Paulus AOAT 50, 981",
-        "NABU 1997/1",
-        "P123456",
-        MuseumNumber("K", "4562"),
-        "dcclt",
-        "Das Zeichen ist eigentlich ZA₇",
-        "me-luḫ-ḫa",
-        "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
-        FosseyKing(104, True),
+        page=405,
+        number=25728,
+        suffix="B",
+        reference="Mai: MDP, VI, 11.I, 11",
+        museum_number=MuseumNumber("K", "4562"),
+        sign="M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
+        king=FosseyKing(104, True),
+        is_cf=True,
     )
     assert fossey.page == 405
     assert fossey.number == 25728
     assert fossey.suffix == "B"
     assert fossey.reference == "Mai: MDP, VI, 11.I, 11"
-    assert fossey.new_edition == "Paulus AOAT 50, 981"
-    assert fossey.secondary_literature == "NABU 1997/1"
-    assert fossey.cdli_number == "P123456"
     assert fossey.museum_number == MuseumNumber("K", "4562")
-    assert fossey.external_project == "dcclt"
-    assert fossey.notes == "Das Zeichen ist eigentlich ZA₇"
     assert fossey.king == FosseyKing(104, True)
-    assert fossey.transliteration == "me-luḫ-ḫa"
+    assert fossey.is_cf is True
     assert (
         fossey.sign == "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2"
     )
@@ -76,18 +66,12 @@ def test_sign() -> None:
         "AŠ-IKU", Atf("AŠ-IKU"), ["ikû I"], "AŠ-IKU; *iku* (Deich); ZL 290 (Lit.)"
     )
     fossey = Fossey(
-        405,
-        25728,
-        "B",
-        "Mai: MDP, VI, 11.I, 11",
-        "Paulus AOAT 50, 981",
-        "NABU 1997/1",
-        "P123456",
-        MuseumNumber("K", "4562"),
-        "dcclt",
-        "Das Zeichen ist eigentlich ZA₇",
-        "me-luḫ-ḫa",
-        "M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
+        page=405,
+        number=25728,
+        suffix="B",
+        reference="Mai: MDP, VI, 11.I, 11",
+        museum_number=MuseumNumber("K", "4562"),
+        sign="M15,21.7c-0.1-0.1-0.2-0.4-0.2-0.8c-0.1-1-0.1-1.2-0.5-1.3c-0.2",
     )
     sort_keys = SortKeys([1, 2], [1, 2], [1, 2], [1, 2])
     sign = Sign(

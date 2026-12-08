@@ -8,7 +8,7 @@ import pytest
 
 from ebl.transliteration.application.sign_repository import SignRepository
 from ebl.signs.infrastructure.mongo_sign_repository import SignDtoSchema
-from ebl.transliteration.domain.sign import Sign, SignName, Fossey
+from ebl.transliteration.domain.sign import Fossey, Sign, SignListRecord, SignName
 
 
 def test_signs_get(client: testing.TestClient, sign_repository: SignRepository) -> None:
@@ -156,3 +156,26 @@ def test_a_non_numeric_sub_index_is_unprocessable(client) -> None:
 
     assert result.status == falcon.HTTP_UNPROCESSABLE_ENTITY
     assert "has to be a number" in result.json["description"]
+
+
+@pytest.mark.parametrize(
+    "query_string",
+    [
+        "listsName=LAK&listsName=ABZ&listsNumber=93",
+        "listsName=LAK&listsNumber=93&listsNumber=94",
+    ],
+)
+def test_repeated_list_parameters_are_unprocessable(client, query_string) -> None:
+    result = client.simulate_get("/signs", query_string=query_string)
+
+    assert result.status == falcon.HTTP_UNPROCESSABLE_ENTITY
+
+
+def test_list_parameters_as_single_values(client, sign_repository) -> None:
+    sign = Sign(SignName("KUR"), lists=(SignListRecord("LAK", "093a"),))
+    sign_repository.create(sign)
+
+    result = client.simulate_get("/signs", query_string="listsName=LAK&listsNumber=93")
+
+    assert result.status == falcon.HTTP_OK
+    assert result.json == [SignDtoSchema().dump(sign)]

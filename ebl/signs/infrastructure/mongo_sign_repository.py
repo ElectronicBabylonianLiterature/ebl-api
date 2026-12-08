@@ -6,6 +6,7 @@ from pymongo.database import Database
 
 from ebl.errors import NotFoundError
 from ebl.mongo_collection import MongoCollection
+from ebl.signs.infrastructure.sign_list_number_query import list_number_query
 from ebl.signs.infrastructure.sign_unicode_lookup import get_unicode_from_atf
 from ebl.signs.infrastructure.sign_schemas import (
     COLLECTION,
@@ -140,10 +141,8 @@ class MongoSignRepository(SignRepository):
         return self._load_signs(cursor)
 
     def search_by_lists_name(self, name: str, number: str) -> Sequence[Sign]:
-        spellings = [number.replace("\u2032", "'"), number.replace("'", "\u2032")]
-        cursor = self._collection.find_many(
-            {"lists": {"$elemMatch": {"name": name, "number": {"$in": spellings}}}}
-        )
+        query = {"name": name, "number": list_number_query(name, number)}
+        cursor = self._collection.find_many({"lists": {"$elemMatch": query}})
         return self._load_signs(cursor)
 
     def search_include_homophones(self, reading: str) -> Sequence[Sign]:

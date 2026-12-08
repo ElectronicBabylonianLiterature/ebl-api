@@ -42,15 +42,10 @@ class Fossey:
     number: int = 0
     suffix: str = ""
     reference: str = ""
-    new_edition: str = ""
-    secondary_literature: str = ""
-    cdli_number: str = ""
     museum_number: Optional[MuseumNumber] = None
-    external_project: str = ""
-    notes: str = ""
-    transliteration: str = ""
     sign: str = ""
     king: Optional[FosseyKing] = None
+    is_cf: bool = False
 
 
 @attr.s(frozen=True, auto_attribs=True)
