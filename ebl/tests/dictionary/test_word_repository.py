@@ -3,6 +3,7 @@ import pytest
 import copy
 from typing import Dict, Any, cast
 from ebl.errors import NotFoundError
+from ebl.dictionary.infrastructure import lemma_search_pipeline as lemma_search_module
 from ebl.dictionary.infrastructure import word_repository as word_repository_module
 from ebl.dictionary.infrastructure.word_repository import MongoWordRepository
 
@@ -231,20 +232,20 @@ def test_update(word_repository, word):
 
 
 def test_create_substring_expression_structure() -> None:
-    expression = word_repository_module._create_substring_expression("ab", "$lemma")
+    expression = lemma_search_module._create_substring_expression("ab", "$lemma")
 
     assert expression["$eq"][1] == "ab"
     assert expression["$eq"][0]["$substrCP"][2] == 2
 
 
 def test_create_lemma_search_pipeline_structure() -> None:
-    pipeline = word_repository_module._create_lemma_search_pipeline("ab")
+    pipeline = lemma_search_module.create_lemma_search_pipeline("ab")
 
     assert pipeline[0]["$match"]["$or"][0]["$expr"] == (
-        word_repository_module._create_substring_expression("ab", "$lemma")
+        lemma_search_module._create_substring_expression("ab", "$lemma")
     )
     assert pipeline[1]["$addFields"]["lemmaLength"]["$sum"]["$map"]["input"] == "$lemma"
-    assert pipeline[-1]["$project"] == {"lemmaLength": 0}
+    assert pipeline[-1]["$project"] == {"lemmaLength": 0, "legacyOnly": 0}
 
 
 def test_query_by_lemma_prefix_uses_collation(database) -> None:
@@ -268,7 +269,7 @@ def test_query_by_lemma_prefix_uses_collation(database) -> None:
     assert result == [{"_id": "word"}]
     assert (
         dummy_collection.pipeline
-        == word_repository_module._create_lemma_search_pipeline("ab")
+        == lemma_search_module.create_lemma_search_pipeline("ab")
     )
     assert dummy_collection.collation == {
         "locale": "en",
