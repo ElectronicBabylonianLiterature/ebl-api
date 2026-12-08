@@ -33,13 +33,6 @@ def _mapping(findspot_id: object, **extra: object) -> dict[str, object]:
 def _publish(tmp_path: Path, site_id: str, mappings: object) -> None:
     prefix = site_id.lower()
     polygon_id = f"{prefix}-a-000000000001"
-    if isinstance(mappings, list):
-        mappings = [
-            {**entry, "polygonIds": [polygon_id]}
-            if isinstance(entry, dict) and "polygonIds" in entry
-            else entry
-            for entry in mappings
-        ]
     publish_artifact_set(
         tmp_path,
         prefix,
@@ -87,7 +80,9 @@ def test_combines_distinct_site_mappings_and_lists_manifest_activated_sites(
     tmp_path: Path,
 ) -> None:
     _publish(tmp_path, "ASSUR", [_mapping(17)])
-    _publish(tmp_path, "URUK", [_mapping(18)])
+    _publish(
+        tmp_path, "URUK", [_mapping(18, polygonIds=["uruk-a-000000000001"])]
+    )
     repository = MapArtifactRepository(tmp_path)
 
     assert repository.known_site_ids() == ("ASSUR", "URUK")
@@ -152,7 +147,9 @@ def test_rejects_duplicate_findspot_ids_within_site(tmp_path: Path) -> None:
 
 def test_rejects_duplicate_findspot_ids_across_sites(tmp_path: Path) -> None:
     _publish(tmp_path, "ASSUR", [_mapping(17)])
-    _publish(tmp_path, "URUK", [_mapping(17)])
+    _publish(
+        tmp_path, "URUK", [_mapping(17, polygonIds=["uruk-a-000000000001"])]
+    )
 
     with pytest.raises(ValueError, match="across sites ASSUR and URUK"):
         MapArtifactRepository(tmp_path).load_map_locations(("ASSUR", "URUK"))

@@ -20,7 +20,10 @@ def make_service(tmp_path: Path, findspots: list[Findspot]) -> FindspotMapDataSe
     write_mappings(
         tmp_path,
         "ASSUR",
-        [mapping_record(findspot_id, "assur-a-000000000001") for findspot_id in range(100, 104)],
+        [
+            mapping_record(findspot_id, "assur-a-000000000001")
+            for findspot_id in range(100, 104)
+        ],
     )
     findspot_repository = Mock(spec=FindspotRepository)
     findspot_repository.find_by_ids.return_value = findspots
