@@ -12,7 +12,7 @@ from ebl.dictionary.application.dictionary_service import Dictionary
 from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
 from ebl.dictionary.infrastructure import mongo_word_writer
-from ebl.errors import ConflictError, DataError
+from ebl.errors import ConflictError, DataError, DuplicateError
 from ebl.users.domain.user import User
 
 
@@ -97,3 +97,17 @@ def test_write_stops_when_its_lock_disappears(
     with pytest.raises(ConflictError, match="lock unavailable"):
         dictionary.create_proper_noun("Name", ["PN"])
     assert database.words.count_documents({}) == 0
+
+
+def test_ordinary_edit_cannot_introduce_duplicate_spelling(
+    dictionary: Dictionary, user: User, database: Database
+) -> None:
+    word_id = dictionary.create_proper_noun("Name", ["PN"])
+    dictionary.create_proper_noun("Taken", ["PN"])
+    original = dictionary.find(word_id)
+
+    with pytest.raises(DuplicateError):
+        dictionary.update({**original, "lemma": ["Taken"]}, user)
+
+    assert dictionary.find(word_id) == original
+    assert database.changelog.count_documents({"resource_id": word_id}) == 0

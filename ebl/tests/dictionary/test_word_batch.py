@@ -1,4 +1,5 @@
 from typing import cast
+from unittest.mock import Mock
 
 import falcon
 import pytest
@@ -32,10 +33,19 @@ def test_batch_rejects_invalid_ids(
 
 
 def test_find_many_reads_ids_past_first_chunk(
-    dictionary: Dictionary, database: Database
+    dictionary: Dictionary,
+    database: Database,
+    word_repository: WordRepository,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ids = [f"name {index}" for index in range(201)]
     database.words.insert_many([{"_id": word_id} for word_id in ids])
+    query_by_ids = Mock(wraps=word_repository.query_by_ids)
+    monkeypatch.setattr(word_repository, "query_by_ids", query_by_ids)
     found = dictionary.find_many([*ids, ids[0], "missing"])
     assert len(found) == len(ids)
     assert {word["_id"] for word in found} == set(ids)
+    assert [call.args[0] for call in query_by_ids.call_args_list] == [
+        ids[:200],
+        [ids[200], "missing"],
+    ]

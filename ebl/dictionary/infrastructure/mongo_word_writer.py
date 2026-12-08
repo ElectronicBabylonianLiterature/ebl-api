@@ -52,11 +52,9 @@ class MongoWordWriter:
         try:
             self._locks.update_one(lock, {"$setOnInsert": {"revision": 0}}, upsert=True)
         except DuplicateKeyError:
-            # Another writer created the initial lock.
             pass
 
         def write_locked(session: ClientSession) -> Result:
-            # Taking this write lock first also serializes spellings across word IDs.
             result = self._locks.update_one(
                 lock, {"$inc": {"revision": 1}}, session=session
             )
