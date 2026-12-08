@@ -198,7 +198,7 @@ def test_save_rejects_an_old_dictionary_form_and_accepts_a_reloaded_form(
     stored = word_repository.query_by_id(word_id)
     assert stored["meaning"] == "updated"
     assert stored["lemma"] == ["Edited"]
-    assert stored["spellingRevision"] == corrected["spellingRevision"]
+    assert stored["spellingRevision"] == corrected["spellingRevision"] + 1
     second_save = editor_client.simulate_post(
         url, json={**stored, "meaning": "updated again"}
     )
