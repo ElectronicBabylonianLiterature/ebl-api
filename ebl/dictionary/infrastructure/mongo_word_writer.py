@@ -8,6 +8,10 @@ from pymongo.write_concern import WriteConcern
 
 from ebl.changelog import Changelog
 from ebl.dictionary.domain.word import WordId
+from ebl.dictionary.infrastructure.word_spelling_indexes import (
+    SPELLING_COLLATION,
+    spelling_query,
+)
 from ebl.errors import ConflictError, DataError, DuplicateError
 from ebl.mongo_collection import MongoCollection, Session
 from ebl.mongo_transaction import run_in_transaction, supports_transactions
@@ -69,16 +73,9 @@ class MongoWordWriter:
     ) -> None:
         for spelling, homonym in spellings:
             words = self._words.find_many(
-                {
-                    "homonym": homonym,
-                    "$or": [
-                        {"lemma": [spelling]},
-                        {"lemma": spelling.split(" ")},
-                        {"legacyLemma": spelling},
-                    ],
-                },
+                spelling_query(spelling, homonym),
                 {"_id": 1},
-                collation={"locale": "en", "strength": 3, "normalization": True},
+                collation=SPELLING_COLLATION,
                 session=session,
             )
             if any(word["_id"] != word_id for word in words):
