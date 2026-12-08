@@ -3,7 +3,9 @@ from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
 from ebl.dictionary.infrastructure.akkadian_sort import create_mongo_sort_key
 from ebl.dictionary.infrastructure.mongo_word_writer import MongoWordWriter
-from ebl.dictionary.infrastructure.lemma_search_pipeline import create_lemma_search_pipeline
+from ebl.dictionary.infrastructure.lemma_search_pipeline import (
+    create_lemma_search_pipeline,
+)
 from ebl.mongo_collection import MongoCollection
 from ebl.common.query.query_collation import CollatedFieldQuery
 
