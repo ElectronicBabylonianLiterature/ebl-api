@@ -42,9 +42,8 @@ def test_query_by_lemma_prefix_uses_collation(database: Database) -> None:
     result = repository.query_by_lemma_prefix("ab")
 
     assert result == [{"_id": "word"}]
-    assert dummy_collection.pipeline == lemma_search_module.create_lemma_search_pipeline(
-        "ab"
-    )
+    expected_pipeline = lemma_search_module.create_lemma_search_pipeline("ab")
+    assert dummy_collection.pipeline == expected_pipeline
     assert dummy_collection.collation == {
         "locale": "en",
         "strength": 1,
