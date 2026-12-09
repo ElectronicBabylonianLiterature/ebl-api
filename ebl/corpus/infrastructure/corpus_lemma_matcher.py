@@ -1,6 +1,7 @@
 from typing import List, Dict
 from ebl.common.query.query_result import LemmaQueryType
 from ebl.common.query.util import drop_duplicates, flatten_field
+from ebl.corpus.infrastructure.corpus_phrase_matcher import phrase_matches_variant
 
 
 class CorpusLemmaMatcher:
@@ -177,10 +178,6 @@ class CorpusLemmaMatcher:
         ]
 
     @property
-    def _lemma_paths(self) -> List[str]:
-        return [self.reconstruction_lemma_path, self.manuscriptlines_lemma_path]
-
-    @property
     def _flat_lemma_paths(self) -> List[str]:
         return ["flatReconstruction", "flatManuscriptLine"]
 
@@ -197,24 +194,22 @@ class CorpusLemmaMatcher:
             ]
         }
 
-    def _lemma_path_combinations(self, flat=False) -> List[dict]:
+    def _lemma_path_combinations(self) -> List[dict]:
         return [
-            {path: lemma}
-            for lemma in self.pattern
-            for path in (self._flat_lemma_paths if flat else self._lemma_paths)
+            {path: lemma} for lemma in self.pattern for path in self._flat_lemma_paths
         ]
 
     def _and(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
             {"fullVocabulary": {"$all": self.pattern}},
-            {"$or": self._lemma_path_combinations(flat=True)},
+            {"$or": self._lemma_path_combinations()},
             count_matches_per_item,
         )
 
     def _or(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
             {"$or": [{"fullVocabulary": lemma} for lemma in self.pattern]},
-            {"$or": self._lemma_path_combinations(flat=True)},
+            {"$or": self._lemma_path_combinations()},
             count_matches_per_item,
         )
 
@@ -230,84 +225,14 @@ class CorpusLemmaMatcher:
             count_matches_per_item,
         )
 
-    def _stream_matches_phrase(self, stream: str) -> Dict:
-        positions = {
-            "$map": {
-                "input": {"$cond": [{"$isArray": stream}, stream, []]},
-                "as": "token",
-                "in": {
-                    "$cond": [
-                        {"$isArray": "$$token.uniqueLemma"},
-                        "$$token.uniqueLemma",
-                        [],
-                    ]
-                },
-            }
-        }
-        windows = {
-            "$map": {
-                "input": {
-                    "$range": [
-                        0,
-                        {
-                            "$subtract": [
-                                {"$size": "$$positions"},
-                                len(self.pattern) - 1,
-                            ]
-                        },
-                    ]
-                },
-                "as": "start",
-                "in": {
-                    "$and": [
-                        {
-                            "$in": [
-                                {"$literal": lemma},
-                                {
-                                    "$arrayElemAt": [
-                                        "$$positions",
-                                        {"$add": ["$$start", pattern_index]},
-                                    ]
-                                },
-                            ]
-                        }
-                        for pattern_index, lemma in enumerate(self.pattern)
-                    ]
-                },
-            }
-        }
-        return {
-            "$let": {
-                "vars": {"positions": positions},
-                "in": {"$anyElementTrue": [windows]},
-            }
-        }
-
     def _phrase(self, count_matches_per_item: bool = True) -> List[Dict]:
         if not self.pattern:
             return [{"$match": {"$expr": False}}]
 
-        manuscripts = "$variants.manuscripts"
-        manuscript_matches = {
-            "$map": {
-                "input": {"$cond": [{"$isArray": manuscripts}, manuscripts, []]},
-                "as": "manuscript",
-                "in": self._stream_matches_phrase("$$manuscript.line.content"),
-            }
-        }
         return [
             {"$match": self._create_chapter_prefilter()},
             *self._unwind_lines(),
             {"$unwind": {"path": "$variants", "includeArrayIndex": "variantIndex"}},
-            {
-                "$match": {
-                    "$expr": {
-                        "$or": [
-                            self._stream_matches_phrase("$variants.reconstruction"),
-                            {"$anyElementTrue": [manuscript_matches]},
-                        ]
-                    }
-                }
-            },
+            {"$match": {"$expr": phrase_matches_variant(self.pattern)}},
             *self._rejoin_lines(count_matches_per_item),
         ]

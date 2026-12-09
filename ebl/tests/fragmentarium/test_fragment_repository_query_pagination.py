@@ -157,15 +157,17 @@ def test_query_fragmentarium_limit_summary_hydrates_only_phase_one_ids(
     for sign in signs:
         sign_repository.create(sign)
 
+    script = Script(Period.LATE_BABYLONIAN)
     visible_fragment = TransliteratedFragmentFactory.build(
-        number=MuseumNumber.of("X.1")
+        number=MuseumNumber.of("X.1"), script=script
     )
     hidden_fragment = TransliteratedFragmentFactory.build(
         number=MuseumNumber.of("X.2"),
+        script=script,
         authorized_scopes=[Scope.READ_ITALIANNINEVEH_FRAGMENTS],
     )
     off_page_fragment = TransliteratedFragmentFactory.build(
-        number=MuseumNumber.of("X.3")
+        number=MuseumNumber.of("X.3"), script=script
     )
     fragment_repository.create(hidden_fragment, sort_key=0)
     fragment_repository.create(visible_fragment, sort_key=1)
