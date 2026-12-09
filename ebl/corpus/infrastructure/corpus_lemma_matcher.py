@@ -1,13 +1,11 @@
-from typing import List, Dict, Optional
+from typing import List, Dict
 from ebl.common.query.query_result import LemmaQueryType
-from ebl.common.query.util import filter_array, ngrams, drop_duplicates, flatten_field
+from ebl.common.query.util import drop_duplicates, flatten_field
 
 
 class CorpusLemmaMatcher:
     reconstruction_lemma_path = "lines.variants.reconstruction.uniqueLemma"
     manuscriptlines_lemma_path = "lines.variants.manuscripts.line.content.uniqueLemma"
-    reconstruction_path = "reconstruction"
-    vocabulary_path = "vocabulary"
 
     def __init__(
         self,
@@ -157,7 +155,6 @@ class CorpusLemmaMatcher:
         chapter_query: Dict,
         line_query: Dict,
         count_matches_per_item=True,
-        pre_join_steps: Optional[List[Dict]] = None,
     ) -> List[Dict]:
         return [
             {"$match": self._create_chapter_prefilter()},
@@ -176,7 +173,6 @@ class CorpusLemmaMatcher:
             *self._unwind_variants(),
             *self._unwind_manuscripts(),
             {"$match": line_query},
-            *(pre_join_steps or []),
             *self._rejoin_lines(count_matches_per_item),
         ]
 
@@ -234,44 +230,86 @@ class CorpusLemmaMatcher:
             count_matches_per_item,
         )
 
+    def _stream_matches_phrase(self, stream: str) -> Dict:
+        # Project one list per source token. A dotted field projection would
+        # remove unannotated tokens and create false adjacency.
+        positions = {
+            "$map": {
+                "input": {"$cond": [{"$isArray": stream}, stream, []]},
+                "as": "token",
+                "in": {
+                    "$cond": [
+                        {"$isArray": "$$token.uniqueLemma"},
+                        "$$token.uniqueLemma",
+                        [],
+                    ]
+                },
+            }
+        }
+        windows = {
+            "$map": {
+                "input": {
+                    "$range": [
+                        0,
+                        {
+                            "$subtract": [
+                                {"$size": "$$positions"},
+                                len(self.pattern) - 1,
+                            ]
+                        },
+                    ]
+                },
+                "as": "start",
+                "in": {
+                    "$and": [
+                        {
+                            "$in": [
+                                {"$literal": lemma},
+                                {
+                                    "$arrayElemAt": [
+                                        "$$positions",
+                                        {"$add": ["$$start", i]},
+                                    ]
+                                },
+                            ]
+                        }
+                        for i, lemma in enumerate(self.pattern)
+                    ]
+                },
+            }
+        }
+        return {
+            "$let": {
+                "vars": {"positions": positions},
+                "in": {"$anyElementTrue": [windows]},
+            }
+        }
+
     def _phrase(self, count_matches_per_item=True) -> List[Dict]:
-        aggregate_phrase = [
+        if not self.pattern:
+            return [{"$match": {"$expr": False}}]
+
+        manuscripts = "$variants.manuscripts"
+        manuscript_matches = {
+            "$map": {
+                "input": {"$cond": [{"$isArray": manuscripts}, manuscripts, []]},
+                "as": "manuscript",
+                "in": self._stream_matches_phrase("$$manuscript.line.content"),
+            }
+        }
+        return [
+            {"$match": self._create_chapter_prefilter()},
+            *self._unwind_lines(),
+            {"$unwind": {"path": "$variants", "includeArrayIndex": "variantIndex"}},
             {
-                "$addFields": {
-                    "reconstructionNgrams": filter_array(
-                        drop_duplicates(
-                            ngrams(f"${self.reconstruction_path}", n=len(self.pattern))
-                        ),
-                        "ngram",
-                        {
-                            "$and": [
-                                {"$in": [lemma, {"$arrayElemAt": ["$$ngram", i]}]}
-                                for i, lemma in enumerate(self.pattern)
-                            ]
-                        },
-                    ),
-                    "manuscriptLineNgrams": filter_array(
-                        drop_duplicates(ngrams("$manuscriptLine", n=len(self.pattern))),
-                        "ngram",
-                        {
-                            "$and": [
-                                {"$in": [lemma, {"$arrayElemAt": ["$$ngram", i]}]}
-                                for i, lemma in enumerate(self.pattern)
-                            ]
-                        },
-                    ),
+                "$match": {
+                    "$expr": {
+                        "$or": [
+                            self._stream_matches_phrase("$variants.reconstruction"),
+                            {"$anyElementTrue": [manuscript_matches]},
+                        ]
+                    }
                 }
             },
+            *self._rejoin_lines(count_matches_per_item),
         ]
-
-        return self._create_match_pipeline(
-            {"fullVocabulary": {"$all": self.pattern}},
-            {
-                "$or": [
-                    {"flatReconstruction": {"$all": self.pattern}},
-                    {"flatManuscriptLine": {"$all": self.pattern}},
-                ]
-            },
-            count_matches_per_item,
-            pre_join_steps=aggregate_phrase,
-        )
