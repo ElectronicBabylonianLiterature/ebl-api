@@ -99,3 +99,32 @@ def test_borrowed_validation_does_not_decode_large_images() -> None:
         BytesIO(content), image_representation(content), 2000, inspect_image=False
     ) as validated:
         assert validated.read() == content
+
+
+def test_large_jpeg_original_uses_structural_checks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(media_binary_validation, "MAX_RASTER_PIXELS", 47)
+    content = image_bytes("JPEG")
+    representation = image_representation(content, "image/jpeg")
+    with verified_content(
+        BytesIO(content), representation, 2000, preserve_large_jpeg=True
+    ) as validated:
+        assert validated.read() == content
+    with pytest.raises(ValueError, match="pixel limit"):
+        verified_content(BytesIO(content), representation, 2000)
+    with pytest.raises(ValueError, match="dimensions"):
+        verified_content(
+            BytesIO(content),
+            attr.evolve(representation, width=9),
+            2000,
+            preserve_large_jpeg=True,
+        )
+    truncated = content[:-2]
+    with pytest.raises(ValueError, match="malformed-original"):
+        verified_content(
+            BytesIO(truncated),
+            image_representation(truncated, "image/jpeg"),
+            2000,
+            preserve_large_jpeg=True,
+        )

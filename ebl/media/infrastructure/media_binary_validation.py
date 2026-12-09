@@ -6,6 +6,7 @@ from typing import BinaryIO, cast
 from PIL import Image
 
 from ebl.media.domain import MediaRepresentation
+from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg
 from ebl.media.infrastructure.media_webp import webp_dimensions
 
 READ_CHUNK_SIZE = 65536
@@ -28,6 +29,7 @@ def verified_content(
     max_file_size: int,
     *,
     inspect_image: bool = True,
+    preserve_large_jpeg: bool = False,
 ) -> BinaryIO:
     if representation.file_size > max_file_size:
         raise ValueError("Media representation exceeds the file size limit.")
@@ -50,7 +52,17 @@ def verified_content(
         if raster_mime_type(temporary.read(12)) != representation.mime_type:
             raise ValueError("Media representation MIME type does not match its bytes.")
         temporary.seek(0)
-        if inspect_image:
+        if (
+            preserve_large_jpeg
+            and representation.mime_type == "image/jpeg"
+            and representation.width * representation.height > MAX_RASTER_PIXELS
+        ):
+            width, height, _ = inspect_jpeg(temporary, count)
+            if (width, height) != (representation.width, representation.height):
+                raise ValueError(
+                    "Media representation dimensions do not match its bytes."
+                )
+        elif inspect_image:
             _verify_dimensions(temporary, representation)
         temporary.seek(0)
         return temporary

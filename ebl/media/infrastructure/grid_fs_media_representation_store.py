@@ -105,7 +105,10 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
             thumbnail_size=thumbnail_size,
         )
         with verified_content(
-            request.content, request.representation, self._max_file_size
+            request.content,
+            request.representation,
+            self._max_file_size,
+            preserve_large_jpeg=role is StoredRepresentationRole.ORIGINAL,
         ) as content:
             bucket = GridFS(self._database, OWNED_BUCKET)
             file_id = ObjectId()
