@@ -131,9 +131,9 @@ def test_large_exact_count_only_hydrates_the_requested_page(
     hydrated_ids: list[str] = []
     original_find = fragment_repository._find_fragment_query_summary_data
 
-    def find_summaries(fragment_ids: Sequence[str]) -> dict:
-        hydrated_ids.extend(fragment_ids)
-        return original_find(fragment_ids)
+    def find_summaries(items: Sequence[dict]) -> dict:
+        hydrated_ids.extend(item["_id"] for item in items)
+        return original_find(items)
 
     monkeypatch.setattr(
         fragment_repository, "_find_fragment_query_summary_data", find_summaries
