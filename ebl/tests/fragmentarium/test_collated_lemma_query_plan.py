@@ -20,14 +20,23 @@ from ebl.transliteration.domain.museum_number import MuseumNumber
 LEMMA_FIELD = "text.lines.content.uniqueLemma"
 
 
+def test_create_indexes_creates_collated_lemma_index(
+    database: Database, fragment_repository: MongoFragmentRepository
+) -> None:
+    fragment_repository.create_indexes()
+    indexes = database[COLLECTION].index_information()
+
+    assert FRAGMENT_LEMMA_COLLATED_INDEX_NAME in indexes
+    assert indexes[FRAGMENT_LEMMA_COLLATED_INDEX_NAME]["key"] == [(LEMMA_FIELD, 1)]
+    for option, value in FRAGMENT_QUERY_COLLATION.document.items():
+        assert indexes[FRAGMENT_LEMMA_COLLATED_INDEX_NAME]["collation"][option] == value
+    fragment_repository.create_indexes()
+
+
 def test_explicit_collated_lemma_index_coexists_with_simple_index(
     database: Database, fragment_repository: MongoFragmentRepository
 ) -> None:
     fragment_repository.create_indexes()
-    assert (
-        FRAGMENT_LEMMA_COLLATED_INDEX_NAME
-        not in database[COLLECTION].index_information()
-    )
 
     name = fragment_repository.create_collated_lemma_index()
     indexes = database[COLLECTION].index_information()
@@ -138,6 +147,7 @@ def test_collated_lemma_index_bounds_the_search_lemma_predicate(
         unicode_decode_error_handler="replace"
     )
     if not use_hint:
+        database[COLLECTION].drop_index(FRAGMENT_LEMMA_COLLATED_INDEX_NAME)
         before = database.command(
             "explain", command, verbosity="queryPlanner", codec_options=codec_options
         )

@@ -1,11 +1,15 @@
 from typing import List, Dict, Optional
 from ebl.common.query.query_result import LemmaQueryType
 from ebl.common.query.util import filter_array, ngrams, drop_duplicates, flatten_field
+from ebl.corpus.infrastructure.queries import (
+    MANUSCRIPT_LINE_LEMMA_PATH,
+    RECONSTRUCTION_LEMMA_PATH,
+)
 
 
 class CorpusLemmaMatcher:
-    reconstruction_lemma_path = "lines.variants.reconstruction.uniqueLemma"
-    manuscriptlines_lemma_path = "lines.variants.manuscripts.line.content.uniqueLemma"
+    reconstruction_lemma_path = RECONSTRUCTION_LEMMA_PATH
+    manuscriptlines_lemma_path = MANUSCRIPT_LINE_LEMMA_PATH
     reconstruction_path = "reconstruction"
     vocabulary_path = "vocabulary"
 

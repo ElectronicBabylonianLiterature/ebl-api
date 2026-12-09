@@ -1,5 +1,4 @@
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, cast
-from pymongo.collation import Collation
 
 from ebl.common.query.aggregation_matchers import match_all, text_id_pairs
 from ebl.common.query.query_result import CorpusQueryResult
@@ -15,6 +14,7 @@ from ebl.corpus.infrastructure.manuscript_lemma_filter import (
     filter_manuscripts_by_lemma,
 )
 from ebl.corpus.infrastructure.queries import (
+    CORPUS_QUERY_COLLATION,
     chapter_id_query,
     join_text_title,
 )
@@ -152,9 +152,7 @@ class MongoTextRepositoryQuery(MongoTextRepositoryQueryFragment):
             data = next(
                 self._chapters.aggregate(
                     matcher.build_pipeline(),
-                    collation=Collation(
-                        locale="en", numericOrdering=True, alternate="shifted"
-                    ),
+                    collation=CORPUS_QUERY_COLLATION,
                     allowDiskUse=True,
                 ),
                 None,

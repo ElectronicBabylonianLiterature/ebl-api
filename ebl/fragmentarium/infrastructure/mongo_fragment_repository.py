@@ -66,6 +66,7 @@ class MongoFragmentRepository(
             ]
         )
         self._fragments.create_index([("_sortKey", pymongo.ASCENDING)])
+        self.create_collated_lemma_index()
 
     def create_collated_lemma_index(self) -> str:
         return self._fragments.create_index(
