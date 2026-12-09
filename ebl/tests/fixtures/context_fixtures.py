@@ -8,6 +8,13 @@ from pymongo.database import Database
 import ebl.context
 from ebl.cache.application.custom_cache import ChapterCache
 from ebl.cache.infrastructure.mongo_chapter_cache_state import MongoChapterCacheState
+from ebl.dictionary.application.pronunciation_renderer import (
+    PronunciationRenderer,
+    PronunciationRendererUnavailableError,
+)
+from ebl.dictionary.infrastructure.grid_fs_pronunciation_repository import (
+    GridFsPronunciationRepository,
+)
 from ebl.signs.infrastructure.mongo_mes_zl_kap2_repository import (
     MongoMesZlKap2Repository,
 )
@@ -41,6 +48,8 @@ CONTEXT_FIXTURES: Mapping[str, str] = {
     "sumerian_word_repository": "sumerian_word_repository",
     "mes_zl_kap2_repository": "mes_zl_kap2_repository",
     "parallel_line_injector": "parallel_line_injector",
+    "pronunciation_repository": "pronunciation_repository",
+    "pronunciation_renderer": "pronunciation_renderer",
 }
 
 
@@ -52,6 +61,33 @@ def sumerian_word_repository(database) -> MongoSumerianWordRepository:
 @pytest.fixture
 def mes_zl_kap2_repository(database: Database) -> MongoMesZlKap2Repository:
     return MongoMesZlKap2Repository(database)
+
+
+class FakePronunciationRenderer(PronunciationRenderer):
+    def __init__(self, engine: str = "fake", available: bool = True):
+        self._engine = engine
+        self.available = available
+        self.rendered: list[str] = []
+
+    @property
+    def engine(self) -> str:
+        return self._engine
+
+    def render(self, ipa: str) -> bytes:
+        if not self.available:
+            raise PronunciationRendererUnavailableError("fake is not installed.")
+        self.rendered.append(ipa)
+        return f"{self._engine}:{ipa}".encode()
+
+
+@pytest.fixture
+def pronunciation_renderer() -> FakePronunciationRenderer:
+    return FakePronunciationRenderer()
+
+
+@pytest.fixture
+def pronunciation_repository(database: Database) -> GridFsPronunciationRepository:
+    return GridFsPronunciationRepository(database)
 
 
 @pytest.fixture

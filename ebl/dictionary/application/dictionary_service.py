@@ -1,6 +1,9 @@
-from typing import Sequence, Any
+from typing import Optional, Sequence, Any
 from urllib.parse import parse_qsl
 from ebl.changelog import Changelog
+from ebl.dictionary.application.pronunciation_repository import (
+    PronunciationRepository,
+)
 from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
 from ebl.users.domain.user import User
@@ -67,9 +70,15 @@ def get_search_params(query: str) -> dict[str, Any]:
 
 
 class Dictionary:
-    def __init__(self, repository: WordRepository, changelog: Changelog):
+    def __init__(
+        self,
+        repository: WordRepository,
+        changelog: Changelog,
+        pronunciations: Optional[PronunciationRepository] = None,
+    ):
         self._repository = repository
         self._changelog = changelog
+        self._pronunciations = pronunciations
 
     def create(self, word) -> WordId:
         return self._repository.create(word)
@@ -103,3 +112,6 @@ class Dictionary:
         old_word = self.find(word["_id"])
         self._changelog.create(COLLECTION, user.profile, old_word, word)
         self._repository.update(word)
+        lemma_changed = old_word.get("lemma") != word.get("lemma")
+        if lemma_changed and self._pronunciations is not None:
+            self._pronunciations.delete(word["_id"])

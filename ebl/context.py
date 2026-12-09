@@ -8,6 +8,10 @@ from ebl.bibliography.application.bibliography_repository import BibliographyRep
 from ebl.cache.application.custom_cache import ChapterCache
 from ebl.changelog import Changelog
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
+from ebl.dictionary.application.pronunciation_renderer import PronunciationRenderer
+from ebl.dictionary.application.pronunciation_repository import (
+    PronunciationRepository,
+)
 from ebl.dictionary.application.word_repository import WordRepository
 from ebl.ebl_ai_client import EblAiClient
 from ebl.files.application.file_repository import FileRepository
@@ -72,6 +76,8 @@ class Context:
     realia_repository: RealiaRepository
     sumerian_word_repository: SumerianWordRepository
     mes_zl_kap2_repository: MesZlKap2Repository
+    pronunciation_repository: PronunciationRepository
+    pronunciation_renderer: PronunciationRenderer
     map_artifact_repository: MapArtifactRepository = attr.Factory(MapArtifactRepository)
     media: Optional[MediaRuntime] = None
 

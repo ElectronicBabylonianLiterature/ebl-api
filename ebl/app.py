@@ -19,6 +19,13 @@ from ebl.changelog import Changelog
 from ebl.context import Context
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
 from ebl.corpus.web.bootstrap import create_corpus_routes
+from ebl.dictionary.infrastructure.azure_pronunciation_renderer import (
+    DEFAULT_REGION,
+    AzurePronunciationRenderer,
+)
+from ebl.dictionary.infrastructure.grid_fs_pronunciation_repository import (
+    GridFsPronunciationRepository,
+)
 from ebl.dictionary.infrastructure.word_repository import MongoWordRepository
 from ebl.dictionary.web.bootstrap import create_dictionary_routes
 from ebl.ebl_ai_client import EblAiClient
@@ -128,6 +135,11 @@ def create_context() -> Context:
         realia_repository=MongoRealiaRepository(database),
         sumerian_word_repository=MongoSumerianWordRepository(database),
         mes_zl_kap2_repository=MongoMesZlKap2Repository(database),
+        pronunciation_repository=GridFsPronunciationRepository(database),
+        pronunciation_renderer=AzurePronunciationRenderer(
+            os.environ.get("AZURE_SPEECH_KEY"),
+            os.environ.get("AZURE_SPEECH_REGION") or DEFAULT_REGION,
+        ),
         custom_cache=custom_cache,
         cache=cache,
         parallel_line_injector=ParallelLineInjector(MongoParallelRepository(database)),

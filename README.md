@@ -471,6 +471,8 @@ EBL_AI_API=<AI API URL. Use a dummy value if you don't need the AI API.>
 SENTRY_DSN=<Sentry DSN>
 SENTRY_ENVIRONMENT=<development or production>
 CACHE_CONFIG=<Falcon-Caching config. Optional, defaults to Null backend.>
+AZURE_SPEECH_KEY=<Azure Speech key for pronunciations. Optional. A secret.>
+AZURE_SPEECH_REGION=<Azure Speech region. Defaults to germanywestcentral.>
 ```
 
 Poetry does not support .env-files. The environment variables need to be
