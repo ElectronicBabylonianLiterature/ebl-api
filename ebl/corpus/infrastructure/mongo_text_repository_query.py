@@ -1,3 +1,4 @@
+from collections import Counter
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, cast
 
 from ebl.common.query.aggregation_matchers import match_all, text_id_pairs
@@ -10,13 +11,13 @@ from ebl.corpus.infrastructure.chapter_query_filters import (
     filter_query_by_transliteration,
 )
 from ebl.corpus.infrastructure.corpus_search_aggregations import CorpusPatternMatcher
-from ebl.corpus.infrastructure.manuscript_lemma_filter import (
-    filter_manuscripts_by_lemma,
+from ebl.corpus.infrastructure.lemma_search_pipeline import (
+    LEMMA_SEARCH_LIMIT_PER_GENRE,
+    lemma_search_pipeline,
 )
 from ebl.corpus.infrastructure.queries import (
     CORPUS_QUERY_COLLATION,
     chapter_id_query,
-    join_text_title,
 )
 from ebl.corpus.infrastructure.stored_manuscript_schemas import (
     StoredChapterSchema,
@@ -81,69 +82,38 @@ class MongoTextRepositoryQuery(MongoTextRepositoryQueryFragment):
         )
         return chapters, self._chapters.count_documents(mongo_query)
 
-    def _limit_by_genre(self, cursor: Iterable[Dict]) -> List[Dict]:
-        LIMIT = 10
-        limited_lines = []
-        genre_counts = {genre.value: 0 for genre in Genre}
+    def _limit_by_genre(
+        self, cursor: Iterable[Dict], genre: Optional[Genre] = None
+    ) -> List[Dict]:
+        total_limit = LEMMA_SEARCH_LIMIT_PER_GENRE * (
+            len(Genre) if genre is None else 1
+        )
+        limited_lines: List[Dict] = []
+        genre_counts: Counter = Counter()
 
         for line_dto in cursor:
-            genre = line_dto["textId"]["genre"]
-            if genre_counts[genre] < LIMIT:
+            line_genre = line_dto["textId"]["genre"]
+            if genre_counts[line_genre] < LEMMA_SEARCH_LIMIT_PER_GENRE:
                 limited_lines.append(line_dto)
-                genre_counts[genre] += 1
-            if sum(genre_counts.values()) >= 40:
-                break
+                genre_counts[line_genre] += 1
+                if len(limited_lines) >= total_limit:
+                    break
 
         return limited_lines
 
     def query_by_lemma(
         self, lemma: str, genre: Optional[Genre] = None
     ) -> Sequence[DictionaryLine]:
-        lemma_query: Dict[str, Any] = {
-            "$or": [
-                {"lines.variants.reconstruction.uniqueLemma": lemma},
-                {"lines.variants.manuscripts.line.content.uniqueLemma": lemma},
-            ],
-        }
-
-        if genre is not None:
-            lemma_query["textId.genre"] = genre.value
-
-        lemma_lines = self._chapters.aggregate(
-            [
-                {"$match": lemma_query},
-                {
-                    "$project": {
-                        "_id": False,
-                        "lines": True,
-                        "name": True,
-                        "stage": True,
-                        "textId": True,
-                        "manuscripts": True,
-                    }
-                },
-                {"$unwind": "$lines"},
-                {"$match": lemma_query},
-                join_text_title(),
-                filter_manuscripts_by_lemma(lemma),
-                {
-                    "$project": {
-                        "textId": True,
-                        "textName": {"$first": "$textName.name"},
-                        "chapterName": "$name",
-                        "stage": True,
-                        "line": "$lines",
-                        "manuscripts": True,
-                    }
-                },
-            ]
-        )
+        with self._chapters.aggregate(
+            lemma_search_pipeline(lemma, genre)
+        ) as lemma_lines:
+            limited_lines = self._limit_by_genre(lemma_lines, genre)
 
         return cast(
             Sequence[DictionaryLine],
             StoredDictionaryLineSchema(
                 context={"provenance_service": self._provenance_service}
-            ).load(self._limit_by_genre(lemma_lines), many=True),
+            ).load(limited_lines, many=True),
         )
 
     def query(self, query: dict) -> CorpusQueryResult:

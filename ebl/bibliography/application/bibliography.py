@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterable, Mapping, Optional, Sequence
 
 import attr
 from pydash import uniq_with
@@ -57,6 +57,23 @@ class Bibliography:
 
     def find(self, id_: str):
         return find_bibliography_entry(id_, self._repository)
+
+    def find_documents(self, ids: Iterable[str]) -> Dict[str, dict]:
+        """Resolve each ID exactly like `find`, in one query for plain IDs.
+
+        IDs that are not stored IDs of current entries (citation keys,
+        aliases, deprecated entries) fall back to `find`, which raises the
+        same errors.
+        """
+        unique_ids = list(dict.fromkeys(ids))
+        if not unique_ids:
+            return {}
+        current = {
+            entry["id"]: entry
+            for entry in self._repository.query_by_ids(unique_ids)
+            if not entry.get("deprecated", False)
+        }
+        return {id_: current.get(id_) or self.find(id_) for id_ in unique_ids}
 
     def find_many(self, ids: Sequence[str]):
         resolved_entries: list[dict] = []

@@ -5,6 +5,7 @@ from pymongo.database import Database
 
 from ebl.common.query.query_result import LemmaQueryType
 from ebl.corpus.infrastructure.corpus_search_aggregations import CorpusPatternMatcher
+from ebl.corpus.infrastructure.lemma_search_pipeline import lemma_search_pipeline
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
 from ebl.corpus.infrastructure.mongo_text_repository_modify import (
     CHAPTER_COLLATED_LEMMA_INDEX_NAMES,
@@ -20,6 +21,7 @@ from ebl.tests.corpus.mongo_text_repository_fixtures import (
     CHAPTERS_COLLECTION,
     QUERY_LEMMA,
 )
+from ebl.transliteration.domain.genre import Genre
 
 LEMMA_PATHS = [RECONSTRUCTION_LEMMA_PATH, MANUSCRIPT_LINE_LEMMA_PATH]
 
@@ -98,6 +100,18 @@ def test_create_indexes_creates_chapter_lemma_indexes(
         assert collated["key"] == [(path, 1)]
         for option, value in CORPUS_QUERY_COLLATION.document.items():
             assert collated["collation"][option] == value
+
+
+@pytest.mark.parametrize("genre", [None, Genre.LITERATURE])
+def test_lemma_search_uses_the_lemma_indexes(
+    indexed_chapters: Database, genre: Optional[Genre]
+) -> None:
+    plan = _explain(indexed_chapters, lemma_search_pipeline(QUERY_LEMMA, genre))
+
+    assert not _stages(plan, "COLLSCAN")
+    assert {stage["indexName"] for stage in _stages(plan, "IXSCAN")} >= {
+        f"{path}_1" for path in LEMMA_PATHS
+    }
 
 
 @pytest.mark.parametrize(

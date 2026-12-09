@@ -100,9 +100,15 @@ class Corpus:
     def _inject_references_to_manuscripts(
         self, manuscripts: Sequence[Manuscript]
     ) -> Sequence[Manuscript]:
+        return self._inject_references_to_manuscript_groups([manuscripts])[0]
+
+    def _inject_references_to_manuscript_groups(
+        self, groups: Sequence[Sequence[Manuscript]]
+    ) -> Sequence[Sequence[Manuscript]]:
         injector = ManuscriptReferenceInjector(self._bibliography)
         try:
-            return tuple(map(injector.inject_manuscript, manuscripts))
+            injector.prefetch(manuscript for group in groups for manuscript in group)
+            return tuple(injector.inject_manuscripts(group) for group in groups)
         except NotFoundError as error:
             raise Defect(error) from error
 
@@ -121,12 +127,13 @@ class Corpus:
     def search_lemma(
         self, query: str, genre: Optional[Genre] = None
     ) -> Sequence[DictionaryLine]:
+        lines = self._repository.query_by_lemma(query, genre)
+        manuscripts = self._inject_references_to_manuscript_groups(
+            [line.manuscripts for line in lines]
+        )
         return tuple(
-            attr.evolve(
-                line,
-                manuscripts=self._inject_references_to_manuscripts(line.manuscripts),
-            )
-            for line in self._repository.query_by_lemma(query, genre)
+            attr.evolve(line, manuscripts=line_manuscripts)
+            for line, line_manuscripts in zip(lines, manuscripts, strict=True)
         )
 
     def query(self, query: dict) -> CorpusQueryResult:

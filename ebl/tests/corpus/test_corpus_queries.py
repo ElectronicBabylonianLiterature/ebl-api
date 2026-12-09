@@ -119,6 +119,50 @@ def test_search_lemma(
     assert corpus.search_lemma(lemma, None) == (dictionary_line,)
 
 
+def test_search_lemma_fetches_bibliography_once(
+    corpus: Corpus,
+    text_repository: MongoTextRepository,
+    bibliography_repository,
+    monkeypatch: pytest.MonkeyPatch,
+    when: When,
+) -> None:
+    lemma = "testlemma I"
+    references = [
+        reference
+        for manuscript in CHAPTER.manuscripts
+        for reference in manuscript.references
+    ]
+    assert references
+    for reference in references:
+        bibliography_repository.create(reference.document)
+    dictionary_lines = tuple(
+        DictionaryLine(
+            TEXT.id,
+            TEXT.name,
+            CHAPTER.name,
+            CHAPTER.stage,
+            CHAPTER.lines[0],
+            CHAPTER_WITHOUT_DOCUMENTS.manuscripts,
+        )
+        for _ in range(3)
+    )
+    when(text_repository).query_by_lemma(lemma, None).thenReturn(dictionary_lines)
+    calls = []
+    for method in ("query_by_ids", "query_by_id"):
+        original = getattr(bibliography_repository, method)
+
+        def counting(*args, _method=method, _original=original):
+            calls.append(_method)
+            return _original(*args)
+
+        monkeypatch.setattr(bibliography_repository, method, counting)
+
+    result = corpus.search_lemma(lemma, None)
+
+    assert calls == ["query_by_ids"]
+    assert [line.manuscripts for line in result] == [CHAPTER.manuscripts] * 3
+
+
 def test_find_line(
     corpus: Corpus,
     text_repository: MongoTextRepository,
