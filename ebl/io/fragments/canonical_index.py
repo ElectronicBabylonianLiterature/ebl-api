@@ -28,7 +28,6 @@ from ebl.fragmentarium.infrastructure.canonical_signs import (
 from ebl.transliteration.infrastructure.collections import FRAGMENTS_COLLECTION
 from ebl.mongo_transaction import supports_transactions
 
-
 SIMPLE = Collation("simple")
 
 
@@ -39,8 +38,6 @@ def original_value(document: dict, key: str) -> dict:
 
 
 def publication(document: dict, derived: dict) -> UpdateOne:
-    # Match the exact inspected source, even on a legacy document with no revision.
-    # Comparing the previous derived state also protects a newer extractor rollout.
     return UpdateOne(
         {
             "_id": document["_id"],
@@ -60,7 +57,7 @@ def backfill(
     *,
     apply: bool = False,
     batch_size: int = 100,
-    after=None,
+    after: object = None,
     limit: int = 0,
     session: Optional[ClientSession] = None,
 ) -> Iterator[dict]:
@@ -79,7 +76,7 @@ def backfill(
         .limit(limit)
     )
     counts: Counter = Counter(scanned=0)
-    pending = []
+    pending: list[UpdateOne] = []
     last = after
 
     def flush() -> dict:
@@ -94,22 +91,22 @@ def backfill(
         for record in cursor:
             last = record["_id"]
             counts["scanned"] += 1
-            old = record.get(FIELD)
+            previous_candidates = record.get(FIELD)
             signs = record.get("signs")
             if signs is not None and not isinstance(signs, str):
                 counts["malformed"] += 1
             elif (
-                isinstance(old, dict)
-                and isinstance(old.get("version"), int)
-                and old["version"] > VERSION
+                isinstance(previous_candidates, dict)
+                and isinstance(previous_candidates.get("version"), int)
+                and previous_candidates["version"] > VERSION
             ):
                 counts["incompatible"] += 1
             else:
                 derived = canonical_fields(signs)
                 if (
-                    old == derived[FIELD]
-                    and isinstance(old["version"], int)
-                    and not isinstance(old["version"], bool)
+                    previous_candidates == derived[FIELD]
+                    and isinstance(previous_candidates["version"], int)
+                    and not isinstance(previous_candidates["version"], bool)
                     and record.get(REVISION) == derived[REVISION]
                 ):
                     counts["current"] += 1
@@ -153,7 +150,6 @@ def set_guard(collection: Collection, ready: bool) -> None:
                 session=session,
             )
 
-        # A majority scan in the same causal session observes preparation across elections.
         install(False)
         if ready:
             if not has_index(collection):
@@ -182,22 +178,23 @@ def main() -> None:
         "--after", type=json_util.loads, help="Last completed _id as extended JSON"
     )
     parser.add_argument("--limit", type=int, default=0)
-    args = parser.parse_args()
+    arguments = parser.parse_args()
+    client: MongoClient
     with MongoClient(os.environ["MONGODB_URI"]) as client:
-        collection = client[os.environ["MONGODB_DB"]][FRAGMENTS_COLLECTION]
-        if args.action in ("inspect", "backfill"):
+        collection: Collection = client[os.environ["MONGODB_DB"]][FRAGMENTS_COLLECTION]
+        if arguments.action in ("inspect", "backfill"):
             for progress in backfill(
                 collection,
-                apply=args.action == "backfill",
-                batch_size=args.batch_size,
-                after=args.after,
-                limit=args.limit,
+                apply=arguments.action == "backfill",
+                batch_size=arguments.batch_size,
+                after=arguments.after,
+                limit=arguments.limit,
             ):
                 print(json_util.dumps(progress), flush=True)
-        elif args.action == "create-index":
+        elif arguments.action == "create-index":
             print(collection.create_index(CODES, name=INDEX, collation=QUERY_COLLATION))
         else:
-            set_guard(collection, ready=args.action == "reconcile")
+            set_guard(collection, ready=arguments.action == "reconcile")
 
 
 if __name__ == "__main__":

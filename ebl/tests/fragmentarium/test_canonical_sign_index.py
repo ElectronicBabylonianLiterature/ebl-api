@@ -1,9 +1,13 @@
 from functools import partial
+from typing import Sequence
 
 import attr
 import pytest
 from pymongo import ReadPreference
+from pymongo.collection import Collection
+from pymongo.database import Database
 from pymongo.errors import WriteError
+from pymongo.read_preferences import Nearest, SecondaryPreferred
 
 from ebl.common.domain.scopes import Scope
 from ebl.fragmentarium.infrastructure.canonical_signs import (
@@ -21,17 +25,19 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
     MongoFragmentRepository,
 )
 from ebl.io.fragments.canonical_index import backfill, publication, set_guard
+from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.tests.factories.fragment import TransliteratedFragmentFactory
-
 
 PATTERN = r"(?<![^|\s])(\S+\/)*ABZ13(?![^\s\/])"
 
 
-def create_index(collection):
+def create_index(collection: Collection) -> None:
     collection.create_index(CODES, name=INDEX, collation=QUERY_COLLATION)
 
 
-def test_backfill_rejects_stale_publication_and_repairs_missing_fields(database):
+def test_backfill_rejects_stale_publication_and_repairs_missing_fields(
+    database: Database,
+) -> None:
     collection = database.fragments
     collection.insert_many(
         [
@@ -41,13 +47,16 @@ def test_backfill_rejects_stale_publication_and_repairs_missing_fields(database)
             {"_id": "d"},
         ]
     )
-    old = collection.find_one({"_id": "a"})
+    inspected_document = collection.find_one({"_id": "a"})
+    assert inspected_document is not None
     assert list(backfill(collection, limit=1))[-1]["needsBackfill"] == 1
-    assert FIELD not in collection.find_one({"_id": "a"})
+    assert FIELD not in next(collection.find({"_id": "a"}))
     collection.update_one({"_id": "a"}, {"$set": stored_with_signs({"signs": "ABZ9"})})
-    result = collection.bulk_write([publication(old, canonical_fields("ABZ13"))])
+    result = collection.bulk_write(
+        [publication(inspected_document, canonical_fields("ABZ13"))]
+    )
     assert result.matched_count == 0
-    assert collection.find_one({"_id": "a"})[FIELD]["codes"] == ["ABZ9"]
+    assert next(collection.find({"_id": "a"}))[FIELD]["codes"] == ["ABZ9"]
 
     first = list(backfill(collection, apply=True, limit=2, batch_size=1))[-1]
     assert first["current"] == first["published"] == 1
@@ -63,12 +72,12 @@ def test_backfill_rejects_stale_publication_and_repairs_missing_fields(database)
     collection.update_one({"_id": "b"}, {"$set": {f"{FIELD}.version": VERSION + 1}})
     repaired = list(backfill(collection, apply=True))[-1]
     assert repaired["published"] == repaired["incompatible"] == 1
-    assert collection.find_one({"_id": "a"})[FIELD]["codes"] == ["ABZ9"]
+    assert next(collection.find({"_id": "a"}))[FIELD]["codes"] == ["ABZ9"]
 
 
 def test_reconciliation_blocks_incomplete_data_and_validates_direct_writes(
-    database, monkeypatch
-):
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
     collection = database.fragments
     collection.insert_one({"_id": "a", "signs": "X|ABZ13/ABZ14\nABZ13"})
     create_index(collection)
@@ -82,6 +91,7 @@ def test_reconciliation_blocks_incomplete_data_and_validates_direct_writes(
     assert candidate_stages(collection, [PATTERN]) == [{"$match": {CODES: "ABZ13"}}]
     assert candidate_stages(collection, [PATTERN + ".*"]) == []
     assert candidate_stages(collection, [PATTERN, PATTERN]) == []
+    update: dict
     for update in (
         {"$set": {"signs": "ABZ111"}},
         {"$unset": {FIELD: ""}},
@@ -94,8 +104,6 @@ def test_reconciliation_blocks_incomplete_data_and_validates_direct_writes(
         assert error.value.code == 121
     with pytest.raises(WriteError):
         collection.insert_one({"signs": "ABZ13"})
-    # An uncoordinated raw sign reorder can retain the candidate set. A fresh
-    # audit compares the source hash and withdraws readiness on mismatch.
     collection.update_one({"_id": "a"}, {"$set": {"signs": "ABZ14 ABZ13"}})
     with pytest.raises(ValueError, match="Incomplete coverage"):
         set_guard(collection, ready=True)
@@ -107,10 +115,10 @@ def test_reconciliation_blocks_incomplete_data_and_validates_direct_writes(
 
 
 def test_guarded_repository_queries_follow_live_edits_and_restrictions(
-    database,
-    fragment_repository,
-    monkeypatch,
-):
+    database: Database,
+    fragment_repository: MongoFragmentRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     collection = database.fragments
     fragment = TransliteratedFragmentFactory.build(signs="ABZ10", authorized_scopes=())
     fragment_repository.create(fragment)
@@ -119,7 +127,7 @@ def test_guarded_repository_queries_follow_live_edits_and_restrictions(
     set_guard(collection, ready=True)
     query = {"transliteration": [PATTERN], "limit": 1, "offset": 0}
 
-    def parity(expected, scopes=()):
+    def parity(expected: int, scopes: Sequence[Scope] = ()) -> None:
         monkeypatch.delenv("EBL_CANONICAL_SIGN_READS", raising=False)
         authoritative = fragment_repository.query(query, scopes)
         monkeypatch.setenv("EBL_CANONICAL_SIGN_READS", "ABZ13")
@@ -142,13 +150,12 @@ def test_guarded_repository_queries_follow_live_edits_and_restrictions(
     parity(1)
 
 
-def test_empty_collection_and_duplicate_publication(database):
+def test_empty_collection_and_duplicate_publication(database: Database) -> None:
     collection = database.create_collection("fragments")
     assert list(backfill(collection)) == [{"scanned": 0, "after": None}]
     create_index(collection)
     set_guard(collection, ready=False)
     set_guard(collection, ready=True)
-    # The exact previous state can only be published once.
     legacy = database.legacy
     row = {"_id": "a", "signs": "ABZ13"}
     legacy.insert_one(row)
@@ -157,7 +164,7 @@ def test_empty_collection_and_duplicate_publication(database):
     assert legacy.bulk_write([write]).matched_count == 0
 
 
-def test_unrelated_validator_is_preserved(database):
+def test_unrelated_validator_is_preserved(database: Database) -> None:
     validator = {"museumNumber": {"$type": "object"}}
     collection = database.create_collection("fragments", validator=validator)
     with pytest.raises(ValueError, match="unrelated"):
@@ -166,8 +173,10 @@ def test_unrelated_validator_is_preserved(database):
 
 
 def test_aborted_transaction_restores_source_and_candidates(
-    transactional_database, seeded_provenance_service, monkeypatch
-):
+    transactional_database: Database,
+    seeded_provenance_service: ProvenanceService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     collection = transactional_database.fragments
     repository = MongoFragmentRepository(
         transactional_database, seeded_provenance_service
@@ -175,11 +184,11 @@ def test_aborted_transaction_restores_source_and_candidates(
     fragment = TransliteratedFragmentFactory.build(signs="ABZ10")
     identifier = repository.create(fragment)
     before = collection.find_one({"_id": identifier})
+    assert before is not None
     create_index(collection)
     set_guard(collection, ready=False)
     set_guard(collection, ready=True)
     with transactional_database.client.start_session() as session:
-        # Bind the repository collection operation to this test transaction.
         monkeypatch.setattr(
             repository._fragments,
             "update_one",
@@ -188,6 +197,7 @@ def test_aborted_transaction_restores_source_and_candidates(
         session.start_transaction()
         repository.update_field("transliteration", attr.evolve(fragment, signs="ABZ13"))
         updated = collection.find_one({"_id": identifier}, session=session)
+        assert updated is not None
         assert updated["signs"] == "ABZ13"
         assert updated[FIELD]["codes"] == ["ABZ13"]
         assert updated[REVISION] != before[REVISION]
@@ -199,8 +209,10 @@ def test_aborted_transaction_restores_source_and_candidates(
     "preference", [ReadPreference.SECONDARY_PREFERRED, ReadPreference.NEAREST]
 )
 def test_nonprimary_readers_fall_back_and_cannot_publish_readiness(
-    database, monkeypatch, preference
-):
+    database: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    preference: SecondaryPreferred | Nearest,
+) -> None:
     collection = database.create_collection("fragments")
     create_index(collection)
     set_guard(collection, ready=False)
@@ -216,7 +228,9 @@ def test_nonprimary_readers_fall_back_and_cannot_publish_readiness(
     assert candidate_stages(other, [PATTERN]) == []
 
 
-def test_reconciliation_repairs_boolean_version_before_publication(database):
+def test_reconciliation_repairs_boolean_version_before_publication(
+    database: Database,
+) -> None:
     collection = database.fragments
     collection.insert_one(stored_with_signs({"_id": "a", "signs": "ABZ13"}))
     collection.update_one({"_id": "a"}, {"$set": {f"{FIELD}.version": True}})

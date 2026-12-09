@@ -1,15 +1,17 @@
 """Storage and capability checks for the Library single-sign candidate index."""
 
 import hashlib
+import logging
 import os
 import re
+from threading import Lock
+from time import monotonic
 from typing import Any, Mapping, Optional, Sequence
 
 from pymongo import ReadPreference
 from pymongo.collation import Collation
 from pymongo.collection import Collection
-from pymongo.errors import PyMongoError
-
+from pymongo.errors import ConnectionFailure, PyMongoError
 
 VERSION = 1
 FIELD = "_canonicalSigns"
@@ -17,14 +19,25 @@ REVISION = "_signsRevision"
 CODES = f"{FIELD}.codes"
 INDEX = "fragment_canonical_sign_en_numeric_shifted"
 QUERY_COLLATION = Collation(locale="en", numericOrdering=True, alternate="shifted")
+INDEX_COLLATION = {
+    "caseLevel": False,
+    "caseFirst": "off",
+    "strength": 3,
+    "maxVariable": "punct",
+    "normalization": False,
+    "backwards": False,
+    **QUERY_COLLATION.document,
+}
+WARNING_INTERVAL_SECONDS = 60
+_last_warning: dict[str, float] = {}
+_warning_lock = Lock()
+logger = logging.getLogger(__name__)
 CODE = re.compile(r"ABZ[0-9]+[A-Za-z]*")
 PREFIX = r"(?<![^|\s])(\S+\/)*"
 SUFFIX = r"(?![^\s\/])"
 
 
 def canonical_fields(signs: Optional[str]) -> dict:
-    # The authoritative regex checks boundaries, alternatives, lines and positions.
-    # Substrings give a conservative superset, including on legacy sign streams.
     stream = signs or ""
     revision = hashlib.sha256(stream.encode("utf-8")).hexdigest()
     return {
@@ -78,8 +91,6 @@ def write_validator(ready: bool) -> dict:
             },
         ]
     }
-    # Preparation and reconciled states enforce identical writes. Only the CLI
-    # publishes the latter after the collection has passed its coverage scan.
     return (
         {"$expr": {"$and": [valid, {"$literal": True}]}} if ready else {"$expr": valid}
     )
@@ -96,26 +107,45 @@ def has_write_guard(options: Mapping[str, Any], ready: bool) -> bool:
 
 def has_index(collection: Collection) -> bool:
     index = collection.index_information().get(INDEX, {})
-    collation = index.get("collation", {})
+    collation = dict(index.get("collation", {}))
+    collation.pop("version", None)
     return (
         index.get("key") == [(CODES, 1)]
         and not index.get("hidden")
         and not index.get("partialFilterExpression")
-        and all(collation.get(k) == v for k, v in QUERY_COLLATION.document.items())
+        and collation == INDEX_COLLATION
     )
+
+
+def _warn_fallback(reason: str) -> None:
+    with _warning_lock:
+        now = monotonic()
+        previous = _last_warning.get(reason)
+        if previous is not None and now - previous < WARNING_INTERVAL_SECONDS:
+            return
+        _last_warning[reason] = now
+    logger.warning("Canonical sign search is using the full pipeline: %s", reason)
 
 
 def candidate_stages(collection: Collection, patterns: Sequence[str]) -> list[dict]:
     enabled = os.environ.get("EBL_CANONICAL_SIGN_READS", "")
-    if not enabled or collection.read_preference != ReadPreference.PRIMARY:
+    if not enabled:
         return []
     code = candidate_code(patterns)
     if not code or code not in enabled.split(","):
         return []
+    if collection.read_preference != ReadPreference.PRIMARY:
+        _warn_fallback("read preference permits secondary reads")
+        return []
     try:
-        if has_write_guard(collection.options(), ready=True) and has_index(collection):
+        if not has_write_guard(collection.options(), ready=True):
+            _warn_fallback("collection write guard is not ready")
+        elif not has_index(collection):
+            _warn_fallback("canonical index is missing or incompatible")
+        else:
             return [{"$match": {CODES: code}}]
+    except ConnectionFailure:
+        raise
     except PyMongoError:
-        # Metadata permissions and availability are optional for ordinary reads.
-        pass
+        _warn_fallback("collection metadata could not be inspected")
     return []

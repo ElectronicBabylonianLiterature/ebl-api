@@ -73,8 +73,14 @@ Non-string legacy data blocks reconciliation until its owner repairs it.
    Each eligible request checks current collection options and index metadata.
    Connections that can read a secondary always use the full Library pipeline
    because a lagging secondary can predate readiness on the primary.
-   Missing metadata privileges, a missing index or an unpublished validator
-   select the full Library pipeline.
+   The reader compares the key and all effective collation options, including
+   strength and case handling, with the settings used by the Library query.
+   An incompatible or missing index, an unpublished guard, a non-primary read
+   preference or unavailable metadata privileges select the full Library pipeline.
+   For eligible searches the application logs each fallback reason at most once
+   per minute per process. A connectivity failure during metadata inspection
+   propagates immediately so the same request does not wait on a second database
+   operation.
 
 ## Rollback and maintenance
 

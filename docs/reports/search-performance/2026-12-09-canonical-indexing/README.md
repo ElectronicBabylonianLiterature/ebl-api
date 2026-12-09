@@ -80,3 +80,27 @@ python -m pytest -q --disable-warnings \
 With a dedicated disposable replica set for this command, set `CI=true`,
 `MONGODB_URI` and `MONGODB_DB` explicitly. The pytest fixtures allocate temporary
 databases. The full backend suite was outside the requested test scope.
+
+## Review regression checks
+
+An index with strength 1 enabled candidate filtering on the prior head
+`6b5132aa`. Six live MongoDB index replacements now exercise the effective
+collation check. Each test first uses a compiled MUNSUB query with a compatible
+index and then replaces it with an incompatible index. Separate tests simulate
+connectivity errors at both metadata operations and verify that the repository
+makes no subsequent aggregation attempt.
+
+```sh
+poetry run pytest -q \
+  ebl/tests/fragmentarium/test_canonical_sign_{index,routing,maintenance}.py \
+  --cov=ebl.fragmentarium.infrastructure.canonical_signs \
+  --cov=ebl.io.fragments.canonical_index --cov-report=term-missing
+```
+
+The disposable replica set passed all 22 tests with 100% statement coverage
+in both application modules. Standalone MongoDB passed 21 with the transaction
+rollback case excluded. A separate `task start` process served one synthetic
+matching fragment through `/fragments/query?transliteration=MUNSUB&limit=2`.
+The ready index and two requests after replacement with the incompatible
+index returned HTTP 200 and equal complete JSON responses. The process logged
+one index fallback warning for the two requests.
