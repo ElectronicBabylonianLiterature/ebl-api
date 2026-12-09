@@ -2,13 +2,16 @@
 
 import argparse
 from collections import Counter
+from contextlib import nullcontext
 import os
-from typing import Iterator
+from typing import Iterator, Optional
 
 from bson import json_util
-from pymongo import MongoClient, UpdateOne
+from pymongo import MongoClient, ReadPreference, UpdateOne
+from pymongo.client_session import ClientSession
 from pymongo.collection import Collection
 from pymongo.collation import Collation
+from pymongo.read_concern import ReadConcern
 
 from ebl.fragmentarium.infrastructure.canonical_signs import (
     CODES,
@@ -23,6 +26,7 @@ from ebl.fragmentarium.infrastructure.canonical_signs import (
     write_validator,
 )
 from ebl.transliteration.infrastructure.collections import FRAGMENTS_COLLECTION
+from ebl.mongo_transaction import supports_transactions
 
 
 SIMPLE = Collation("simple")
@@ -58,14 +62,17 @@ def backfill(
     batch_size: int = 100,
     after=None,
     limit: int = 0,
+    session: Optional[ClientSession] = None,
 ) -> Iterator[dict]:
+    if collection.read_preference != ReadPreference.PRIMARY:
+        raise ValueError("Canonical maintenance requires primary reads.")
     if not 1 <= batch_size <= 1000 or limit < 0:
         raise ValueError("Choose a batch size of 1–1000 and a nonnegative limit.")
     predicate = (
         {} if after is None else {"$expr": {"$gt": ["$_id", {"$literal": after}]}}
     )
     cursor = (
-        collection.find(predicate, {"signs": 1, REVISION: 1, FIELD: 1})
+        collection.find(predicate, {"signs": 1, REVISION: 1, FIELD: 1}, session=session)
         .collation(SIMPLE)
         .sort("_id", 1)
         .batch_size(batch_size)
@@ -99,7 +106,12 @@ def backfill(
                 counts["incompatible"] += 1
             else:
                 derived = canonical_fields(signs)
-                if old == derived[FIELD] and record.get(REVISION) == derived[REVISION]:
+                if (
+                    old == derived[FIELD]
+                    and isinstance(old["version"], int)
+                    and not isinstance(old["version"], bool)
+                    and record.get(REVISION) == derived[REVISION]
+                ):
                     counts["current"] += 1
                 else:
                     counts["needsBackfill"] += 1
@@ -112,32 +124,51 @@ def backfill(
 
 
 def set_guard(collection: Collection, ready: bool) -> None:
+    if collection.read_preference != ReadPreference.PRIMARY:
+        raise ValueError("Canonical maintenance requires primary reads.")
     options = collection.options()
     if options.get("collation", {}).get("locale", "simple") != "simple":
         raise ValueError("The fragments collection must use simple default collation.")
     existing = options.get("validator")
     if existing and existing not in (write_validator(False), write_validator(True)):
         raise ValueError("Refusing to replace an unrelated collection validator.")
-    if ready:
-        if has_write_guard(options, True):
-            # Rechecks must also fail closed if the scan is interrupted.
-            set_guard(collection, ready=False)
-        elif not has_write_guard(options, False):
-            raise ValueError("Prepare the write guard before reconciliation.")
-        if not has_index(collection):
-            raise ValueError("The compatible canonical index is unavailable.")
-        for progress in backfill(collection):
-            if progress["scanned"] != progress.get("current", 0):
-                raise ValueError(
-                    "Incomplete coverage; rerun the backfill and reconcile."
-                )
-    collection.database.command(
-        "collMod",
-        collection.name,
-        validator=write_validator(ready),
-        validationAction="error",
-        validationLevel="strict",
-    )
+    if ready and not (
+        has_write_guard(options, True) or has_write_guard(options, False)
+    ):
+        raise ValueError("Prepare the write guard before reconciliation.")
+    client = collection.database.client
+    replicated = supports_transactions(client)
+    with (
+        client.start_session(causal_consistency=True) if replicated else nullcontext()
+    ) as session:
+
+        def install(published: bool) -> None:
+            collection.database.command(
+                "collMod",
+                collection.name,
+                validator=write_validator(published),
+                validationAction="error",
+                validationLevel="strict",
+                writeConcern={"w": "majority"},
+                session=session,
+            )
+
+        # A majority scan in the same causal session observes preparation across elections.
+        install(False)
+        if ready:
+            if not has_index(collection):
+                raise ValueError("The compatible canonical index is unavailable.")
+            source = (
+                collection.with_options(read_concern=ReadConcern("majority"))
+                if replicated
+                else collection
+            )
+            for progress in backfill(source, session=session):
+                if progress["scanned"] != progress.get("current", 0):
+                    raise ValueError(
+                        "Incomplete coverage; rerun the backfill and reconcile."
+                    )
+            install(True)
 
 
 def main() -> None:

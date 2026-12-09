@@ -5,6 +5,7 @@ import os
 import re
 from typing import Any, Mapping, Optional, Sequence
 
+from pymongo import ReadPreference
 from pymongo.collation import Collation
 from pymongo.collection import Collection
 from pymongo.errors import PyMongoError
@@ -106,7 +107,7 @@ def has_index(collection: Collection) -> bool:
 
 def candidate_stages(collection: Collection, patterns: Sequence[str]) -> list[dict]:
     enabled = os.environ.get("EBL_CANONICAL_SIGN_READS", "")
-    if not enabled:
+    if not enabled or collection.read_preference != ReadPreference.PRIMARY:
         return []
     code = candidate_code(patterns)
     if not code or code not in enabled.split(","):

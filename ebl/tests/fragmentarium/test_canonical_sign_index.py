@@ -2,6 +2,7 @@ from functools import partial
 
 import attr
 import pytest
+from pymongo import ReadPreference
 from pymongo.errors import WriteError
 
 from ebl.common.domain.scopes import Scope
@@ -192,3 +193,43 @@ def test_aborted_transaction_restores_source_and_candidates(
         assert updated[REVISION] != before[REVISION]
         session.abort_transaction()
     assert collection.find_one({"_id": identifier}) == before
+
+
+@pytest.mark.parametrize(
+    "preference", [ReadPreference.SECONDARY_PREFERRED, ReadPreference.NEAREST]
+)
+def test_nonprimary_readers_fall_back_and_cannot_publish_readiness(
+    database, monkeypatch, preference
+):
+    collection = database.create_collection("fragments")
+    create_index(collection)
+    set_guard(collection, ready=False)
+    other = collection.with_options(read_preference=preference)
+    with pytest.raises(ValueError, match="primary reads"):
+        set_guard(other, ready=True)
+    with pytest.raises(ValueError, match="primary reads"):
+        list(backfill(other, apply=True))
+    monkeypatch.setenv("EBL_CANONICAL_SIGN_READS", "ABZ13")
+    assert candidate_stages(collection, [PATTERN]) == []
+    set_guard(collection, ready=True)
+    assert candidate_stages(collection, [PATTERN]) == [{"$match": {CODES: "ABZ13"}}]
+    assert candidate_stages(other, [PATTERN]) == []
+
+
+def test_reconciliation_repairs_boolean_version_before_publication(database):
+    collection = database.fragments
+    collection.insert_one(stored_with_signs({"_id": "a", "signs": "ABZ13"}))
+    collection.update_one({"_id": "a"}, {"$set": {f"{FIELD}.version": True}})
+    create_index(collection)
+    set_guard(collection, ready=False)
+    assert list(backfill(collection))[-1]["needsBackfill"] == 1
+    with pytest.raises(ValueError, match="Incomplete coverage"):
+        set_guard(collection, ready=True)
+    assert list(backfill(collection, apply=True))[-1]["published"] == 1
+    set_guard(collection, ready=True)
+    assert (
+        collection.update_one(
+            {"_id": "a"}, {"$set": {"notes": "updated"}}
+        ).modified_count
+        == 1
+    )

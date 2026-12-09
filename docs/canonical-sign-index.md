@@ -57,6 +57,10 @@ Non-string legacy data blocks reconciliation until its owner repairs it.
    Backfill again if a legacy document was introduced before preparation.
 6. Run `reconcile` to scan all source documents while this guard is active.
    Publication requires complete version-compatible data and the collated index.
+   Maintenance requires primary read preference. On replica sets the CLI repeats
+   the strict preparation with majority acknowledgement, scans majority-committed
+   data in the same causal session, and majority-acknowledges readiness. This
+   prevents an election from rolling back rows the coverage check relied on.
    An interruption before publication leaves reads on the regular pipeline.
    Serialize collection administration, restores and validator changes with
    this procedure. Normal revision-aware writes may continue.
@@ -67,6 +71,8 @@ Non-string legacy data blocks reconciliation until its owner repairs it.
 8. Enable the validated codes selectively. Monitor HTTP latency, plan choice,
    examined documents and keys, storage growth, and rejected fragment writes.
    Each eligible request checks current collection options and index metadata.
+   Connections that can read a secondary always use the full Library pipeline
+   because a lagging secondary can predate readiness on the primary.
    Missing metadata privileges, a missing index or an unpublished validator
    select the full Library pipeline.
 
