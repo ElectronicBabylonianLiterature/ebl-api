@@ -168,8 +168,6 @@ class PatternMatcher:
         ]
 
     def _merge_pipelines(self) -> List[Dict]:
-        # Both facets must match the same parent. Their initial document
-        # predicates can use collection indexes before either facet unwinds lines.
         branches = {
             "transliteration": self._sign_matcher.build_pipeline(False),
             "lemmas": self._lemma_matcher.build_pipeline(False),

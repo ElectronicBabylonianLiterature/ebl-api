@@ -19,8 +19,6 @@ def preview_lines_projection(items: Sequence[dict]) -> dict:
         return {"$literal": []}
 
     lines = "$text.lines"
-    # If an early match points at a marker or a missing line, a later index
-    # may fill its preview slot. Return the complete source in that case.
     valid_selection = {
         "$allElementsTrue": [
             {
