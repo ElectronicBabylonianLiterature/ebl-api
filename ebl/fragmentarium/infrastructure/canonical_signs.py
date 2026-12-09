@@ -8,6 +8,7 @@ from threading import Lock
 from time import monotonic
 from typing import Any, Mapping, Optional, Sequence
 
+from bson.code import Code
 from pymongo import ReadPreference
 from pymongo.collation import Collation
 from pymongo.collection import Collection
@@ -38,6 +39,8 @@ SUFFIX = r"(?![^\s\/])"
 
 
 def canonical_fields(signs: Optional[str]) -> dict:
+    if signs is not None and (not isinstance(signs, str) or isinstance(signs, Code)):
+        raise ValueError("Canonical signs require a BSON string or null.")
     stream = signs or ""
     revision = hashlib.sha256(stream.encode("utf-8")).hexdigest()
     return {

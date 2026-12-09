@@ -20,7 +20,10 @@ token has an accelerated route. The authoritative expression removes false
 positives. A compiler change that affects these assumptions requires another
 compatibility version and reconciliation. Wildcards, sequences and multiline
 queries use the regular pipeline. A null or absent sign stream has no candidates.
-Non-string legacy data blocks reconciliation until its owner repairs it.
+Backfill checks the stored BSON type. Non-string legacy data, including
+JavaScript and symbols, blocks reconciliation until its owner repairs it.
+Backfill also preserves numeric extractor versions newer than its own,
+including versions stored as doubles or decimals.
 
 ## Rollout
 

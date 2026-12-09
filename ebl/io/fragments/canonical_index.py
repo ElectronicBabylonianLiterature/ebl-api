@@ -68,8 +68,16 @@ def backfill(
     predicate = (
         {} if after is None else {"$expr": {"$gt": ["$_id", {"$literal": after}]}}
     )
+    version = "$" + FIELD + ".version"
+    projection = {
+        "signs": 1,
+        REVISION: 1,
+        FIELD: 1,
+        "sourceType": {"$type": "$signs"},
+        "newerVersion": {"$and": [{"$isNumber": version}, {"$gt": [version, VERSION]}]},
+    }
     cursor = (
-        collection.find(predicate, {"signs": 1, REVISION: 1, FIELD: 1}, session=session)
+        collection.find(predicate, projection, session=session)
         .collation(SIMPLE)
         .sort("_id", 1)
         .batch_size(batch_size)
@@ -93,13 +101,9 @@ def backfill(
             counts["scanned"] += 1
             previous_candidates = record.get(FIELD)
             signs = record.get("signs")
-            if signs is not None and not isinstance(signs, str):
+            if record["sourceType"] not in ("missing", "null", "string"):
                 counts["malformed"] += 1
-            elif (
-                isinstance(previous_candidates, dict)
-                and isinstance(previous_candidates.get("version"), int)
-                and previous_candidates["version"] > VERSION
-            ):
+            elif record["newerVersion"]:
                 counts["incompatible"] += 1
             else:
                 derived = canonical_fields(signs)
