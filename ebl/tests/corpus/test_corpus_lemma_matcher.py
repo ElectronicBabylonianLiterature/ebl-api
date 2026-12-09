@@ -1,5 +1,6 @@
 import pytest
 from pymongo.collation import Collation
+from pymongo.database import Database
 
 from ebl.common.query.query_result import LemmaQueryType
 from ebl.corpus.infrastructure.corpus_lemma_matcher import CorpusLemmaMatcher
@@ -63,11 +64,11 @@ def test_line_query_includes_match_count_when_enabled() -> None:
     assert pipeline[-1]["$project"]["matchCount"] is True
 
 
-def word(*lemmas):
+def word(*lemmas: str) -> dict:
     return {"uniqueLemma": list(lemmas)} if lemmas else {"type": "Word"}
 
 
-def variant(reconstruction, *manuscripts):
+def variant(reconstruction: list[dict], *manuscripts: list[dict]) -> dict:
     return {
         "reconstruction": reconstruction,
         "manuscripts": [{"line": {"content": stream}} for stream in manuscripts],
@@ -83,7 +84,9 @@ def variant(reconstruction, *manuscripts):
         (["missing"], []),
     ],
 )
-def test_phrase_matches_original_word_positions(database, pattern, expected_locations):
+def test_phrase_matches_original_word_positions(
+    database: Database, pattern: list[str], expected_locations: list[tuple[int, int]]
+) -> None:
     ina, ana, ambiguous = word("ina I"), word("ana I"), word("ina I", "ana I")
     variants_by_line = [
         [variant([], [ina], [ina]), variant([ina, word(), ina])],

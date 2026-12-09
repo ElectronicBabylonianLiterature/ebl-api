@@ -231,8 +231,6 @@ class CorpusLemmaMatcher:
         )
 
     def _stream_matches_phrase(self, stream: str) -> Dict:
-        # Project one list per source token. A dotted field projection would
-        # remove unannotated tokens and create false adjacency.
         positions = {
             "$map": {
                 "input": {"$cond": [{"$isArray": stream}, stream, []]},
@@ -268,12 +266,12 @@ class CorpusLemmaMatcher:
                                 {
                                     "$arrayElemAt": [
                                         "$$positions",
-                                        {"$add": ["$$start", i]},
+                                        {"$add": ["$$start", pattern_index]},
                                     ]
                                 },
                             ]
                         }
-                        for i, lemma in enumerate(self.pattern)
+                        for pattern_index, lemma in enumerate(self.pattern)
                     ]
                 },
             }
@@ -285,7 +283,7 @@ class CorpusLemmaMatcher:
             }
         }
 
-    def _phrase(self, count_matches_per_item=True) -> List[Dict]:
+    def _phrase(self, count_matches_per_item: bool = True) -> List[Dict]:
         if not self.pattern:
             return [{"$match": {"$expr": False}}]
 

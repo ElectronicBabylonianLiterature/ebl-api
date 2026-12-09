@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from typing import Optional
 from unittest.mock import Mock
 
 import pytest
@@ -35,19 +36,19 @@ def test_create_query_invalid(sign_repository):
         factory.create("$ (invalid query)")
 
 
-def test_concurrent_sign_compilations_do_not_share_results():
+def test_concurrent_sign_compilations_do_not_share_results() -> None:
     repository = Mock()
     factory = TransliterationQueryFactory(repository)
     readings = ["MUNSUB", "ma"]
 
-    def find_sign(reading, sub_index):
+    def find_sign(reading: str, sub_index: Optional[int]) -> Sign:
         return Sign(SignName(reading.upper()))
 
     repository.search.side_effect = find_sign
     expected = [factory.create(reading).regexp for reading in readings]
     overlap = Barrier(2)
 
-    def concurrent_lookup(reading, sub_index):
+    def concurrent_lookup(reading: str, sub_index: Optional[int]) -> Sign:
         overlap.wait(timeout=10)
         return find_sign(reading, sub_index)
 
