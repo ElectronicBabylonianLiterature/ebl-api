@@ -13,7 +13,6 @@ from ebl.tests.factories.corpus_lines import LineFactory, LineVariantFactory
 from ebl.transliteration.domain.normalized_akkadian import AkkadianWord
 from ebl.transliteration.domain.tokens import ValueToken
 
-
 cached_chapter = test_chapter_cache_races.cached_chapter
 
 
@@ -68,6 +67,31 @@ def test_partial_display_preserves_selection_content(
         unpaired_line = full_body["lines"][selection.unpaired_line_index]
         expected_lines.append({**unpaired_line, "variants": []})
     assert body["lines"] == expected_lines
+
+
+def test_partial_display_keeps_source_order_and_skips_missing_variants(
+    client: testing.TestClient,
+    cached_chapter: Chapter,
+    text_repository: MongoTextRepository,
+) -> None:
+    line = LineFactory.build(
+        manuscript_id=1, variants=LineVariantFactory.build_batch(9, manuscript_id=1)
+    )
+    text_repository.update(
+        cached_chapter.id_, attr.evolve(cached_chapter, lines=[line])
+    )
+    url = create_chapter_url(cached_chapter, "/display")
+    selections = (
+        "lines=0&lines=0&lines=0&lines=0&variants=8&variants=12&variants=1&variants=-1"
+    )
+    result = simulate_get(client, f"{url}?{selections}")
+    assert result.status == falcon.HTTP_OK
+    body = result.json
+    assert isinstance(body, dict)
+    assert [v["originalIndex"] for v in body["lines"][0]["variants"]] == [1, 8]
+    full_body = simulate_get(client, url).json
+    assert isinstance(full_body, dict)
+    assert len(full_body["lines"][0]["variants"]) == 9
 
 
 def test_sign_routes_keep_their_existing_wire_shape(

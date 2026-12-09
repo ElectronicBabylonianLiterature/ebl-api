@@ -75,6 +75,7 @@ def test_query_fragmentarium_lemmas_not_found(client, fragmentarium):
     )
 
     assert result.status == falcon.HTTP_OK
+    assert result.headers["cache-control"] == "private, no-store"
     assert result.json == query_result_of([], 0, total_documents=0)
 
 

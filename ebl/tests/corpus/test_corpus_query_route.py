@@ -25,6 +25,7 @@ def test_query_chapter_lemmas(client, text_repository, params, expected):
     result = client.simulate_get("/corpus/query", params=params)
 
     assert result.status == falcon.HTTP_OK
+    assert result.headers["cache-control"] == "private, no-store"
     assert result.json == query_response_of(CHAPTER_WITH_LEMMA, *expected)
 
 
