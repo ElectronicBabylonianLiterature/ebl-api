@@ -52,6 +52,7 @@ class MongoWordWriter:
         try:
             self._locks.update_one(lock, {"$setOnInsert": {"revision": 0}}, upsert=True)
         except DuplicateKeyError:
+            # A concurrent upsert created the lock. The transaction verifies it exists.
             pass
 
         def write_locked(session: ClientSession) -> Result:
