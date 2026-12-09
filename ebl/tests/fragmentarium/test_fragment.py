@@ -302,9 +302,19 @@ def test_external_numbers():
         mdz_number="bsb00012887",
         deutsches_museum_number="60639",
         smaek_number="relief-architektur-5274",
+        babmed_numbers=("AMT/AMT1_1", "BAM-5/BAM-5_-494"),
     )
     fragment = FragmentFactory.build(external_numbers=external_numbers)
     assert fragment.external_numbers == external_numbers
+
+
+def test_babmed_numbers():
+    babmed_numbers = ("AMT-2/AMT-73-1", "AMT-2/AMT-74-1")
+    fragment = FragmentFactory.build(
+        external_numbers=ExternalNumbers(babmed_numbers=babmed_numbers)
+    )
+
+    assert fragment.babmed_numbers == babmed_numbers
 
 
 @freeze_time("2018-09-07 15:41:24.032")

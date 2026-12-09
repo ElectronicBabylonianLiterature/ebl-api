@@ -35,6 +35,7 @@ class ExternalNumbers:
     yale_peabody_number: str = ""
     oracc_numbers: Sequence[str] = ()
     seal_numbers: Sequence[str] = ()
+    babmed_numbers: Sequence[str] = ()
     mdz_number: str = ""
     deutsches_museum_number: str = ""
     smaek_number: str = ""
@@ -165,6 +166,10 @@ class FragmentExternalNumbers:
     @property
     def seal_numbers(self) -> str:
         return self._get_external_number("seal")
+
+    @property
+    def babmed_numbers(self) -> Sequence[str]:
+        return self.external_numbers.babmed_numbers
 
     @property
     def mdz_number(self) -> str:
