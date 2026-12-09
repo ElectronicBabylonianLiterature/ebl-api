@@ -82,6 +82,7 @@ def variant(reconstruction: list[dict], *manuscripts: list[dict]) -> dict:
         (["ina I", "ana I"], [(3, 0)]),
         (["ina I", "ina I", "ina I"], [(1, 0)]),
         (["missing"], []),
+        ([], []),
     ],
 )
 def test_phrase_matches_original_word_positions(
@@ -115,10 +116,8 @@ def test_phrase_matches_original_word_positions(
     )
     if expected_locations:
         (chapter,) = results
-        assert (
-            list(zip(chapter["lines"], chapter["variants"], strict=True))
-            == expected_locations
-        )
+        assert chapter["lines"] == [line for line, _ in expected_locations]
+        assert chapter["variants"] == [variant for _, variant in expected_locations]
         assert chapter["matchCount"] == len(expected_locations)
     else:
         assert results == []

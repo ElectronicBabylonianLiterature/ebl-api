@@ -5,7 +5,7 @@ four Waitress threads, `PYTHONHASHSEED=0`, and the same disposable local MongoDB
 7.0.48 working copy. It contained 329,099 fragments and 378 chapters. One guest
 client alternated listener order and read each complete HTTP response.
 
-| Library sign and lemma | Offset / limit | Master, seconds | Implementation, seconds | Exact matching lines |
+| Sign and lemma | Offset / limit | Master (s) | PR (s) | Matching lines |
 | --- | --- | ---: | ---: | ---: |
 | SIK₂ and awātu I | 0 / 11 | 4.00–8.41 | 0.53–0.58 | 247 |
 | MUNSUB and ina I | 0 / 11 | 4.44–5.38 | 0.73–1.05 | 8 |
