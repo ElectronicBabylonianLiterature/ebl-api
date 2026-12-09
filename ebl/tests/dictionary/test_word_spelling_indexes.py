@@ -1,8 +1,13 @@
+import runpy
 from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
 
 from bson.codec_options import CodecOptions
 from pymongo.database import Database
 
+from ebl.dictionary.infrastructure import word_spelling_indexes
 from ebl.dictionary.infrastructure.word_repository import MongoWordRepository
 from ebl.dictionary.infrastructure.word_spelling_indexes import (
     SPELLING_COLLATION,
@@ -128,3 +133,41 @@ def test_autocomplete_keeps_current_matches_before_legacy_only(
     ]
     assert all("legacyOnly" not in word and "lemmaLength" not in word for word in found)
     assert repository.query_by_lemma_prefix("absent") == []
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_spelling_index_cli_respects_apply_flag(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    apply: bool,
+) -> None:
+    uri = "mongodb://dictionary-index-cli.invalid"
+    database_name = "dictionary-index-cli"
+    client_factory = MagicMock()
+    client = client_factory.return_value.__enter__.return_value
+    database = client.__getitem__.return_value
+    words = database.words
+    database.__getitem__.return_value = words
+    words.index_information.return_value = {}
+    words.create_index.side_effect = list(SPELLING_INDEXES)
+    monkeypatch.setattr("pymongo.MongoClient", client_factory)
+    monkeypatch.setenv("MONGODB_URI", uri)
+    monkeypatch.setenv("MONGODB_DB", database_name)
+    monkeypatch.setattr(
+        "sys.argv", ["word_spelling_indexes"] + (["--apply"] if apply else [])
+    )
+
+    runpy.run_path(word_spelling_indexes.__file__, run_name="__main__")
+
+    client_factory.assert_called_once_with(uri)
+    client.__getitem__.assert_called_once_with(database_name)
+    output = capsys.readouterr().out
+    assert "Existing dictionary indexes:" in output
+    if apply:
+        assert [
+            call.kwargs["name"] for call in words.create_index.call_args_list
+        ] == list(SPELLING_INDEXES)
+        assert "Spelling indexes:" in output
+    else:
+        words.create_index.assert_not_called()
+        assert "Spelling indexes:" not in output
