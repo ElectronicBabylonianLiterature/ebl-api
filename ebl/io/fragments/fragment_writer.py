@@ -21,5 +21,6 @@ def write_to_db(
     fragments: Sequence[dict], fragments_collection: MongoCollection
 ) -> List:
     return fragments_collection.insert_many(
-        [stored_with_signs(stored_fragment_of(fragment)) for fragment in fragments], ordered=False
+        [stored_with_signs(stored_fragment_of(fragment)) for fragment in fragments],
+        ordered=False,
     )

@@ -1,3 +1,5 @@
+from functools import partial
+
 import attr
 import pytest
 from pymongo.errors import WriteError
@@ -13,6 +15,9 @@ from ebl.fragmentarium.infrastructure.canonical_signs import (
     candidate_stages,
     canonical_fields,
     stored_with_signs,
+)
+from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
+    MongoFragmentRepository,
 )
 from ebl.io.fragments.canonical_index import backfill, publication, set_guard
 from ebl.tests.factories.fragment import TransliteratedFragmentFactory
@@ -88,6 +93,14 @@ def test_reconciliation_blocks_incomplete_data_and_validates_direct_writes(
         assert error.value.code == 121
     with pytest.raises(WriteError):
         collection.insert_one({"signs": "ABZ13"})
+    # An uncoordinated raw sign reorder can retain the candidate set. A fresh
+    # audit compares the source hash and withdraws readiness on mismatch.
+    collection.update_one({"_id": "a"}, {"$set": {"signs": "ABZ14 ABZ13"}})
+    with pytest.raises(ValueError, match="Incomplete coverage"):
+        set_guard(collection, ready=True)
+    assert candidate_stages(collection, [PATTERN]) == []
+    list(backfill(collection, apply=True))
+    set_guard(collection, ready=True)
     collection.drop_index(INDEX)
     assert candidate_stages(collection, [PATTERN]) == []
 
@@ -126,3 +139,56 @@ def test_guarded_repository_queries_follow_live_edits_and_restrictions(
     new = TransliteratedFragmentFactory.build(signs="ABZ13", authorized_scopes=())
     fragment_repository.create_many([new])
     parity(1)
+
+
+def test_empty_collection_and_duplicate_publication(database):
+    collection = database.create_collection("fragments")
+    assert list(backfill(collection)) == [{"scanned": 0, "after": None}]
+    create_index(collection)
+    set_guard(collection, ready=False)
+    set_guard(collection, ready=True)
+    # The exact previous state can only be published once.
+    legacy = database.legacy
+    row = {"_id": "a", "signs": "ABZ13"}
+    legacy.insert_one(row)
+    write = publication(row, canonical_fields(row["signs"]))
+    assert legacy.bulk_write([write]).matched_count == 1
+    assert legacy.bulk_write([write]).matched_count == 0
+
+
+def test_unrelated_validator_is_preserved(database):
+    validator = {"museumNumber": {"$type": "object"}}
+    collection = database.create_collection("fragments", validator=validator)
+    with pytest.raises(ValueError, match="unrelated"):
+        set_guard(collection, ready=False)
+    assert collection.options()["validator"] == validator
+
+
+def test_aborted_transaction_restores_source_and_candidates(
+    transactional_database, seeded_provenance_service, monkeypatch
+):
+    collection = transactional_database.fragments
+    repository = MongoFragmentRepository(
+        transactional_database, seeded_provenance_service
+    )
+    fragment = TransliteratedFragmentFactory.build(signs="ABZ10")
+    identifier = repository.create(fragment)
+    before = collection.find_one({"_id": identifier})
+    create_index(collection)
+    set_guard(collection, ready=False)
+    set_guard(collection, ready=True)
+    with transactional_database.client.start_session() as session:
+        # Bind the repository collection operation to this test transaction.
+        monkeypatch.setattr(
+            repository._fragments,
+            "update_one",
+            partial(repository._fragments.update_one, session=session),
+        )
+        session.start_transaction()
+        repository.update_field("transliteration", attr.evolve(fragment, signs="ABZ13"))
+        updated = collection.find_one({"_id": identifier}, session=session)
+        assert updated["signs"] == "ABZ13"
+        assert updated[FIELD]["codes"] == ["ABZ13"]
+        assert updated[REVISION] != before[REVISION]
+        session.abort_transaction()
+    assert collection.find_one({"_id": identifier}) == before

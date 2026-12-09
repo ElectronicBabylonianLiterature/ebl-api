@@ -47,7 +47,12 @@ Non-string legacy data blocks reconciliation until its owner repairs it.
    multikey index and monitor write latency. Index creation is explicit.
 5. Run `prepare` to install a strict error-mode collection validator. It verifies
    the version, revision agreement and candidates against the current source
-   even for direct database writes. It refuses to overwrite an unrelated
+   even for direct database writes. The validator compares the two stored revision
+   values. It cannot recompute their SHA-256 digest. A raw edit that only reorders
+   the same candidate codes can pass with an obsolete digest. Candidate membership
+   remains correct. Route every sign edit through a revision-aware writer and run
+   reconciliation after externally managed imports to verify content hashes.
+   The command refuses to overwrite an unrelated
    validator or enable this path on a non-simple default collection collation.
    Backfill again if a legacy document was introduced before preparation.
 6. Run `reconcile` to scan all source documents while this guard is active.

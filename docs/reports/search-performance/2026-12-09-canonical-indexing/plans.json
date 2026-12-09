@@ -1,0 +1,44 @@
+{
+  "ABZ543_fallback": {
+    "examinedDocs": 329099,
+    "examinedKeys": 0,
+    "indexNames": [],
+    "cursorRows": 13
+  },
+  "ABZ543_enabled": {
+    "examinedDocs": 14,
+    "examinedKeys": 14,
+    "indexNames": [
+      "fragment_canonical_sign_en_numeric_shifted"
+    ],
+    "cursorRows": 13
+  },
+  "ABZ539_fallback": {
+    "examinedDocs": 329099,
+    "examinedKeys": 0,
+    "indexNames": [],
+    "cursorRows": 1416
+  },
+  "ABZ539_enabled": {
+    "examinedDocs": 1424,
+    "examinedKeys": 1424,
+    "indexNames": [
+      "fragment_canonical_sign_en_numeric_shifted"
+    ],
+    "cursorRows": 1416
+  },
+  "ABZ13_fallback": {
+    "examinedDocs": 329099,
+    "examinedKeys": 0,
+    "indexNames": [],
+    "cursorRows": 28117
+  },
+  "ABZ13_enabled": {
+    "examinedDocs": 28246,
+    "examinedKeys": 28246,
+    "indexNames": [
+      "fragment_canonical_sign_en_numeric_shifted"
+    ],
+    "cursorRows": 28117
+  }
+}

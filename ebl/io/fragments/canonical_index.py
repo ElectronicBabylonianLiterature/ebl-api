@@ -3,7 +3,7 @@
 import argparse
 from collections import Counter
 import os
-from typing import Iterator, Optional
+from typing import Iterator
 
 from bson import json_util
 from pymongo import MongoClient, UpdateOne
@@ -71,7 +71,7 @@ def backfill(
         .batch_size(batch_size)
         .limit(limit)
     )
-    counts: Counter = Counter()
+    counts: Counter = Counter(scanned=0)
     pending = []
     last = after
 
@@ -119,7 +119,10 @@ def set_guard(collection: Collection, ready: bool) -> None:
     if existing and existing not in (write_validator(False), write_validator(True)):
         raise ValueError("Refusing to replace an unrelated collection validator.")
     if ready:
-        if not (has_write_guard(options, False) or has_write_guard(options, True)):
+        if has_write_guard(options, True):
+            # Rechecks must also fail closed if the scan is interrupted.
+            set_guard(collection, ready=False)
+        elif not has_write_guard(options, False):
             raise ValueError("Prepare the write guard before reconciliation.")
         if not has_index(collection):
             raise ValueError("The compatible canonical index is unavailable.")

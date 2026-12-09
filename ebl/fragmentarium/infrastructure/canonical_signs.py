@@ -3,7 +3,7 @@
 import hashlib
 import os
 import re
-from typing import Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 from pymongo.collation import Collation
 from pymongo.collection import Collection
@@ -84,7 +84,7 @@ def write_validator(ready: bool) -> dict:
     )
 
 
-def has_write_guard(options: dict, ready: bool) -> bool:
+def has_write_guard(options: Mapping[str, Any], ready: bool) -> bool:
     return (
         options.get("validator") == write_validator(ready)
         and options.get("validationLevel", "strict") == "strict"
