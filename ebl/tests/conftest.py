@@ -9,6 +9,7 @@ from falcon import testing
 from falcon_auth import NoneAuthBackend
 from falcon_caching import Cache
 from pymongo import MongoClient
+from pymongo.database import Database
 
 import ebl.app
 from ebl.changelog import Changelog
@@ -43,6 +44,15 @@ def database(mongo_client: MongoClient):
 def transactional_mongo_client(mongo_client: MongoClient) -> Iterator[MongoClient]:
     with transactional_client(mongo_client) as client:
         yield client
+
+
+@pytest.fixture
+def transactional_database(
+    transactional_mongo_client: MongoClient,
+) -> Iterator[Database]:
+    database = transactional_mongo_client[f"transaction_test_{uuid.uuid4().hex}"]
+    yield database
+    transactional_mongo_client.drop_database(database.name)
 
 
 @pytest.fixture

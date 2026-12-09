@@ -51,6 +51,7 @@ def matched_counts(
         return result
 
     mocked_collection.update_one.side_effect = update_and_lose_the_first_reply
+    monkeypatch.setattr(text_repository, "_supports_transactions", False)
     monkeypatch.setattr(
         text_repository._chapters,
         "_MongoCollection__get_collection",

@@ -22,6 +22,7 @@ from ebl.corpus.domain.chapter_revision import LEGACY_REVISION
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
 from ebl.corpus.infrastructure.mongo_text_repository_base import REVISION_FIELD
 from ebl.corpus.infrastructure.queries import chapter_id_query
+from ebl.tests.corpus.chapter_lines_support import assert_chapter_lines_match
 from ebl.tests.corpus.lines_edit_support import find_stored_chapter
 from ebl.tests.corpus.outline_support import remove_key
 from ebl.transliteration.infrastructure.collections import CHAPTERS_COLLECTION
@@ -40,7 +41,10 @@ class ReferenceTextRepository(MongoTextRepository):
         kept: KeptContent = KEEP_NOTHING,
     ) -> str:
         return self._update_at_revision(
-            id_, revision, partial(self._create_update, chapter)
+            id_,
+            revision,
+            partial(self._create_update, chapter),
+            partial(self._chapter_lines.replace, id_, chapter.lines),
         )
 
 
@@ -139,6 +143,8 @@ class ChapterCopies:
         assert find_comparable_chapter(
             self.database, chapter
         ) == find_comparable_chapter(self.database, sibling)
+        assert_chapter_lines_match(self.database, chapter.id_)
+        assert_chapter_lines_match(self.database, sibling.id_)
 
     def assert_updates_like_the_full_update(self, change: ChapterChange) -> None:
         sibling = self.create_sibling(change.old)
