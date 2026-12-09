@@ -10,6 +10,19 @@ from ebl.fragmentarium.infrastructure.fragment_sign_matcher import SignMatcher
 PROVENANCE_LOOKUP = cast(ProvenanceLookup, Mock(spec=ProvenanceLookup))
 
 
+def test_combined_search_filters_whole_parents_before_the_facets():
+    pipeline = PatternMatcher(
+        {"lemmas": ["a", "b"], "transliteration": ["SIGN"]}, PROVENANCE_LOOKUP
+    ).build_pipeline()
+    before_facet = pipeline[
+        : next(i for i, stage in enumerate(pipeline) if "$facet" in stage)
+    ]
+    assert {
+        "$match": {"text.lines.content.uniqueLemma": {"$all": ["a", "b"]}}
+    } in before_facet
+    assert {"$match": {"$and": [{"signs": {"$regex": "SIGN"}}]}} in before_facet
+
+
 def _items_facet(pipeline: list[dict]) -> list[dict]:
     return next(stage["$facet"]["items"] for stage in pipeline if "$facet" in stage)
 
