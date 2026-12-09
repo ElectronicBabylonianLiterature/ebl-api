@@ -1,7 +1,7 @@
 from abc import abstractmethod
-from typing import Any, Dict, Sequence
+from typing import Any, Dict
 
-from marshmallow import fields, post_dump, post_load, pre_load, validate
+from marshmallow import fields, post_dump, post_load, validate
 
 from ebl.transliteration.application.storage_serialization import (
     omit_stored_defaults,
@@ -62,15 +62,6 @@ def named_sign_arguments(data: Dict[str, Any]) -> NamedSignArguments:
     )
 
 
-def is_legacy_name(data: Any) -> bool:
-    if not isinstance(data, dict) or "nameBreaks" in data:
-        return False
-    parts = data.get("nameParts")
-    if not isinstance(parts, Sequence) or isinstance(parts, str):
-        return False
-    return len(parts) > 1
-
-
 class NamedSignSchema(BaseTokenSchema):
     name = fields.String(required=True)
     name_parts = fields.List(
@@ -98,19 +89,6 @@ class NamedSignSchema(BaseTokenSchema):
         if "nameBreaks" in data and len(data.get("nameParts", [])) > 1:
             return {**stored, "nameBreaks": data["nameBreaks"]}
         return stored
-
-    @pre_load
-    def separate_legacy_name_parts(
-        self, data: Dict[str, Any], **kwargs
-    ) -> Dict[str, Any]:
-        if not is_legacy_name(data):
-            return data
-        legacy_parts = data["nameParts"]
-        return {
-            **data,
-            "nameParts": list(legacy_parts[0::2]),
-            "nameBreaks": list(legacy_parts[1::2]),
-        }
 
 
 class ReadingSchema(NamedSignSchema):

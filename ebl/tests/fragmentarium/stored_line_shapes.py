@@ -68,24 +68,3 @@ def sparse_shape(value: Any, defaults: Dict[str, Any] = SPARSE_DEFAULTS) -> Any:
             if defaults.get(key, object()) != item
         }
     return value
-
-
-def interleaved(parts: list, breaks: list) -> list:
-    merged = []
-    for index, part in enumerate(parts):
-        merged.append(part)
-        if index < len(breaks):
-            merged.append(breaks[index])
-    return merged
-
-
-def legacy_shape(value: Any) -> Any:
-    if isinstance(value, list):
-        return [legacy_shape(item) for item in value]
-    if not isinstance(value, dict):
-        return value
-    converted = {key: legacy_shape(item) for key, item in value.items()}
-    if "nameBreaks" not in converted:
-        return converted
-    breaks = converted.pop("nameBreaks")
-    return {**converted, "nameParts": interleaved(converted["nameParts"], breaks)}

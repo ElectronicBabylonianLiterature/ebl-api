@@ -6,7 +6,6 @@ from ebl.errors import DataError
 from ebl.transliteration.application.token_schemas import OneOfTokenSchema
 from ebl.transliteration.application.token_schemas_signs import (
     NamedSignSchema,
-    ReadingSchema,
 )
 from ebl.transliteration.domain.enclosure_tokens import BrokenAway
 from ebl.transliteration.domain.sign_token_base import (
@@ -126,65 +125,6 @@ def test_a_break_in_the_name_parts_is_rejected_on_load() -> None:
 
     with pytest.raises(ValidationError):
         NamedSignSchema().load(dumped)
-
-
-def test_a_payload_that_is_not_a_mapping_is_left_to_marshmallow() -> None:
-    schema = NamedSignSchema()
-
-    assert schema.separate_legacy_name_parts(["not", "a", "mapping"]) == [
-        "not",
-        "a",
-        "mapping",
-    ]
-
-
-def test_a_payload_without_name_parts_is_left_alone() -> None:
-    schema = NamedSignSchema()
-    payload = {"name": "ku"}
-
-    assert schema.separate_legacy_name_parts(payload) == payload
-
-
-def test_a_string_name_parts_is_left_to_marshmallow() -> None:
-    schema = NamedSignSchema()
-
-    assert schema.separate_legacy_name_parts({"nameParts": "ku"}) == {"nameParts": "ku"}
-
-
-def test_a_legacy_interleaved_payload_is_separated_on_load() -> None:
-    reading = _broken_reading()
-    dumped = cast(Dict[str, Any], NamedSignSchema().dump(reading))
-    legacy = {key: value for key, value in dumped.items() if key != "nameBreaks"}
-    legacy["nameParts"] = [
-        dumped["nameParts"][0],
-        dumped["nameBreaks"][0],
-        dumped["nameParts"][1],
-    ]
-
-    separated = NamedSignSchema().separate_legacy_name_parts(legacy)
-
-    assert [part["value"] for part in separated["nameParts"]] == ["k", "u"]
-    assert [part["value"] for part in separated["nameBreaks"]] == ["]"]
-
-
-def test_a_legacy_document_loads_to_the_same_reading() -> None:
-    reading = _broken_reading()
-    dumped = cast(Dict[str, Any], ReadingSchema().dump(reading))
-    legacy = {key: value for key, value in dumped.items() if key != "nameBreaks"}
-    legacy["nameParts"] = [
-        dumped["nameParts"][0],
-        dumped["nameBreaks"][0],
-        dumped["nameParts"][1],
-    ]
-
-    assert ReadingSchema().load(legacy) == reading
-
-
-def test_a_payload_that_already_has_name_breaks_is_untouched() -> None:
-    schema = NamedSignSchema()
-    payload: Dict[str, Any] = {"nameParts": [], "nameBreaks": []}
-
-    assert schema.separate_legacy_name_parts(payload) is payload
 
 
 def test_with_name_replaces_both_arrays() -> None:
