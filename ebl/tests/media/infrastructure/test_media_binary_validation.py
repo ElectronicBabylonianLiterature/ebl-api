@@ -1,5 +1,6 @@
 from io import BytesIO
 from struct import pack
+from subprocess import TimeoutExpired
 from zlib import crc32
 
 import attr
@@ -8,6 +9,7 @@ from PIL import Image
 
 from ebl.media.domain import MediaChecksum
 from ebl.media.infrastructure import media_binary_validation
+from ebl.media.infrastructure import large_jpeg_validation
 from ebl.media.infrastructure.media_binary_validation import (
     raster_mime_type,
     verified_content,
@@ -107,12 +109,17 @@ def test_large_jpeg_original_uses_structural_checks(
     monkeypatch.setattr(media_binary_validation, "MAX_RASTER_PIXELS", 47)
     content = image_bytes("JPEG")
     representation = image_representation(content, "image/jpeg")
+    with pytest.raises(ValueError, match="pixel limit"):
+        verified_content(BytesIO(content), representation, 2000)
+
+    def reject_pillow_decode(*args: object, **kwargs: object) -> None:
+        pytest.fail("original validation attempted to decode with Pillow")
+
+    monkeypatch.setattr(Image, "open", reject_pillow_decode)
     with verified_content(
         BytesIO(content), representation, 2000, preserve_large_jpeg=True
     ) as validated:
         assert validated.read() == content
-    with pytest.raises(ValueError, match="pixel limit"):
-        verified_content(BytesIO(content), representation, 2000)
     with pytest.raises(ValueError, match="dimensions"):
         verified_content(
             BytesIO(content),
@@ -125,6 +132,57 @@ def test_large_jpeg_original_uses_structural_checks(
         verified_content(
             BytesIO(truncated),
             image_representation(truncated, "image/jpeg"),
+            2000,
+            preserve_large_jpeg=True,
+        )
+
+
+@pytest.mark.parametrize("damage", ["coding-table", "scan"])
+def test_large_jpeg_rejects_bad_coding_tables_and_entropy(
+    damage: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(media_binary_validation, "MAX_RASTER_PIXELS", 47)
+    stream = BytesIO()
+    Image.effect_noise((8, 6), 50).save(stream, "JPEG")
+    content = stream.getvalue()
+    if damage == "coding-table":
+        position = content.index(b"\xff\xdb")
+        length = int.from_bytes(content[position + 2 : position + 4], "big")
+        damaged = content[:position] + content[position + 2 + length :]
+    else:
+        position = content.index(b"\xff\xda")
+        length = int.from_bytes(content[position + 2 : position + 4], "big")
+        damaged = content[: position + 2 + length] + b"\xff\xd9"
+    with pytest.raises(ValueError, match="jpeg-failed-bounded-validation"):
+        verified_content(
+            BytesIO(damaged),
+            image_representation(damaged, "image/jpeg"),
+            2000,
+            preserve_large_jpeg=True,
+        )
+
+
+@pytest.mark.parametrize(
+    "error, reason",
+    [
+        (FileNotFoundError(), "jpeg-validator-unavailable"),
+        (TimeoutExpired("djpeg", 60), "jpeg-validation-timeout"),
+    ],
+)
+def test_large_jpeg_validation_errors_fail_closed(
+    error: Exception, reason: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(media_binary_validation, "MAX_RASTER_PIXELS", 47)
+    content = image_bytes("JPEG")
+
+    def failed_decoder(*args: object, **kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr(large_jpeg_validation.subprocess, "run", failed_decoder)
+    with pytest.raises(ValueError, match=reason):
+        verified_content(
+            BytesIO(content),
+            image_representation(content, "image/jpeg"),
             2000,
             preserve_large_jpeg=True,
         )

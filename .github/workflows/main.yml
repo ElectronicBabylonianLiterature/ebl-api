@@ -75,7 +75,7 @@ jobs:
 
       - name: Install Pillow build dependencies
         if: ${{ startsWith(matrix.python-version, 'pypy') }}
-        run: sudo apt-get install -y libjpeg-dev zlib1g-dev libwebp-dev
+        run: sudo apt-get install -y libjpeg-dev libjpeg-turbo-progs zlib1g-dev libwebp-dev
 
       - name: Install Python Dependencies
         id: install

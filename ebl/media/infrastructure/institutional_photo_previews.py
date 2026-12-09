@@ -18,8 +18,6 @@ def scaled_jpeg_display(
     header = inspect_jpeg_structure(content, original.file_size)
     if not header.supports_scaled_decode:
         return None
-    # libjpeg supports native scales of 1/2, 1/4 and 1/8. Choose a scale
-    # from header dimensions, then verify the decoder actually accepted it.
     for divisor in (2, 4, 8):
         decoded_width = (header.width + divisor - 1) // divisor
         decoded_height = (header.height + divisor - 1) // divisor
@@ -29,8 +27,6 @@ def scaled_jpeg_display(
         return None
     try:
         with warnings.catch_warnings():
-            # Pillow warns about the full canvas before draft() can scale it.
-            # Its hard limit still applies and we bound the scaled dimensions.
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)
             with Image.open(content, formats=["JPEG"]) as source:
                 if source.size != (header.width, header.height):

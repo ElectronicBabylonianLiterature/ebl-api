@@ -7,6 +7,7 @@ from PIL import Image
 
 from ebl.media.domain import MediaRepresentation
 from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg
+from ebl.media.infrastructure.large_jpeg_validation import validate_large_jpeg
 from ebl.media.infrastructure.media_webp import webp_dimensions
 
 READ_CHUNK_SIZE = 65536
@@ -62,6 +63,7 @@ def verified_content(
                 raise ValueError(
                     "Media representation dimensions do not match its bytes."
                 )
+            validate_large_jpeg(temporary)
         elif inspect_image:
             _verify_dimensions(temporary, representation)
         temporary.seek(0)

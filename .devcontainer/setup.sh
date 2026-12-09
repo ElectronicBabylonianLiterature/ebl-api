@@ -24,6 +24,11 @@ else
     echo "MongoDB already installed, skipping..."
 fi
 
+if ! command -v djpeg &> /dev/null; then
+    sudo apt-get update
+    sudo apt-get install -y libjpeg-turbo-progs
+fi
+
 echo "Verifying go-task installation..."
 # go-task is installed via devcontainer feature
 if ! command -v task &> /dev/null; then

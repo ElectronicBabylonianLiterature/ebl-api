@@ -3,7 +3,7 @@
 FROM pypy:3.11-7.3.23
 
 RUN apt-get update && \
-    apt-get install --no-install-recommends -y libjpeg62-turbo-dev zlib1g-dev libwebp-dev && \
+    apt-get install --no-install-recommends -y libjpeg62-turbo-dev libjpeg-turbo-progs zlib1g-dev libwebp-dev && \
     rm -rf /var/lib/apt/lists/*
 
 RUN python -m pip install "pip==26.2.1"

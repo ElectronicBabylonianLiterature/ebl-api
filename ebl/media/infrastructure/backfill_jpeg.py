@@ -30,6 +30,8 @@ class JpegInspection:
         elif marker == 0xE1 and payload.startswith(b"Exif\x00\x00"):
             self.evidence.update(read_exif(payload))
         elif marker == 0xDA:
+            if not self.frames or not self.width or not self.height:
+                raise invalid_jpeg()
             scan_payload(payload)
             self.scans += 1
             self.interleaved_scan = payload[0] == self.baseline_components
@@ -37,8 +39,6 @@ class JpegInspection:
 
     @property
     def supports_scaled_decode(self) -> bool:
-        # Progressive and noninterleaved JPEGs can require full coefficient
-        # buffers even when the requested output is scaled down.
         return self.frames == self.scans == 1 and self.interleaved_scan
 
     def finish(self, content: BinaryIO) -> None:
