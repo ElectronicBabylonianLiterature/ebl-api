@@ -4,6 +4,7 @@ from typing import cast
 import pytest
 from pymongo.errors import BulkWriteError
 
+from ebl.fragmentarium.infrastructure.canonical_signs import canonical_fields
 from ebl.fragmentarium.application.fragment_schema import FragmentSchema
 from ebl.io.fragments.fragment_writer import stored_fragment_of, write_to_db
 from ebl.io.fragments.importer import (
@@ -18,7 +19,11 @@ from ebl.transliteration.application.text_schema import TextSchema
 
 
 def stored_shape_of(fragment_data: dict, fragment) -> dict:
-    return {**fragment_data, "text": stored_dump(TextSchema(), fragment.text)}
+    return {
+        **fragment_data,
+        **canonical_fields(fragment_data.get("signs")),
+        "text": stored_dump(TextSchema(), fragment.text),
+    }
 
 
 def test_import_persists_canonical_schema_output(
