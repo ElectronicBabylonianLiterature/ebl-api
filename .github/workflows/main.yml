@@ -44,6 +44,7 @@ jobs:
           - python-version: "3.12"
             check_name: "3.12"
             coverage: false
+            mongodb_tmpfs: true
           # PyPy 7.3.23 is pinned for pp73 wheels; PyPy 8 uses pp80.
           # Upgrade tracking: https://github.com/ElectronicBabylonianLiterature/ebl-api/issues/772
           - python-version: "pypy3.11-v7.3.23"
@@ -55,12 +56,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Start MongoDB replica set
+        env:
+          MONGODB_TMPFS: ${{ matrix.mongodb_tmpfs }}
         run: |
+          storage_options=()
+          cache_options=()
+          if [[ "$MONGODB_TMPFS" == true ]]; then
+            storage_options=(--tmpfs /data/db:rw,size=6g --memory 8g)
+            cache_options=(--wiredTigerCacheSizeGB 2)
+          fi
           # Tests drop disposable databases; retain active snapshots only.
           docker run --detach --name ebl-test-mongodb --publish 27017:27017 \
             --ulimit nofile=65536:65536 \
+            "${storage_options[@]}" \
             mongo:7.0 --replSet ebl-test --bind_ip_all \
-            --setParameter minSnapshotHistoryWindowInSeconds=0
+            --setParameter minSnapshotHistoryWindowInSeconds=0 "${cache_options[@]}"
           timeout 60 bash -c 'until docker exec ebl-test-mongodb mongosh --quiet --eval "db.adminCommand({ping: 1})" >/dev/null 2>&1; do sleep 1; done'
           docker exec ebl-test-mongodb mongosh --quiet --eval \
             'rs.initiate({_id: "ebl-test", members: [{_id: 0, host: "localhost:27017"}]})'
@@ -200,6 +210,13 @@ jobs:
           docker exec ebl-test-mongodb sh -c \
             'grep "Max open files" /proc/1/limits && find /proc/1/fd -mindepth 1 -maxdepth 1 | wc -l' || true
           docker logs --tail 100 ebl-test-mongodb || true
+
+      - name: Report MongoDB test storage usage
+        if: ${{ !cancelled() && matrix.mongodb_tmpfs }}
+        run: |
+          docker exec ebl-test-mongodb sh -c \
+            'df -h /data/db; test ! -r /sys/fs/cgroup/memory.peak || cat /sys/fs/cgroup/memory.peak' || true
+
       - name: Normalize coverage paths
         id: normalize_coverage
         if: matrix.coverage && steps.covered_tests.outcome == 'success'
