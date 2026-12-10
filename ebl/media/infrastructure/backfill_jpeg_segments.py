@@ -43,14 +43,26 @@ def skip_entropy(content: BinaryIO) -> None:
             offset = position + 2
 
 
+def decode_exif_credit(value: str | bytes) -> str:
+    # Legacy eBL writers put UTF-8 bytes in EXIF ASCII fields. Pillow exposes
+    # those bytes as Latin-1 text. Prefer strict UTF-8 and retain the original
+    # Latin-1 text when the bytes are not valid UTF-8.
+    if isinstance(value, bytes):
+        return decode_exif_credit(value.decode("latin-1"))
+    try:
+        return value.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        return value
+
+
 def exif_evidence(exif: Image.Exif) -> dict[str, str]:
     evidence = {}
     for identifier, name in ((315, "Artist"), (33432, "Copyright")):
         value = exif.get(identifier)
-        if isinstance(value, bytes):
-            value = value.decode("latin-1")
-        if isinstance(value, str) and value.strip("\x00 \n\t"):
-            evidence[name] = value.strip("\x00 \n\t")
+        if isinstance(value, (str, bytes)):
+            credit = decode_exif_credit(value).strip("\x00 \n\t")
+            if credit:
+                evidence[name] = credit
     return evidence
 
 
