@@ -14,6 +14,13 @@ from ebl.fragmentarium.domain.museum import Museum
             "https://www.birminghammuseums.org.uk/",
         ),
         (
+            "NATIONAL_MUSEUM_OF_ALEPPO",
+            "National Museum of Aleppo",
+            "Aleppo",
+            "SY",
+            "https://dgam.gov.sy/?page_id=10483&lang=en",
+        ),
+        (
             "WORLD_MUSEUM_LIVERPOOL",
             "World Museum",
             "Liverpool",
