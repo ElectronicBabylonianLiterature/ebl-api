@@ -111,3 +111,22 @@ def test_ordinary_edit_cannot_introduce_duplicate_spelling(
 
     assert dictionary.find(word_id) == original
     assert database.changelog.count_documents({"resource_id": word_id}) == 0
+
+
+def test_ordinary_edit_checks_corrected_multiword_spelling(
+    dictionary: Dictionary, user: User, database: Database
+) -> None:
+    corrected_id = dictionary.create_proper_noun("Before correction", ["PN"])
+    dictionary.correct_proper_noun(corrected_id, "Before correction", "A B C", user)
+    edited_id = dictionary.create_proper_noun("Before edit", ["PN"])
+    original = dictionary.find(edited_id)
+
+    with pytest.raises(DuplicateError):
+        dictionary.update({**original, "lemma": ["A B", "C"]}, user)
+
+    assert dictionary.find(edited_id) == original
+    assert database.changelog.count_documents({"resource_id": edited_id}) == 0
+
+    distinct = ["A B", "D"]
+    dictionary.update({**original, "lemma": distinct}, user)
+    assert dictionary.find(edited_id)["lemma"] == distinct

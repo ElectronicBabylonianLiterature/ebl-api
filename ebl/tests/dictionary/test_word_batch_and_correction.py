@@ -114,10 +114,14 @@ def test_correction_rejects_non_personal_name(
 
 
 @pytest.mark.parametrize(
-    "lemma,legacy_lemma,requested",
+    "spelling_case",
     [
         (["renamed"], "Old", "Old"),
         (["A", "B"], "Legacy", "A B"),
+        (["A B", "C"], "Legacy", "A B C"),
+        (["A", "B C"], "Legacy", "A B C"),
+        (["A", "", "B C"], "Legacy", "A  B C"),
+        (["$A B", "C"], "Legacy", "$A B C"),
         (["e\u0301\u0323m"], "Legacy", "ẹ́m"),
     ],
 )
@@ -125,10 +129,9 @@ def test_correction_checks_legacy_and_full_spelling(
     dictionary: Dictionary,
     word_repository: WordRepository,
     user: User,
-    lemma: list[str],
-    legacy_lemma: str,
-    requested: str,
+    spelling_case: tuple[list[str], str, str],
 ) -> None:
+    lemma, legacy_lemma, requested = spelling_case
     word_id = word_repository.create_proper_noun("Name", ["PN"])
     word_repository.create(
         {"_id": "Other I", "lemma": lemma, "legacyLemma": legacy_lemma, "homonym": "I"}

@@ -6,19 +6,72 @@ import os
 from pymongo.database import Database
 from pymongo import MongoClient
 
-SPELLING_COLLATION = {"locale": "en", "strength": 3, "normalization": True}
+SPELLING_COLLATION = {
+    "locale": "en",
+    "caseLevel": False,
+    "caseFirst": "off",
+    "strength": 3,
+    "numericOrdering": False,
+    "alternate": "non-ignorable",
+    "maxVariable": "punct",
+    "normalization": True,
+    "backwards": False,
+}
 SPELLING_INDEXES = {
     "word_homonym_lemma_spelling": "lemma",
     "word_homonym_legacy_spelling": "legacyLemma",
 }
 
 
+def _joined_lemma() -> dict:
+    joined = {
+        "$reduce": {
+            "input": "$$parts",
+            "initialValue": None,
+            "in": {
+                "$cond": [
+                    {"$eq": ["$$value", None]},
+                    "$$this",
+                    {"$concat": ["$$value", " ", "$$this"]},
+                ]
+            },
+        }
+    }
+    strings = {
+        "$allElementsTrue": [
+            {
+                "$map": {
+                    "input": "$$parts",
+                    "in": {"$eq": [{"$type": "$$this"}, "string"]},
+                }
+            }
+        ]
+    }
+    return {
+        "$let": {
+            "vars": {"parts": {"$cond": [{"$isArray": "$lemma"}, "$lemma", []]}},
+            "in": {"$cond": [strings, joined, None]},
+        }
+    }
+
+
+def _current_spelling_query(spelling: str) -> dict:
+    if " " not in spelling:
+        return {"lemma": [spelling]}
+    first_parts = [
+        spelling[:offset] for offset, char in enumerate(spelling) if char == " "
+    ]
+    return {
+        "lemma": {"$in": [*first_parts, spelling]},
+        "$expr": {"$eq": [_joined_lemma(), {"$literal": spelling}]},
+    }
+
+
 def spelling_query(spelling: str, homonym: str) -> dict:
     return {
         "homonym": homonym,
         "$or": [
-            {"lemma": [spelling]},
-            {"lemma": spelling.split(" ")},
+            _current_spelling_query(spelling),
             {"legacyLemma": spelling},
         ],
     }

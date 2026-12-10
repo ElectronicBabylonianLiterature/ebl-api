@@ -1,4 +1,6 @@
 import runpy
+from contextlib import redirect_stdout
+from io import StringIO
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -45,6 +47,18 @@ def test_spelling_index_rollout_reuses_compatible_existing_index(
     assert "word_homonym_lemma_spelling" not in database.words.index_information()
 
 
+def test_spelling_index_rollout_does_not_reuse_incompatible_collation(
+    database: Database,
+) -> None:
+    incompatible_name = database.words.create_index(
+        [("homonym", 1), ("lemma", 1)],
+        name="numeric_lemma",
+        collation={**SPELLING_COLLATION, "numericOrdering": True},
+    )
+    assert create_spelling_indexes(database) == list(SPELLING_INDEXES)
+    assert incompatible_name in database.words.index_information()
+
+
 def test_spelling_indexes_preserve_lookup_results(database: Database) -> None:
     words = database.words
     words.insert_many(
@@ -70,6 +84,19 @@ def test_spelling_indexes_preserve_lookup_results(database: Database) -> None:
     } == expected
 
 
+def test_spelling_lookup_ignores_malformed_lemma_components(database: Database) -> None:
+    words = database.words
+    words.insert_many(
+        [
+            {"_id": "valid I", "lemma": ["A B", "C"], "homonym": "I"},
+            {"_id": "malformed I", "lemma": ["A B", 42, "C"], "homonym": "I"},
+            {"_id": "scalar I", "lemma": "A B", "homonym": "I"},
+        ]
+    )
+    matching = words.find(spelling_query("A B C", "I"), collation=SPELLING_COLLATION)
+    assert [word["_id"] for word in matching] == ["valid I"]
+
+
 def _index_scans(value: Any) -> set[str]:
     if isinstance(value, dict):
         scans = {value["indexName"]} if value.get("stage") == "IXSCAN" else set()
@@ -79,7 +106,10 @@ def _index_scans(value: Any) -> set[str]:
     return set()
 
 
-def test_spelling_query_can_use_both_collated_indexes(database: Database) -> None:
+@pytest.mark.parametrize("spelling", ["absent", "absent spelling"])
+def test_spelling_query_can_use_both_collated_indexes(
+    database: Database, spelling: str
+) -> None:
     database.words.insert_many(
         [
             {
@@ -99,16 +129,17 @@ def test_spelling_query_can_use_both_collated_indexes(database: Database) -> Non
         "explain",
         {
             "find": "words",
-            "filter": spelling_query("absent", "I"),
+            "filter": spelling_query(spelling, "I"),
             "collation": SPELLING_COLLATION,
             "projection": {"_id": 1},
         },
-        verbosity="queryPlanner",
+        verbosity="executionStats",
         codec_options=codec_options,
     )
     assert set(SPELLING_INDEXES).issubset(
         _index_scans(plan["queryPlanner"]["winningPlan"])
     )
+    assert plan["executionStats"]["totalDocsExamined"] == 0
 
 
 def test_autocomplete_keeps_current_matches_before_legacy_only(
@@ -138,7 +169,6 @@ def test_autocomplete_keeps_current_matches_before_legacy_only(
 @pytest.mark.parametrize("apply", [False, True])
 def test_spelling_index_cli_respects_apply_flag(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
     apply: bool,
 ) -> None:
     uri = "mongodb://dictionary-index-cli.invalid"
@@ -157,11 +187,12 @@ def test_spelling_index_cli_respects_apply_flag(
         "sys.argv", ["word_spelling_indexes"] + (["--apply"] if apply else [])
     )
 
-    runpy.run_path(word_spelling_indexes.__file__, run_name="__main__")
+    with StringIO() as stdout, redirect_stdout(stdout):
+        runpy.run_path(word_spelling_indexes.__file__, run_name="__main__")
+        output = stdout.getvalue()
 
     client_factory.assert_called_once_with(uri)
     client.__getitem__.assert_called_once_with(database_name)
-    output = capsys.readouterr().out
     assert "Existing dictionary indexes:" in output
     if apply:
         assert [
