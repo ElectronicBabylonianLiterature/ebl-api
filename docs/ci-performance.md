@@ -7,11 +7,11 @@ for `ebl` and `scripts`. A successful covered run produces the normalized
 reduces total runner work. The workflow can still take as long as its
 slowest test lane plus the Docker job.
 
-The CPython 3.12 job runs its disposable MongoDB data directory on a capped
-6 GiB `tmpfs` with an 8 GiB container limit and a 2 GiB WiredTiger cache. Its
-replica-set settings and two pytest workers are unchanged. The job reports
-filesystem usage and the MongoDB container's peak memory when available.
-Delete the `mongodb_tmpfs` matrix entry to restore disk-backed storage.
+Both CPython jobs run their disposable MongoDB data directory on a capped
+6 GiB `tmpfs` with an 8 GiB container limit and a 2 GiB WiredTiger cache. Each
+job uses a replica set and two pytest workers and reports filesystem usage
+and MongoDB peak memory when available. Delete a lane's `mongodb_tmpfs`
+matrix entry to restore its disk-backed storage.
 
 ## Caches
 
@@ -40,6 +40,7 @@ their inputs change.
 
 | Experiment | First run | Second run | Saved |
 | --- | ---: | ---: | ---: |
+| Covered CPython 3.11 MongoDB storage | 40m 07s | 25m 07s | 14m 59s (37.4%) |
 | CPython 3.12 coverage | 38m 42s | 30m 12s | 8m 30s (22.0%) |
 | CPython 3.12 MongoDB storage | 30m 12s | 17m 56s | 12m 16s (40.6%) |
 | PyPy package caches | 4m 31s | 18s | 4m 13s (93.5%) |
@@ -53,11 +54,18 @@ Poetry bootstrap and project install. Docker timings include local image
 load. Three-trial replication is incomplete. Hosted cache transfers, image
 export, and end-to-end CI savings require separate measurement.
 
-The storage comparison matched all 10,302 test identities and outcomes with
-two workers on both runs. The RAM-backed MongoDB container peaked at 4.97 GiB.
+The CPython 3.12 storage comparison matched all 10,302 test identities and
+outcomes with two workers. Its RAM-backed MongoDB container peaked at 4.97 GiB.
 The full comparison used one earlier disk baseline with different container
 memory limits. A separate fresh-replica sample measured 30.5–39.4% savings
 across two disk comparisons. These timings are local measurements.
+
+The covered CPython 3.11 pair matched all 10,302 test identities and outcomes.
+Raw and normalized coverage locations matched across 687 reported files,
+including 26,437 covered statements out of 26,800. Both replicas were fresh
+and used the same memory and cache limits. The RAM-backed MongoDB container
+peaked at 3.20 GiB. This was one full pair on Ubuntu 20.04. Hosted savings
+for this lane remain unmeasured.
 
 ## Reproduce locally
 
@@ -99,12 +107,14 @@ poetry run pytest --cov=ebl --cov=scripts --cov-report term --cov-report xml \
 poetry run pytest -x -n 2 --junitxml=uncovered.xml
 ```
 
-For a storage comparison, run the uncovered command against fresh replicas
-in both trials. Apply `--memory 8g` before the Mongo image name and
+For a storage comparison, run the same pytest command against fresh replicas
+in both trials. Use the covered command for CPython 3.11. Apply `--memory 8g`
+before the Mongo image name and
 `--wiredTigerCacheSizeGB 2` after it in both invocations. Add
 `--tmpfs /data/db:rw,size=6g` before the image name for the RAM-backed trial.
 Compare JUnit outcomes and check `/data/db` usage and container memory after
-each run.
+each run. For covered runs, compare exact measured and normalized source
+locations against the disk-backed baseline.
 
 For Docker, use a fresh `docker-container` builder and an empty local cache
 destination for the cold build. Apply a code-only change and use a second
