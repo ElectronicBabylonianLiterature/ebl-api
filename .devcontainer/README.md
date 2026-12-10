@@ -114,6 +114,10 @@ Edit `.env` directly with your actual credentials.
 4. **Python dependencies** - All project dependencies via
    `poetry install --no-root --with dev`
 
+In an existing Codespace or dev container, run
+`bash .devcontainer/install-jpeg-decoder.sh` from the repository root or
+rebuild the container to install the supported JPEG decoder.
+
 ## MongoDB
 
 MongoDB is automatically started on container start via `postStartCommand`:
