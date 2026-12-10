@@ -16,7 +16,6 @@ from ebl.errors import ConflictError, DataError, DuplicateError
 from ebl.mongo_collection import MongoCollection, Session
 from ebl.mongo_transaction import run_in_transaction, supports_transactions
 
-
 Result = TypeVar("Result")
 
 
@@ -49,11 +48,11 @@ class MongoWordWriter:
             return operation(None)
 
         lock = {"_id": "spelling"}
+        lock_creation_error: DuplicateKeyError | None = None
         try:
             self._locks.update_one(lock, {"$setOnInsert": {"revision": 0}}, upsert=True)
-        except DuplicateKeyError:
-            # A concurrent upsert created the lock. The transaction verifies it exists.
-            pass
+        except DuplicateKeyError as error:
+            lock_creation_error = error
 
         def write_locked(session: ClientSession) -> Result:
             result = self._locks.update_one(
@@ -62,7 +61,7 @@ class MongoWordWriter:
             if result.matched_count != 1:
                 raise ConflictError(
                     "Dictionary write lock unavailable. Retry the edit."
-                )
+                ) from lock_creation_error
             return operation(session)
 
         return run_in_transaction(self._client, write_locked)

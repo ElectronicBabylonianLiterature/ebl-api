@@ -35,7 +35,13 @@ def create_lemma_search_pipeline(query: str) -> list[dict]:
             }
         }
     }
-    legacy = _create_substring_expression(query, [{"$ifNull": ["$legacyLemma", ""]}])
+    legacy = {
+        "$cond": [
+            {"$eq": [{"$type": "$legacyLemma"}, "string"]},
+            _create_substring_expression(query, ["$legacyLemma"]),
+            False,
+        ]
+    }
     return [
         {"$match": {"$or": [{"$expr": match} for match in (current, forms, legacy)]}},
         {

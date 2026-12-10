@@ -28,7 +28,14 @@ class Changelog:
     def __init__(self, database):
         self._collection = MongoCollection(database, "changelog")
 
-    def create(self, resource_type, user_profile, old, new, session: Session = None):
+    def create(
+        self,
+        resource_type: str,
+        user_profile: dict,
+        old: dict,
+        new: dict,
+        session: Session = None,
+    ) -> ObjectId:
         return self.insert(
             create_entry(
                 user_profile, resource_type, old["_id"], list(dictdiffer.diff(old, new))

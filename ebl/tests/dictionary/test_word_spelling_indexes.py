@@ -166,6 +166,26 @@ def test_autocomplete_keeps_current_matches_before_legacy_only(
     assert repository.query_by_lemma_prefix("absent") == []
 
 
+def test_autocomplete_ignores_unrelated_non_string_legacy_lemma(
+    database: Database,
+) -> None:
+    database.words.insert_many(
+        [
+            {
+                "_id": "Historical I",
+                "lemma": ["Historical"],
+                "legacyLemma": 42,
+                "forms": [],
+            },
+            {"_id": "Ordinary I", "lemma": ["Ordinary"], "forms": []},
+        ]
+    )
+
+    found = MongoWordRepository(database).query_by_lemma_prefix("Ordinary")
+
+    assert [word["_id"] for word in found] == ["Ordinary I"]
+
+
 @pytest.mark.parametrize("apply", [False, True])
 def test_spelling_index_cli_respects_apply_flag(
     monkeypatch: pytest.MonkeyPatch,
