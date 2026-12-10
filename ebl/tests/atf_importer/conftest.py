@@ -9,6 +9,7 @@ from ebl.atf_importer.application.atf_importer import AtfImporter
 from ebl.transliteration.domain.museum_number import MuseumNumber
 from ebl.transliteration.domain.text import TextLine
 from ebl.tests.atf_importer.test_data.database_setup import populate_database_for_tests
+from ebl.tests.inmemory_mongo import configure_inmemory_mongo, limit_cache
 
 
 def pytest_configure(config):
@@ -61,12 +62,12 @@ def pytest_configure(config):
         print(f"Test database: {temp_db_name}")
         print(f"{'=' * 80}\n")
 
-        os.environ.setdefault("PYMONGOIM__OPERATING_SYSTEM", "ubuntu")
-        os.environ.setdefault("PYMONGOIM__OS_VERSION", "20")
+        configure_inmemory_mongo()
 
         from pymongo_inmemory import MongoClient as InMemoryMongoClient
 
         client = InMemoryMongoClient()
+        limit_cache(client)
         os.environ["MONGODB_URI"] = f"mongodb://{client.HOST}:{client.PORT}"
         os.environ["MONGODB_DB"] = temp_db_name
         config._inmemory_client = client
