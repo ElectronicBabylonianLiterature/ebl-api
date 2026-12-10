@@ -21,6 +21,13 @@ from ebl.fragmentarium.domain.museum import Museum
             "https://dgam.gov.sy/?page_id=10483&lang=en",
         ),
         (
+            "NATIONAL_MUSEUM_OF_DAMASCUS",
+            "National Museum of Damascus",
+            "Damascus",
+            "SY",
+            "https://dgam.gov.sy/?page_id=10483&lang=en",
+        ),
+        (
             "WORLD_MUSEUM_LIVERPOOL",
             "World Museum",
             "Liverpool",

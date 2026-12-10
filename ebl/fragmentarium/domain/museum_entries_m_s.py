@@ -77,6 +77,12 @@ NATIONAL_MUSEUM_OF_ALEPPO: MuseumEntry = (
     "SY",
     "https://dgam.gov.sy/?page_id=10483&lang=en",
 )
+NATIONAL_MUSEUM_OF_DAMASCUS: MuseumEntry = (
+    "National Museum of Damascus",
+    "Damascus",
+    "SY",
+    "https://dgam.gov.sy/?page_id=10483&lang=en",
+)
 NATIONAL_MUSEUM_OF_WORLD_WRITING_SYSTEMS: MuseumEntry = (
     "National Museum of World Writing Systems",
     "Incheon",
