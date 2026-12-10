@@ -75,6 +75,33 @@ def variant(reconstruction: list[dict], *manuscripts: list[dict]) -> dict:
     }
 
 
+@pytest.mark.parametrize("separator", ["Caesura", "MetricalFootSeparator", "LineBreak"])
+def test_phrase_matches_across_separators_without_skipping_unlemmatized_words(
+    database: Database, separator: str
+) -> None:
+    first, second = word("lemma-a"), word("lemma-b")
+    separated = [first, {"type": separator}, second]
+    interrupted_word = [first, {"type": "Word", "uniqueLemma": []}, second]
+    interrupted_gap = [first, {"type": "Lacuna"}, second]
+    database.chapters.insert_one(
+        {
+            "name": "Chapter",
+            "stage": "Standard Babylonian",
+            "textId": {"genre": "L", "category": 1, "index": 1},
+            "lines": [
+                {"variants": [variant(separated)]},
+                {"variants": [variant([], separated)]},
+                {"variants": [variant(interrupted_word), variant([], interrupted_gap)]},
+            ],
+        }
+    )
+    matcher = CorpusLemmaMatcher(["lemma-a", "lemma-b"], LemmaQueryType.PHRASE)
+    (chapter,) = list(database.chapters.aggregate(matcher.build_pipeline()))
+
+    assert chapter["lines"] == [0, 1]
+    assert chapter["matchCount"] == 2
+
+
 @pytest.mark.parametrize(
     "pattern,expected_locations",
     [
