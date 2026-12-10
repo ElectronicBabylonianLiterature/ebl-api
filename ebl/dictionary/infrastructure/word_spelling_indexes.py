@@ -115,8 +115,9 @@ def main() -> None:
         help="Create missing spelling indexes in the explicitly configured database.",
     )
     args = parser.parse_args()
+    client: MongoClient[dict]
     with MongoClient(os.environ["MONGODB_URI"]) as client:
-        database = client[os.environ["MONGODB_DB"]]
+        database: Database[dict] = client[os.environ["MONGODB_DB"]]
         print("Existing dictionary indexes:", database.words.index_information())
         if args.apply:
             print("Spelling indexes:", create_spelling_indexes(database))
