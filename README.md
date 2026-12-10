@@ -352,15 +352,17 @@ PULL_DB_DEFAULT_SOURCE_USER=<source MongoDB user>
 PULL_DB_DEFAULT_SOURCE_PASSWORD=<source MongoDB password>
 ```
 
-The test use [pymongo_inmemory][pymongo-im] for tests.
-Depending on your OS it might be necessary to configure it in order to get the
-correct version
-of MongoDB. E.g. for Ubuntu add the following environment variables:
+The tests use [pymongo_inmemory][pymongo-im] outside CI.
+The in-memory server runs MongoDB 7.0, the version CI uses: the tests pin it
+in `ebl/tests/inmemory_mongo.py` and override `PYMONGOIM__MONGO_VERSION`.
+MongoDB 7.0 keeps its test data in a folder under `TMPDIR` (WiredTiger has no
+in-memory engine in the community build). Where `/tmp` is a RAM disk, set
+`TMPDIR` to a folder on disk before running the tests.
+The operating system defaults to Ubuntu 20; on another OS set, for example:
 
 [pymongo-im]: https://github.com/kaizendorks/pymongo_inmemory
 
 ```dotenv
-PYMONGOIM__MONGO_VERSION=4.4
 PYMONGOIM__OPERATING_SYSTEM=ubuntu
 PYMONGOIM__OS_VERSION=20
 ```

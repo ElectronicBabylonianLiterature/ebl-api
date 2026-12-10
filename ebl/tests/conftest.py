@@ -18,6 +18,7 @@ from ebl.users.domain.user import Guest, User
 from ebl.users.infrastructure.auth0 import Auth0User
 from ebl.fragmentarium.web.annotations import AnnotationResource
 from ebl.tests.mongo_replica_set import transactional_client
+from ebl.tests.inmemory_mongo import configure_inmemory_mongo, limit_cache
 
 
 @pytest.fixture(scope="session")
@@ -25,12 +26,13 @@ def mongo_client() -> MongoClient:
     if os.getenv("CI") == "true":
         return MongoClient(os.environ["MONGODB_URI"])
     else:
-        os.environ.setdefault("PYMONGOIM__OPERATING_SYSTEM", "ubuntu")
-        os.environ.setdefault("PYMONGOIM__OS_VERSION", "20")
+        configure_inmemory_mongo()
 
         from pymongo_inmemory import MongoClient as InMemoryMongoClient
 
-        return InMemoryMongoClient()
+        client = InMemoryMongoClient()
+        limit_cache(client)
+        return client
 
 
 @pytest.fixture
