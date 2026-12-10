@@ -25,7 +25,6 @@ def create_dictionary_routes(api: falcon.App, context: Context):
         PronunciationService(
             context.word_repository,
             context.pronunciation_repository,
-            context.pronunciation_renderer,
         )
     )
     api.add_route("/words/create-proper-noun", proper_noun_creation)

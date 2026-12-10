@@ -133,7 +133,10 @@ class Corpus:
         )
         return tuple(
             attr.evolve(line, manuscripts=line_manuscripts)
-            for line, line_manuscripts in zip(lines, manuscripts, strict=True)
+            # Pyre's stubs lack zip's strict; ruff (B905) asks for it.
+            for line, line_manuscripts in zip(  # pyre-ignore[28]
+                lines, manuscripts, strict=True
+            )
         )
 
     def query(self, query: dict) -> CorpusQueryResult:

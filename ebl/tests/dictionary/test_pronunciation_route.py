@@ -4,10 +4,9 @@ from urllib.parse import quote
 import falcon
 import pytest
 
+from ebl.tests.dictionary.pronunciation_helpers import store_audio
+
 IPA = "pa.ˈʃaː.ru"
-AUDIO = f"fake:{IPA}".encode()
-OTHER_IPA = "ˈʃar.ru"
-OTHER_AUDIO = f"fake:{OTHER_IPA}".encode()
 
 
 @pytest.fixture
@@ -16,77 +15,51 @@ def saved_word(word_repository, word):
     return word
 
 
+@pytest.fixture
+def audio(saved_word, pronunciation_repository):
+    return store_audio(pronunciation_repository, saved_word["_id"], IPA)
+
+
 def url(word_id: str) -> str:
     return f"/words/{quote(word_id)}/pronunciation"
 
 
-@pytest.mark.parametrize("requests", [1, 2])
-def test_get_pronunciation(client, saved_word, requests):
-    *_, result = [
-        client.simulate_get(url(saved_word["_id"]), params={"ipa": IPA})
-        for _ in range(requests)
-    ]
+@pytest.mark.parametrize("params", [{}, {"ipa": IPA}, {"ipa": "anything"}])
+def test_get_pronunciation(client, saved_word, audio, params):
+    result = client.simulate_get(url(saved_word["_id"]), params=params)
 
     assert result.status == falcon.HTTP_OK
-    assert result.content == AUDIO
+    assert result.content == audio
     assert result.headers["Content-Type"] == "audio/mpeg"
-    assert result.headers["Content-Length"] == str(len(AUDIO))
-    assert result.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    assert result.headers["Content-Length"] == str(len(audio))
+    assert result.headers["Cache-Control"] == "public, max-age=604800"
 
 
-def test_get_pronunciation_as_guest(guest_client, saved_word):
-    result = guest_client.simulate_get(url(saved_word["_id"]), params={"ipa": IPA})
-
-    assert result.status == falcon.HTTP_OK
-    assert result.content == AUDIO
-
-
-def test_pronunciation_with_different_ipa_is_served_from_cache(
-    client, saved_word, pronunciation_renderer
-):
-    client.simulate_get(url(saved_word["_id"]), params={"ipa": IPA})
-    result = client.simulate_get(url(saved_word["_id"]), params={"ipa": OTHER_IPA})
+def test_get_pronunciation_as_guest(guest_client, saved_word, audio):
+    result = guest_client.simulate_get(url(saved_word["_id"]))
 
     assert result.status == falcon.HTTP_OK
-    assert result.content == AUDIO
-    assert pronunciation_renderer.rendered == [IPA]
+    assert result.content == audio
 
 
-def test_pronunciation_is_rendered_again_after_lemma_change(
-    client, saved_word, pronunciation_renderer
-):
-    client.simulate_get(url(saved_word["_id"]), params={"ipa": IPA})
-    post_result = client.simulate_post(
-        f"/words/{quote(saved_word['_id'])}",
-        body=json.dumps({**saved_word, "lemma": ["šarru"]}),
-    )
-    result = client.simulate_get(url(saved_word["_id"]), params={"ipa": OTHER_IPA})
-
-    assert post_result.status == falcon.HTTP_NO_CONTENT
-    assert result.status == falcon.HTTP_OK
-    assert result.content == OTHER_AUDIO
-    assert pronunciation_renderer.rendered == [IPA, OTHER_IPA]
-
-
-def test_pronunciation_word_not_found(client):
-    result = client.simulate_get(url("not found I"), params={"ipa": IPA})
+def test_pronunciation_not_rendered(client, saved_word):
+    result = client.simulate_get(url(saved_word["_id"]))
 
     assert result.status == falcon.HTTP_NOT_FOUND
 
 
-@pytest.mark.parametrize(
-    "params",
-    [{}, {"ipa": ""}, {"ipa": "a" * 201}, {"ipa": "pa]]"}, {"ipa": "-pa"}],
-)
-def test_pronunciation_invalid_ipa(client, saved_word, params):
-    result = client.simulate_get(url(saved_word["_id"]), params=params)
+def test_pronunciation_is_gone_after_lemma_change(client, saved_word, audio):
+    post_result = client.simulate_post(
+        f"/words/{quote(saved_word['_id'])}",
+        body=json.dumps({**saved_word, "lemma": ["šarru"]}),
+    )
+    result = client.simulate_get(url(saved_word["_id"]))
 
-    assert result.status == falcon.HTTP_UNPROCESSABLE_ENTITY
+    assert post_result.status == falcon.HTTP_NO_CONTENT
+    assert result.status == falcon.HTTP_NOT_FOUND
 
 
-def test_pronunciation_renderer_unavailable(client, saved_word, pronunciation_renderer):
-    pronunciation_renderer.available = False
+def test_pronunciation_word_not_found(client):
+    result = client.simulate_get(url("not found I"))
 
-    result = client.simulate_get(url(saved_word["_id"]), params={"ipa": IPA})
-
-    assert result.status == falcon.HTTP_SERVICE_UNAVAILABLE
+    assert result.status == falcon.HTTP_NOT_FOUND
