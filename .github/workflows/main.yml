@@ -229,12 +229,16 @@ jobs:
           username: ${{ secrets.EBL_REGISTRY_USERNAME }}
           password: ${{ secrets.EBL_REGISTRY_PASSWORD }}
 
+      - name: Select weekly Docker cache scope
+        id: docker_cache
+        run: echo "scope=ebl-api-linux-amd64-v1-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
       - id: docker_build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-          cache-from: type=gha,scope=ebl-api-linux-amd64-v1
-          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && 'type=gha,scope=ebl-api-linux-amd64-v1,mode=max,ignore-error=true' || '' }}
+          cache-from: type=gha,scope=${{ steps.docker_cache.outputs.scope }}
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && format('type=gha,scope={0},mode=max,ignore-error=true', steps.docker_cache.outputs.scope) || '' }}
           tags: |
             ebl.badw.de/ebl-api:master
             ${{format('ebl.badw.de/ebl-api:master.{0}', github.run_number)}}

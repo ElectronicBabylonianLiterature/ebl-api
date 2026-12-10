@@ -16,17 +16,19 @@ slowest test lane plus the Docker job.
   and compiler versions. Installation and the codec and ABI checks run on
   every job. A successful install and verification can populate a cache
   miss. Installed environments are created fresh.
-- Docker reads BuildKit's `ebl-api-linux-amd64-v1` cache. A successful master
-  push can export layers into that scope. PR builds can read layers already
-  available from master. Registry login and image publication still require a
-  master push and a successful test matrix. The first PR build can be cold
-  before a master build has populated the cache.
+- Docker reads BuildKit's `ebl-api-linux-amd64-v1` cache for the current UTC
+  ISO week. The weekly rotation refreshes APT and other network inputs on
+  the first build after rollover. A master push can export layers into that
+  scope. PR builds can read layers already available from master. Registry
+  login and image publication still require a master push and a successful
+  test matrix. PR builds are cold until master has populated the week's cache.
 
 Increment `pypy-packages-v1` in the workflow to discard the current PyPy
 cache generation. The lockfile, project dependency configuration, interpreter,
-and native inputs invalidate it automatically. To reset the Docker cache,
-change the scope in both `cache-from` and `cache-to`. BuildKit also invalidates
-layers when their inputs change.
+and native inputs invalidate it automatically. To reset the Docker cache
+before the next weekly rotation, increment `ebl-api-linux-amd64-v1` in
+`Select weekly Docker cache scope`. BuildKit also invalidates layers when
+their inputs change.
 
 ## Local measurements
 
@@ -95,7 +97,11 @@ cache_dir=$(mktemp -d)
 docker buildx create --name ci-cold --driver docker-container
 docker buildx build --builder ci-cold --load -t ebl-ci:cold \
   --cache-to "type=local,dest=$cache_dir,mode=max" .
-# Apply a code-only change before the warm build.
+```
+
+After the code-only change, run the warm build and check both images.
+
+```bash
 docker buildx create --name ci-warm --driver docker-container
 docker buildx build --builder ci-warm --load -t ebl-ci:warm \
   --cache-from "type=local,src=$cache_dir" .
