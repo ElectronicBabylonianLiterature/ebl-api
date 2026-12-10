@@ -82,9 +82,10 @@ class ChaptersDisplayResource:
                     **line,
                     "variants": [
                         variant
-                        for i, variant in enumerate(line["variants"])
-                        if i in line_variants_map[line_index]
-                        or i - len(line["variants"]) in line_variants_map[line_index]
+                        for variant_index, variant in enumerate(line["variants"])
+                        if variant_index in line_variants_map[line_index]
+                        or variant_index - len(line["variants"])
+                        in line_variants_map[line_index]
                     ],
                 }
                 for line_index, line in enumerate(chapter["lines"])
