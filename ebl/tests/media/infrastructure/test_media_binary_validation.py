@@ -1,5 +1,6 @@
 from io import BytesIO
 from struct import pack
+from subprocess import TimeoutExpired
 from zlib import crc32
 
 import attr
@@ -8,7 +9,9 @@ from PIL import Image
 
 from ebl.media.domain import MediaChecksum
 from ebl.media.infrastructure import media_binary_validation
+from ebl.media.infrastructure import large_jpeg_validation
 from ebl.media.infrastructure.media_binary_validation import (
+    RasterValidation,
     raster_mime_type,
     verified_content,
 )
@@ -96,6 +99,99 @@ def test_owned_pixel_bound_includes_exact_limit(
 def test_borrowed_validation_does_not_decode_large_images() -> None:
     content = oversized_png()
     with verified_content(
-        BytesIO(content), image_representation(content), 2000, inspect_image=False
+        BytesIO(content),
+        image_representation(content),
+        2000,
+        validation=RasterValidation.BORROWED_ORIGINAL,
     ) as validated:
         assert validated.read() == content
+
+
+def test_large_jpeg_original_uses_structural_checks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(media_binary_validation, "MAX_RASTER_PIXELS", 47)
+    content = image_bytes("JPEG")
+    representation = image_representation(content, "image/jpeg")
+    with pytest.raises(ValueError, match="pixel limit"):
+        verified_content(BytesIO(content), representation, 2000)
+
+    def reject_pillow_decode(*args: object, **kwargs: object) -> None:
+        pytest.fail("original validation attempted to decode with Pillow")
+
+    monkeypatch.setattr(Image, "open", reject_pillow_decode)
+    with verified_content(
+        BytesIO(content),
+        representation,
+        2000,
+        validation=RasterValidation.OWNED_ORIGINAL,
+    ) as validated:
+        assert validated.read() == content
+    with pytest.raises(ValueError, match="dimensions"):
+        verified_content(
+            BytesIO(content),
+            attr.evolve(representation, width=9),
+            2000,
+            validation=RasterValidation.OWNED_ORIGINAL,
+        )
+    truncated = content[:-2]
+    with pytest.raises(ValueError, match="malformed-original"):
+        verified_content(
+            BytesIO(truncated),
+            image_representation(truncated, "image/jpeg"),
+            2000,
+            validation=RasterValidation.OWNED_ORIGINAL,
+        )
+
+
+@pytest.mark.parametrize("damage", ["coding-table", "scan"])
+def test_large_jpeg_rejects_bad_coding_tables_and_entropy(
+    damage: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(media_binary_validation, "MAX_RASTER_PIXELS", 47)
+    stream = BytesIO()
+    Image.effect_noise((8, 6), 50).save(stream, "JPEG")
+    content = stream.getvalue()
+    marker = b"\xff\xdb" if damage == "coding-table" else b"\xff\xda"
+    position = content.index(marker)
+    length_start = position + 2
+    length_end = position + 4
+    length = int.from_bytes(content[length_start:length_end], "big")
+    segment_end = length_start + length
+    if damage == "coding-table":
+        damaged = content[:position] + content[segment_end:]
+    else:
+        damaged = content[:segment_end] + b"\xff\xd9"
+    with pytest.raises(ValueError, match="jpeg-failed-bounded-validation"):
+        verified_content(
+            BytesIO(damaged),
+            image_representation(damaged, "image/jpeg"),
+            2000,
+            validation=RasterValidation.OWNED_ORIGINAL,
+        )
+
+
+@pytest.mark.parametrize(
+    "error, reason",
+    [
+        (FileNotFoundError(), "jpeg-validator-unavailable"),
+        (TimeoutExpired("djpeg", 60), "jpeg-validation-timeout"),
+    ],
+)
+def test_large_jpeg_validation_errors_fail_closed(
+    error: Exception, reason: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(media_binary_validation, "MAX_RASTER_PIXELS", 47)
+    content = image_bytes("JPEG")
+
+    def failed_decoder(*args: object, **kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr(large_jpeg_validation.subprocess, "run", failed_decoder)
+    with pytest.raises(ValueError, match=reason):
+        verified_content(
+            BytesIO(content),
+            image_representation(content, "image/jpeg"),
+            2000,
+            validation=RasterValidation.OWNED_ORIGINAL,
+        )

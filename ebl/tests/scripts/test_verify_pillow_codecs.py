@@ -8,17 +8,25 @@ from scripts import verify_pillow_codecs as guard
 
 
 class TestVerifyPillowCodecs(unittest.TestCase):
-    def test_cli_verifies_real_codecs(self):
+    def test_cli_verifies_real_codecs(self) -> None:
         with contextlib.redirect_stdout(io.StringIO()) as output:
             runpy.run_path(guard.__file__, run_name="__main__")
 
         self.assertEqual(
             output.getvalue().splitlines(),
             [
-                f"{image_format}: encode, decode and thumbnail passed"
-                for image_format in ("JPEG", "PNG", "WEBP")
+                "JPEG: encode, decode and thumbnail passed",
+                "PNG: encode, decode and thumbnail passed",
+                "WEBP: encode, decode and thumbnail passed",
+                "JPEG: bounded djpeg validation passed",
             ],
         )
+
+    def test_missing_bounded_decoder(self) -> None:
+        failure = guard.SourceRejected("review", "jpeg-validator-unavailable")
+        with patch.object(guard, "validate_large_jpeg", side_effect=failure):
+            with self.assertRaisesRegex(SystemExit, failure.reason):
+                guard.verify_bounded_jpeg_decoder()
 
     def test_missing_jpeg(self):
         with patch.object(guard.features, "check_codec", return_value=False):

@@ -18,7 +18,8 @@ from ebl.media.domain import (
     MediaRepresentations,
     MediaType,
 )
-from ebl.media.infrastructure.backfill_images import inspect_image, preview_bytes
+from ebl.media.infrastructure.backfill_images import inspect_image
+from ebl.media.infrastructure.backfill_previews import display_bytes
 from ebl.media.infrastructure.backfill_sources import (
     LegacyPhotoSources,
     encode_source_id,
@@ -70,15 +71,15 @@ def inspect_candidate(
     content: BinaryIO,
     sources: LegacyPhotoSources,
     policy: BackfillPolicy,
+    keep_preview_deferral: bool = False,
 ) -> PlannedPhoto:
     fragment = sources.mapping(document)
     representation, evidence = inspect_image(content, document["length"], policy)
-    preview_deferred = (
-        policy.generate_previews
-        and representation.width * representation.height > policy.max_pixels
+    large_original = representation.width * representation.height > policy.max_pixels
+    preview_deferred = policy.generate_previews and (
+        (keep_preview_deferral and large_original)
+        or display_bytes(content, representation, policy.max_pixels) is None
     )
-    if policy.generate_previews and not preview_deferred:
-        preview_bytes(content, 2560)
     attribution = (
         "\n".join(f"{name}: {value}" for name, value in evidence.items()) or None
         if policy.map_attribution
@@ -97,9 +98,7 @@ def inspect_candidate(
                 representation,
                 attribution,
                 evidence,
-                "jpeg-structure-only"
-                if representation.width * representation.height > policy.max_pixels
-                else "decoded",
+                "jpeg-structure-only" if large_original else "decoded",
             ),
         ),
     )
