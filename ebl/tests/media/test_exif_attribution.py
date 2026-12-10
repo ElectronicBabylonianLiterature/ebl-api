@@ -3,6 +3,7 @@ import io
 import pytest
 from PIL import Image
 
+from ebl.media.application.backfill_plan import ExifCreditEncoding
 from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg
 from ebl.media.infrastructure.backfill_jpeg_segments import exif_evidence
 
@@ -23,7 +24,17 @@ def test_exif_credit_decoding(value: str | bytes, expected: str) -> None:
     exif = Image.Exif()
     exif[315] = value
     exif[33432] = value
-    assert exif_evidence(exif) == {"Artist": expected, "Copyright": expected}
+    assert exif_evidence(exif, ExifCreditEncoding.UTF8) == {
+        "Artist": expected,
+        "Copyright": expected,
+    }
+
+
+def test_ambiguous_credit_is_preserved_in_default_mode() -> None:
+    exif = Image.Exif()
+    exif[315] = b"Studio \xc2\xa9"
+    exif[33432] = "Studio Â©"
+    assert exif_evidence(exif) == {"Artist": "Studio Â©", "Copyright": "Studio Â©"}
 
 
 def test_empty_or_non_text_exif_credits_are_ignored() -> None:
@@ -51,6 +62,12 @@ def test_jpeg_attribution_preserves_encoded_credits(
         with Image.new("RGB", (16, 12)) as image:
             image.save(content, format="JPEG", exif=exif.tobytes())
         expected = {"Artist": artist, "Copyright": copyright}
-        assert inspect_jpeg(content, len(content.getvalue())) == (16, 12, expected)
+        assert inspect_jpeg(
+            content, len(content.getvalue()), ExifCreditEncoding.UTF8
+        ) == (
+            16,
+            12,
+            expected,
+        )
         with Image.open(content) as image:
-            assert exif_evidence(image.getexif()) == expected
+            assert exif_evidence(image.getexif(), ExifCreditEncoding.UTF8) == expected

@@ -28,6 +28,7 @@ contains the detailed reference material:
   — coordinated backend/client rollouts and mixed-version requirements.
 * [Operations](https://github.com/ElectronicBabylonianLiterature/generic-documentation/blob/master/backend-docs/05-operations.md)
   — cache recovery, media preparation/migration, and findspot index deployment.
+* [Photo migration credit encoding](docs/photo-migration-credit-encoding.md)
 
 ## Map artifact utilities
 

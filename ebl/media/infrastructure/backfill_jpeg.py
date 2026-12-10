@@ -1,5 +1,6 @@
 from typing import BinaryIO
 
+from ebl.media.application.backfill_plan import ExifCreditEncoding
 from ebl.media.infrastructure.backfill_jpeg_segments import (
     SOF_MARKERS,
     frame_dimensions,
@@ -13,7 +14,8 @@ from ebl.media.infrastructure.backfill_jpeg_segments import (
 
 
 class JpegInspection:
-    def __init__(self) -> None:
+    def __init__(self, encoding: ExifCreditEncoding) -> None:
+        self.encoding = encoding
         self.width = 0
         self.height = 0
         self.scanned = False
@@ -23,7 +25,7 @@ class JpegInspection:
         if marker in SOF_MARKERS:
             self.width, self.height = frame_dimensions(payload)
         elif marker == 0xE1 and payload.startswith(b"Exif\x00\x00"):
-            self.evidence.update(read_exif(payload))
+            self.evidence.update(read_exif(payload, self.encoding))
         elif marker == 0xDA:
             scan_payload(payload)
             self.scanned = True
@@ -36,11 +38,15 @@ class JpegInspection:
         return self.width, self.height, self.evidence
 
 
-def inspect_jpeg(content: BinaryIO, length: int) -> tuple[int, int, dict[str, str]]:
+def inspect_jpeg(
+    content: BinaryIO,
+    length: int,
+    encoding: ExifCreditEncoding = ExifCreditEncoding.LATIN1,
+) -> tuple[int, int, dict[str, str]]:
     content.seek(0)
     if content.read(2) != b"\xff\xd8":
         raise invalid_jpeg()
-    inspection = JpegInspection()
+    inspection = JpegInspection(encoding)
     while content.tell() < length:
         marker = read_marker(content)
         if marker == 0xD9:
