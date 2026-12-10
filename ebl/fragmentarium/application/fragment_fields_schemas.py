@@ -82,6 +82,9 @@ class ExternalNumbersSchema(Schema):
         load_default="", data_key="digitaleKeilschriftBibliothekNumber"
     )
     seal_numbers = fields.List(fields.String(), load_default=(), data_key="sealNumbers")
+    babmed_numbers = fields.List(
+        fields.String(), load_default=(), data_key="babmedNumbers"
+    )
     mdz_number = fields.String(load_default="", data_key="mdzNumber")
     deutsches_museum_number = fields.String(
         load_default="", data_key="deutschesMuseumNumber"
@@ -92,6 +95,7 @@ class ExternalNumbersSchema(Schema):
     def make_external_numbers(self, data, **kwargs) -> ExternalNumbers:
         data["oracc_numbers"] = tuple(data["oracc_numbers"])
         data["seal_numbers"] = tuple(data["seal_numbers"])
+        data["babmed_numbers"] = tuple(data["babmed_numbers"])
         return ExternalNumbers(**data)
 
     @post_dump
