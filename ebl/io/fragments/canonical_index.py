@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from contextlib import nullcontext
+from dataclasses import dataclass
 import os
 from typing import Iterator, Optional
 
@@ -11,6 +12,7 @@ from pymongo import MongoClient, ReadPreference, UpdateOne
 from pymongo.client_session import ClientSession
 from pymongo.collection import Collection
 from pymongo.collation import Collation
+from pymongo.cursor import Cursor
 from pymongo.read_concern import ReadConcern
 
 from ebl.fragmentarium.infrastructure.canonical_signs import (
@@ -52,17 +54,20 @@ def publication(document: dict, derived: dict) -> UpdateOne:
     )
 
 
-def backfill(
-    collection: Collection,
-    *,
-    apply: bool = False,
-    batch_size: int = 100,
-    after: object = None,
-    limit: int = 0,
-    session: Optional[ClientSession] = None,
-) -> Iterator[dict]:
-    if collection.read_preference != ReadPreference.PRIMARY:
-        raise ValueError("Canonical maintenance requires primary reads.")
+@dataclass(frozen=True)
+class ScanOptions:
+    batch_size: int = 100
+    after: object = None
+    limit: int = 0
+
+
+DEFAULT_SCAN_OPTIONS = ScanOptions()
+
+
+def _scan(
+    collection: Collection, options: ScanOptions, session: Optional[ClientSession]
+) -> Cursor:
+    batch_size, after, limit = options.batch_size, options.after, options.limit
     if not 1 <= batch_size <= 1000 or limit < 0:
         raise ValueError("Choose a batch size of 1–1000 and a nonnegative limit.")
     predicate = (
@@ -76,16 +81,43 @@ def backfill(
         "sourceType": {"$type": "$signs"},
         "newerVersion": {"$and": [{"$isNumber": version}, {"$gt": [version, VERSION]}]},
     }
-    cursor = (
+    return (
         collection.find(predicate, projection, session=session)
         .collation(SIMPLE)
         .sort("_id", 1)
         .batch_size(batch_size)
         .limit(limit)
     )
+
+
+def _classify_record(record: dict) -> tuple[str, Optional[dict]]:
+    if record["sourceType"] not in ("missing", "null", "string"):
+        return "malformed", None
+    if record["newerVersion"]:
+        return "incompatible", None
+    derived = canonical_fields(record.get("signs"))
+    if (
+        record.get(FIELD) == derived[FIELD]
+        and record.get(REVISION) == derived[REVISION]
+    ):
+        version = record[FIELD]["version"]
+        if isinstance(version, int) and not isinstance(version, bool):
+            return "current", None
+    return "needsBackfill", derived
+
+
+def backfill(
+    collection: Collection,
+    *,
+    apply: bool = False,
+    options: ScanOptions = DEFAULT_SCAN_OPTIONS,
+    session: Optional[ClientSession] = None,
+) -> Iterator[dict]:
+    if collection.read_preference != ReadPreference.PRIMARY:
+        raise ValueError("Canonical maintenance requires primary reads.")
     counts: Counter = Counter(scanned=0)
     pending: list[UpdateOne] = []
-    last = after
+    last = options.after
 
     def flush() -> dict:
         if pending:
@@ -95,32 +127,17 @@ def backfill(
             pending.clear()
         return {**counts, "after": last}
 
-    with cursor:
+    with _scan(collection, options, session) as cursor:
         for record in cursor:
             last = record["_id"]
             counts["scanned"] += 1
-            previous_candidates = record.get(FIELD)
-            signs = record.get("signs")
-            if record["sourceType"] not in ("missing", "null", "string"):
-                counts["malformed"] += 1
-            elif record["newerVersion"]:
-                counts["incompatible"] += 1
-            else:
-                derived = canonical_fields(signs)
-                if (
-                    previous_candidates == derived[FIELD]
-                    and isinstance(previous_candidates["version"], int)
-                    and not isinstance(previous_candidates["version"], bool)
-                    and record.get(REVISION) == derived[REVISION]
-                ):
-                    counts["current"] += 1
-                else:
-                    counts["needsBackfill"] += 1
-                    if apply:
-                        pending.append(publication(record, derived))
-            if counts["scanned"] % batch_size == 0:
+            status, derived = _classify_record(record)
+            counts[status] += 1
+            if apply and derived is not None:
+                pending.append(publication(record, derived))
+            if counts["scanned"] % options.batch_size == 0:
                 yield flush()
-    if not counts["scanned"] or counts["scanned"] % batch_size:
+    if not counts["scanned"] or counts["scanned"] % options.batch_size:
         yield flush()
 
 
@@ -190,9 +207,11 @@ def main() -> None:
             for progress in backfill(
                 collection,
                 apply=arguments.action == "backfill",
-                batch_size=arguments.batch_size,
-                after=arguments.after,
-                limit=arguments.limit,
+                options=ScanOptions(
+                    batch_size=arguments.batch_size,
+                    after=arguments.after,
+                    limit=arguments.limit,
+                ),
             ):
                 print(json_util.dumps(progress), flush=True)
         elif arguments.action == "create-index":

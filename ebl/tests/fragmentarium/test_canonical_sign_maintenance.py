@@ -11,11 +11,33 @@ from pymongo.collation import Collation
 from pymongo.database import Database
 
 from ebl.fragmentarium.infrastructure.canonical_signs import (
+    CODES,
     INDEX,
+    QUERY_COLLATION,
+    canonical_fields,
     has_write_guard,
 )
 from ebl.io.fragments import canonical_index
-from ebl.io.fragments.canonical_index import backfill, set_guard
+from ebl.io.fragments.canonical_index import (
+    ScanOptions,
+    backfill,
+    publication,
+    set_guard,
+)
+
+
+def test_empty_collection_and_duplicate_publication(database: Database) -> None:
+    collection = database.create_collection("fragments")
+    assert list(backfill(collection)) == [{"scanned": 0, "after": None}]
+    collection.create_index(CODES, name=INDEX, collation=QUERY_COLLATION)
+    set_guard(collection, ready=False)
+    set_guard(collection, ready=True)
+    legacy = database.legacy
+    row = {"_id": "a", "signs": "ABZ13"}
+    legacy.insert_one(row)
+    write = publication(row, canonical_fields(row["signs"]))
+    assert legacy.bulk_write([write]).matched_count == 1
+    assert legacy.bulk_write([write]).matched_count == 0
 
 
 def test_maintenance_cli_reconciles_using_requested_database_and_checkpoint(
@@ -51,9 +73,13 @@ def test_maintenance_rejects_invalid_batch_size_and_unprepared_collections(
 ) -> None:
     collection = database.create_collection("fragments")
     with pytest.raises(ValueError, match="batch size"):
-        list(backfill(collection, batch_size=0))
+        list(backfill(collection, options=ScanOptions(batch_size=0)))
     with pytest.raises(ValueError, match="Prepare the write guard"):
         set_guard(collection, ready=True)
+    set_guard(collection, ready=False)
+    with pytest.raises(ValueError, match="compatible canonical index"):
+        set_guard(collection, ready=True)
+    assert has_write_guard(collection.options(), ready=False)
     collated = database.create_collection("collated", collation=Collation("en"))
     with pytest.raises(ValueError, match="simple default collation"):
         set_guard(collated, ready=False)

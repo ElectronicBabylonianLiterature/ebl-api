@@ -24,7 +24,12 @@ from ebl.fragmentarium.infrastructure.canonical_signs import (
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
     MongoFragmentRepository,
 )
-from ebl.io.fragments.canonical_index import backfill, publication, set_guard
+from ebl.io.fragments.canonical_index import (
+    ScanOptions,
+    backfill,
+    publication,
+    set_guard,
+)
 from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.tests.factories.fragment import TransliteratedFragmentFactory
 
@@ -49,7 +54,8 @@ def test_backfill_rejects_stale_publication_and_repairs_missing_fields(
     )
     inspected_document = collection.find_one({"_id": "a"})
     assert inspected_document is not None
-    assert list(backfill(collection, limit=1))[-1]["needsBackfill"] == 1
+    inspect = list(backfill(collection, options=ScanOptions(limit=1)))
+    assert inspect[-1]["needsBackfill"] == 1
     assert FIELD not in next(collection.find({"_id": "a"}))
     collection.update_one({"_id": "a"}, {"$set": stored_with_signs({"signs": "ABZ9"})})
     result = collection.bulk_write(
@@ -58,9 +64,13 @@ def test_backfill_rejects_stale_publication_and_repairs_missing_fields(
     assert result.matched_count == 0
     assert next(collection.find({"_id": "a"}))[FIELD]["codes"] == ["ABZ9"]
 
-    first = list(backfill(collection, apply=True, limit=2, batch_size=1))[-1]
+    first = list(
+        backfill(collection, apply=True, options=ScanOptions(limit=2, batch_size=1))
+    )[-1]
     assert first["current"] == first["published"] == 1
-    rest = list(backfill(collection, apply=True, after=first["after"]))[-1]
+    rest = list(
+        backfill(collection, apply=True, options=ScanOptions(after=first["after"]))
+    )[-1]
     assert rest["published"] == rest["malformed"] == 1
     assert list(backfill(collection, apply=True))[-1] == {
         "scanned": 4,
@@ -148,20 +158,6 @@ def test_guarded_repository_queries_follow_live_edits_and_restrictions(
     new = TransliteratedFragmentFactory.build(signs="ABZ13", authorized_scopes=())
     fragment_repository.create_many([new])
     parity(1)
-
-
-def test_empty_collection_and_duplicate_publication(database: Database) -> None:
-    collection = database.create_collection("fragments")
-    assert list(backfill(collection)) == [{"scanned": 0, "after": None}]
-    create_index(collection)
-    set_guard(collection, ready=False)
-    set_guard(collection, ready=True)
-    legacy = database.legacy
-    row = {"_id": "a", "signs": "ABZ13"}
-    legacy.insert_one(row)
-    write = publication(row, canonical_fields(row["signs"]))
-    assert legacy.bulk_write([write]).matched_count == 1
-    assert legacy.bulk_write([write]).matched_count == 0
 
 
 def test_unrelated_validator_is_preserved(database: Database) -> None:
