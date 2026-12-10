@@ -24,7 +24,10 @@ from ebl.media.infrastructure.legacy_media_handles import (
     LegacyRepresentationAdoption,
     legacy_handle,
 )
-from ebl.media.infrastructure.media_binary_validation import verified_content
+from ebl.media.infrastructure.media_binary_validation import (
+    RasterValidation,
+    verified_content,
+)
 from ebl.media.infrastructure.media_documents import handle_document
 from ebl.media.infrastructure.media_indexes import (
     MEDIA_STORE_INDEXES,
@@ -108,7 +111,11 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
             request.content,
             request.representation,
             self._max_file_size,
-            preserve_large_jpeg=role is StoredRepresentationRole.ORIGINAL,
+            validation=(
+                RasterValidation.OWNED_ORIGINAL
+                if role is StoredRepresentationRole.ORIGINAL
+                else RasterValidation.DECODE
+            ),
         ) as content:
             bucket = GridFS(self._database, OWNED_BUCKET)
             file_id = ObjectId()
@@ -165,7 +172,7 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
                     cast(BinaryIO, original),
                     request.representation,
                     self._max_file_size,
-                    inspect_image=False,
+                    validation=RasterValidation.BORROWED_ORIGINAL,
                 ):
                     upload_date = original.upload_date
         except NoFile as error:

@@ -7,6 +7,7 @@ from PIL import Image
 
 from ebl.media.application.backfill_plan import BackfillPolicy, SourceRejected
 from ebl.media.application.media_requests import BackfillRequest
+from ebl.media.infrastructure import backfill_previews
 from ebl.media.infrastructure.backfill_candidates import candidate_media
 from ebl.media.infrastructure.backfill_images import inspect_image
 from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg
@@ -88,3 +89,21 @@ def test_attribution_is_mapped_by_default(
         "Artist": "Photographer",
         "Copyright": "Museum credit",
     }
+
+
+def test_backfill_does_not_publish_when_preview_generation_is_deferred(
+    legacy_photo: Callable,
+    migration_factory: Callable,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    legacy_photo()
+    migration = migration_factory(BackfillPolicy(generate_previews=True, max_pixels=10))
+    candidate = tuple(migration.plan_batch(BackfillRequest()))[0]
+    assert candidate.reason is None
+
+    monkeypatch.setattr(backfill_previews, "display_bytes", lambda *_args: None)
+    applied = migration.apply(candidate)
+
+    assert applied.outcome == "conflicting"
+    assert applied.reason == "preview-deferred-pixel-limit"
+    assert migration.repository.find_by_id(candidate_media(candidate).id) is None

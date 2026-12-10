@@ -11,6 +11,7 @@ from ebl.media.domain import MediaChecksum
 from ebl.media.infrastructure import media_binary_validation
 from ebl.media.infrastructure import large_jpeg_validation
 from ebl.media.infrastructure.media_binary_validation import (
+    RasterValidation,
     raster_mime_type,
     verified_content,
 )
@@ -98,7 +99,10 @@ def test_owned_pixel_bound_includes_exact_limit(
 def test_borrowed_validation_does_not_decode_large_images() -> None:
     content = oversized_png()
     with verified_content(
-        BytesIO(content), image_representation(content), 2000, inspect_image=False
+        BytesIO(content),
+        image_representation(content),
+        2000,
+        validation=RasterValidation.BORROWED_ORIGINAL,
     ) as validated:
         assert validated.read() == content
 
@@ -117,7 +121,10 @@ def test_large_jpeg_original_uses_structural_checks(
 
     monkeypatch.setattr(Image, "open", reject_pillow_decode)
     with verified_content(
-        BytesIO(content), representation, 2000, preserve_large_jpeg=True
+        BytesIO(content),
+        representation,
+        2000,
+        validation=RasterValidation.OWNED_ORIGINAL,
     ) as validated:
         assert validated.read() == content
     with pytest.raises(ValueError, match="dimensions"):
@@ -125,7 +132,7 @@ def test_large_jpeg_original_uses_structural_checks(
             BytesIO(content),
             attr.evolve(representation, width=9),
             2000,
-            preserve_large_jpeg=True,
+            validation=RasterValidation.OWNED_ORIGINAL,
         )
     truncated = content[:-2]
     with pytest.raises(ValueError, match="malformed-original"):
@@ -133,7 +140,7 @@ def test_large_jpeg_original_uses_structural_checks(
             BytesIO(truncated),
             image_representation(truncated, "image/jpeg"),
             2000,
-            preserve_large_jpeg=True,
+            validation=RasterValidation.OWNED_ORIGINAL,
         )
 
 
@@ -145,20 +152,22 @@ def test_large_jpeg_rejects_bad_coding_tables_and_entropy(
     stream = BytesIO()
     Image.effect_noise((8, 6), 50).save(stream, "JPEG")
     content = stream.getvalue()
+    marker = b"\xff\xdb" if damage == "coding-table" else b"\xff\xda"
+    position = content.index(marker)
+    length_start = position + 2
+    length_end = position + 4
+    length = int.from_bytes(content[length_start:length_end], "big")
+    segment_end = length_start + length
     if damage == "coding-table":
-        position = content.index(b"\xff\xdb")
-        length = int.from_bytes(content[position + 2 : position + 4], "big")
-        damaged = content[:position] + content[position + 2 + length :]
+        damaged = content[:position] + content[segment_end:]
     else:
-        position = content.index(b"\xff\xda")
-        length = int.from_bytes(content[position + 2 : position + 4], "big")
-        damaged = content[: position + 2 + length] + b"\xff\xd9"
+        damaged = content[:segment_end] + b"\xff\xd9"
     with pytest.raises(ValueError, match="jpeg-failed-bounded-validation"):
         verified_content(
             BytesIO(damaged),
             image_representation(damaged, "image/jpeg"),
             2000,
-            preserve_large_jpeg=True,
+            validation=RasterValidation.OWNED_ORIGINAL,
         )
 
 
@@ -184,5 +193,5 @@ def test_large_jpeg_validation_errors_fail_closed(
             BytesIO(content),
             image_representation(content, "image/jpeg"),
             2000,
-            preserve_large_jpeg=True,
+            validation=RasterValidation.OWNED_ORIGINAL,
         )

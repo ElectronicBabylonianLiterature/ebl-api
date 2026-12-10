@@ -1,6 +1,11 @@
 from io import BytesIO
+from tempfile import TemporaryFile
+from typing import BinaryIO, cast
 
 from PIL import Image, features
+
+from ebl.media.application.backfill_plan import SourceRejected
+from ebl.media.infrastructure.large_jpeg_validation import validate_large_jpeg
 
 
 def verify_pillow_codecs() -> None:
@@ -26,5 +31,18 @@ def verify_pillow_codecs() -> None:
         print(f"{image_format}: encode, decode and thumbnail passed")
 
 
+def verify_bounded_jpeg_decoder() -> None:
+    with TemporaryFile() as document, Image.new("RGB", (16, 12)) as image:
+        image.save(document, format="JPEG")
+        try:
+            validate_large_jpeg(cast(BinaryIO, document))
+        except SourceRejected as error:
+            raise SystemExit(
+                f"Bounded JPEG decoder check failed: {error.reason}"
+            ) from error
+    print("JPEG: bounded djpeg validation passed")
+
+
 if __name__ == "__main__":
     verify_pillow_codecs()
+    verify_bounded_jpeg_decoder()

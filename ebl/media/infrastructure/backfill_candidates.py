@@ -71,7 +71,6 @@ def inspect_candidate(
     content: BinaryIO,
     sources: LegacyPhotoSources,
     policy: BackfillPolicy,
-    *,
     keep_preview_deferral: bool = False,
 ) -> PlannedPhoto:
     fragment = sources.mapping(document)
