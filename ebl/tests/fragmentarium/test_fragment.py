@@ -308,7 +308,7 @@ def test_external_numbers():
     assert fragment.external_numbers == external_numbers
 
 
-def test_babmed_numbers():
+def test_babmed_numbers() -> None:
     babmed_numbers = ("AMT-2/AMT-73-1", "AMT-2/AMT-74-1")
     fragment = FragmentFactory.build(
         external_numbers=ExternalNumbers(babmed_numbers=babmed_numbers)
