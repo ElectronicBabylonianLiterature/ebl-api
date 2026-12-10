@@ -31,17 +31,24 @@ jobs:
   test:
     if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-24.04
+    env:
+      PIP_VERSION: "26.2.1"
+      POETRY_VERSION: "2.4.1"
+      PYTEST_WORKERS: "2"
     strategy:
       matrix:
         include:
           - python-version: "3.11"
             check_name: "3.11"
+            coverage: true
           - python-version: "3.12"
             check_name: "3.12"
+            coverage: false
           # PyPy 7.3.23 is pinned for pp73 wheels; PyPy 8 uses pp80.
           # Upgrade tracking: https://github.com/ElectronicBabylonianLiterature/ebl-api/issues/772
           - python-version: "pypy3.11-v7.3.23"
             check_name: "pypy-3.11"
+            coverage: false
     name: Test Python ${{ matrix.check_name }}
 
     steps:
@@ -77,11 +84,44 @@ jobs:
         if: ${{ startsWith(matrix.python-version, 'pypy') }}
         run: sudo apt-get install -y libjpeg-dev zlib1g-dev libwebp-dev
 
+      - name: Identify PyPy package cache
+        id: pypy_cache
+        if: ${{ startsWith(matrix.python-version, 'pypy') }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          fingerprint_file="$RUNNER_TEMP/ebl-pypy-fingerprint"
+          {
+            . /etc/os-release
+            printf '%s\n' "$ID" "$VERSION_ID"
+            python -c 'import sys, sysconfig; print(sys.version); print(sysconfig.get_config_var("SOABI"))'
+            dpkg-query -W -f='${binary:Package}=${Version}\n' \
+              libc6 libssl-dev libproj-dev libjpeg-turbo8-dev zlib1g-dev libwebp-dev
+            cc --version
+            "$HOME/.cargo/bin/rustc" -vV
+          } > "$fingerprint_file"
+          fingerprint=$(sha256sum "$fingerprint_file")
+          echo "fingerprint=${fingerprint%% *}" >> "$GITHUB_OUTPUT"
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/ebl-pypy-packages/pip" >> "$GITHUB_ENV"
+          echo "POETRY_CACHE_DIR=$RUNNER_TEMP/ebl-pypy-packages/poetry" >> "$GITHUB_ENV"
+
+      - name: Restore PyPy package cache
+        id: restore_pypy_cache
+        if: steps.pypy_cache.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ${{ runner.temp }}/ebl-pypy-packages/pip
+            ${{ runner.temp }}/ebl-pypy-packages/poetry/artifacts
+            ${{ runner.temp }}/ebl-pypy-packages/poetry/cache
+          key: pypy-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.python-version }}-pip${{ env.PIP_VERSION }}-poetry${{ env.POETRY_VERSION }}-${{ steps.pypy_cache.outputs.fingerprint }}-${{ hashFiles('poetry.lock', 'pyproject.toml', 'poetry.toml') }}
+
       - name: Install Python Dependencies
         id: install
         run: |
-          python -m pip install "pip==26.2.1"
-          python -m pip install --retries 10 --timeout 100 "poetry==2.4.1"
+          python -m pip install "pip==$PIP_VERSION"
+          python -m pip install --retries 10 --timeout 100 "poetry==$POETRY_VERSION"
           # Retry the full install when PyPI truncates a download mid-stream.
           for attempt in 1 2 3; do
             poetry install --no-root --with dev && break
@@ -93,6 +133,36 @@ jobs:
 
       - name: Verify supported Pillow codecs
         run: poetry run python scripts/verify_pillow_codecs.py
+
+      - name: Verify PyPy and Pillow ABI
+        if: ${{ startsWith(matrix.python-version, 'pypy') }}
+        run: |
+          poetry run python - <<'PY'
+          import platform
+          import sysconfig
+          from pathlib import Path
+
+          from PIL import Image
+
+          if platform.python_implementation() != "PyPy":
+              raise SystemExit("Expected a PyPy project interpreter")
+          extension_suffix = sysconfig.get_config_var("EXT_SUFFIX")
+          extension_name = Path(Image.core.__file__).name
+          if not extension_suffix or not extension_name.endswith(extension_suffix):
+              raise SystemExit(f"Pillow extension {extension_name} does not match {extension_suffix}")
+          print(f"{platform.python_implementation()} {platform.python_version()}: {extension_name}")
+          PY
+
+      - name: Save PyPy package cache
+        if: steps.restore_pypy_cache.outcome == 'success' && steps.restore_pypy_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ${{ runner.temp }}/ebl-pypy-packages/pip
+            ${{ runner.temp }}/ebl-pypy-packages/poetry/artifacts
+            ${{ runner.temp }}/ebl-pypy-packages/poetry/cache
+          key: ${{ steps.restore_pypy_cache.outputs.cache-primary-key }}
 
       - name: Lint
         if: success() || steps.install.outcome == 'success'
@@ -110,16 +180,17 @@ jobs:
         run: poetry run python -m ebl.tests.downloader
 
       - name: Unit Tests
-        if: ${{ startsWith(matrix.python-version, 'pypy') }}
+        if: ${{ !matrix.coverage }}
         env:
           MONGODB_URI: mongodb://localhost:27017
-        run: poetry run pytest -x -n 2
+        run: poetry run pytest -x -n "$PYTEST_WORKERS"
 
       - name: Unit Tests with Coverage
-        if: ${{ !startsWith(matrix.python-version, 'pypy') }}
+        id: covered_tests
+        if: matrix.coverage
         env:
           MONGODB_URI: mongodb://localhost:27017
-        run: poetry run pytest --cov=ebl --cov=scripts --cov-report term --cov-report xml -x -n auto
+        run: poetry run pytest --cov=ebl --cov=scripts --cov-report term --cov-report xml -x -n "$PYTEST_WORKERS"
 
       - name: Diagnose MongoDB test failures
         if: failure()
@@ -130,13 +201,14 @@ jobs:
             'grep "Max open files" /proc/1/limits && find /proc/1/fd -mindepth 1 -maxdepth 1 | wc -l' || true
           docker logs --tail 100 ebl-test-mongodb || true
       - name: Normalize coverage paths
-        if: ${{ !startsWith(matrix.python-version, 'pypy') }}
+        id: normalize_coverage
+        if: matrix.coverage && steps.covered_tests.outcome == 'success'
         run: >-
           poetry run python -c 'import coverage; report = coverage.Coverage(source=["."]);
           report.load(); report.xml_report(include=["ebl/*", "scripts/*"])'
 
       - uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
-        if: ${{ !startsWith(matrix.python-version, 'pypy') }}
+        if: matrix.coverage && steps.normalize_coverage.outcome == 'success'
         with:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
           files: coverage.xml
@@ -161,6 +233,8 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          cache-from: type=gha,scope=ebl-api-linux-amd64-v1
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && 'type=gha,scope=ebl-api-linux-amd64-v1,mode=max,ignore-error=true' || '' }}
           tags: |
             ebl.badw.de/ebl-api:master
             ${{format('ebl.badw.de/ebl-api:master.{0}', github.run_number)}}
