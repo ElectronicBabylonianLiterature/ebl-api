@@ -1,3 +1,5 @@
+from typing import Any, Dict, List, NoReturn
+
 import pytest
 from pymongo.database import Database
 from pymongo.errors import OperationFailure
@@ -16,7 +18,7 @@ def verify(database: Database) -> VerificationReport:
     return Verification(database, VerificationReport()).run()
 
 
-def insert_lines(database: Database, documents: list) -> None:
+def insert_lines(database: Database, documents: List[Dict[str, Any]]) -> None:
     if documents:
         database[CHAPTER_LINES_COLLECTION].insert_many(
             [dict(document) for document in documents]
@@ -30,7 +32,9 @@ def insert_lines(database: Database, documents: list) -> None:
         ([{"a": 1}, {"a": 2}], [{"a": 1}, {"a": 3}], "line 1 differs"),
     ],
 )
-def test_describe_difference(expected, actual, description) -> None:
+def test_describe_difference(
+    expected: List[Dict[str, Any]], actual: List[Dict[str, Any]], description: str
+) -> None:
     assert describe_difference(expected, actual) == description
 
 
@@ -90,10 +94,45 @@ def test_orphaned_line_documents(database: Database) -> None:
     ]
 
 
+def test_chapter_without_genre_is_not_orphaned(database: Database) -> None:
+    chapter = build_chapter_document("I", 1)
+    del chapter["textId"]["genre"]
+    insert_chapter(database, chapter)
+    insert_lines(database, expected_line_documents(chapter))
+
+    report = verify(database)
+
+    assert (report.matching, report.orphans, report.has_problems) == (1, [], False)
+
+
+@pytest.mark.parametrize("text_id", ["L 1.1", {"genre": ["L"]}])
+def test_malformed_chapter_id_is_unreadable(database: Database, text_id: Any) -> None:
+    chapter = {**build_chapter_document("I", 1), "textId": text_id}
+    chapter_id = insert_chapter(database, chapter)
+
+    report = verify(database)
+
+    label = chapter_label({**chapter, "_id": chapter_id})
+    assert list(report.unreadable) == [label]
+    assert report.unreadable[label].startswith("invalid chapter id")
+
+
+def test_line_documents_with_invalid_chapter_id_are_orphans(
+    database: Database,
+) -> None:
+    line = expected_line_documents(build_chapter_document("I", 1))[0]
+    insert_lines(database, [{**line, "stage": "no stage"}])
+
+    report = verify(database)
+
+    assert len(report.orphans) == 1
+    assert report.orphans[0].endswith("no stage I")
+
+
 def test_database_error_interrupts(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fail(*args, **kwargs):
+    def fail(*args: Any, **kwargs: Any) -> NoReturn:
         raise OperationFailure("refused")
 
     monkeypatch.setattr(type(database[CHAPTERS_COLLECTION]), "find", fail)

@@ -19,7 +19,9 @@ def describe_error(error: Exception) -> str:
 
 
 def chapter_label(chapter: Mapping[str, Any]) -> str:
-    text_id = chapter.get("textId") or {}
+    text_id = chapter.get("textId")
+    if not isinstance(text_id, Mapping):
+        text_id = {}
     return (
         f"{chapter.get('_id')} ({text_id.get('genre')} "
         f"{text_id.get('category')}.{text_id.get('index')} "
@@ -41,11 +43,18 @@ def stored_lines(chapter: Mapping[str, Any]) -> List[Dict[str, Any]]:
     lines = chapter.get("lines")
     if not isinstance(lines, list):
         raise ChapterProblem("the chapter has no lines array")
+    for index, line in enumerate(lines):
+        if not isinstance(line, Mapping):
+            raise ChapterProblem(f"line {index} is not a document")
     return lines
 
 
+def chapter_id_document(chapter_id: ChapterId) -> Dict[str, Any]:
+    return cast(Dict[str, Any], ChapterIdSchema().dump(chapter_id))
+
+
 def expected_line_documents(chapter: Mapping[str, Any]) -> List[Dict[str, Any]]:
-    chapter_id = cast(Dict[str, Any], ChapterIdSchema().dump(chapter_id_of(chapter)))
+    chapter_id = chapter_id_document(chapter_id_of(chapter))
     return [
         {**chapter_id, LINE_INDEX: index, **line}
         for index, line in enumerate(stored_lines(chapter))

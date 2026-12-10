@@ -1,6 +1,8 @@
 import logging
 import runpy
 import sys
+from typing import List, Optional
+from unittest.mock import MagicMock
 
 import pytest
 from pymongo.database import Database
@@ -22,20 +24,26 @@ def use_database(monkeypatch: pytest.MonkeyPatch, database: Database) -> None:
 
 
 def test_get_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = MagicMock()
+    mongo_client = MagicMock(return_value=client)
+    monkeypatch.setattr(migrate, "MongoClient", mongo_client)
     monkeypatch.setenv("MONGODB_URI", "mongodb://127.0.0.1:1")
     monkeypatch.setenv("MONGODB_DB", "ebl-migration")
-    database = migrate.get_database()
-    assert database.name == "ebl-migration"
-    database.client.close()
+
+    assert migrate.get_database() is client.get_database.return_value
+    mongo_client.assert_called_once_with("mongodb://127.0.0.1:1")
+    client.get_database.assert_called_once_with("ebl-migration")
 
 
 @pytest.mark.parametrize("argv,apply", [([], False), (["--apply"], True)])
-def test_parse_arguments(argv, apply: bool) -> None:
+def test_parse_arguments(argv: Optional[List[str]], apply: bool) -> None:
     assert migrate.parse_arguments(argv).apply is apply
 
 
 def test_main_refuses_standalone_server(
-    database: Database, monkeypatch: pytest.MonkeyPatch, caplog
+    database: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     use_database(monkeypatch, database)
     if migrate.supports_transactions(database.client):
@@ -48,15 +56,19 @@ def test_main_refuses_standalone_server(
 
 
 def test_main_dry_run_then_apply(
-    transactional_database: Database, monkeypatch: pytest.MonkeyPatch, caplog
+    transactional_database: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO)
     use_database(monkeypatch, transactional_database)
     chapter = build_chapter_document("I", 2)
     insert_chapter(transactional_database, chapter)
+    existing = {**expected_line_documents(chapter)[0], "lineIndex": 7}
+    transactional_database[CHAPTER_LINES_COLLECTION].insert_one(dict(existing))
 
     assert migrate.main([]) == 0
-    assert find_line_documents(transactional_database) == []
+    assert find_line_documents(transactional_database) == [existing]
     assert "an --apply run replaces them" in caplog.text
 
     assert migrate.main(["--apply"]) == 0
@@ -114,12 +126,16 @@ def test_dry_run_result(
     assert migrate.migrate(database, False) is succeeded
 
 
-def test_dry_run_fails_on_backfill_problems(
-    database: Database, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "backfill_report",
+    [BackfillReport(failed={"a": "b"}), BackfillReport(vanished=1)],
+)
+def test_dry_run_fails_on_incomplete_backfill(
+    database: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    backfill_report: BackfillReport,
 ) -> None:
-    monkeypatch.setattr(
-        migrate, "backfill", lambda *args: BackfillReport(failed={"a": "b"})
-    )
+    monkeypatch.setattr(migrate, "backfill", lambda *args: backfill_report)
     monkeypatch.setattr(migrate, "verify", lambda *args: VerificationReport())
     assert migrate.migrate(database, False) is False
 

@@ -20,13 +20,16 @@ def run_backfill(database: Database, apply: bool) -> BackfillReport:
 
 
 def test_dry_run_counts_without_writing(transactional_database: Database) -> None:
-    insert_chapter(transactional_database, build_chapter_document("I", 2))
+    first = build_chapter_document("I", 2)
+    insert_chapter(transactional_database, first)
     insert_chapter(transactional_database, build_chapter_document("II", 3))
+    existing = {**expected_line_documents(first)[0], "lineIndex": 7}
+    transactional_database[CHAPTER_LINES_COLLECTION].insert_one(dict(existing))
 
     report = run_backfill(transactional_database, False)
 
     assert (report.chapters, report.replaced, report.lines) == (2, 2, 5)
-    assert find_line_documents(transactional_database) == []
+    assert find_line_documents(transactional_database) == [existing]
     assert PROGRESS_COLLECTION not in transactional_database.list_collection_names()
 
 
@@ -74,6 +77,11 @@ def test_unreadable_chapter_is_left_alone(
     broken = build_chapter_document("I", 1)
     broken["lines"][0] = {"number": "not a line"}
     broken_id = insert_chapter(transactional_database, broken)
+    existing = {
+        **expected_line_documents(build_chapter_document("I", 1))[0],
+        **{key: broken[key] for key in ("textId", "stage", "name")},
+    }
+    transactional_database[CHAPTER_LINES_COLLECTION].insert_one(dict(existing))
     insert_chapter(transactional_database, build_chapter_document("II", 1))
 
     report = run_backfill(transactional_database, apply)
@@ -84,6 +92,28 @@ def test_unreadable_chapter_is_left_alone(
     )
     assert "line 0 cannot be read" in report.problems[str(broken_id)]
     assert report.replaced == 1
+    assert [
+        line
+        for line in find_line_documents(transactional_database)
+        if line["name"] == "I"
+    ] == [existing]
+
+
+@pytest.mark.parametrize("method", ["done_ids", "chapter_ids"])
+def test_initial_read_failure_interrupts(
+    transactional_database: Database, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    def fail(self: Backfill) -> Any:
+        raise AutoReconnect("down")
+
+    monkeypatch.setattr(Backfill, method, fail)
+    report = run_backfill(transactional_database, True)
+
+    assert (report.interrupted, report.chapters, report.is_complete) == (
+        "AutoReconnect: down",
+        0,
+        False,
+    )
 
 
 class VanishingBackfill(Backfill):

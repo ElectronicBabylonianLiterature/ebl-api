@@ -1,4 +1,4 @@
-from typing import Any, List, Optional, Set
+from typing import Any, Dict, List, Mapping, Optional, Set
 
 from pymongo.client_session import ClientSession
 from pymongo.database import Database
@@ -44,8 +44,12 @@ class Backfill:
         self._progress.drop()
 
     def run(self, apply: bool) -> BackfillReport:
-        done = self.done_ids()
-        chapter_ids = self.chapter_ids()
+        try:
+            done = self.done_ids()
+            chapter_ids = self.chapter_ids()
+        except PyMongoError as error:
+            self._report.interrupted = describe_error(error)
+            return self._report
         self._report.chapters = len(chapter_ids)
         for chapter_id in chapter_ids:
             if chapter_id in done:
@@ -102,7 +106,7 @@ class Backfill:
 
         return run_in_transaction(self._database.client, replace)
 
-    def _documents(self, chapter: dict) -> list:
+    def _documents(self, chapter: Mapping[str, Any]) -> List[Dict[str, Any]]:
         try:
             return checked_line_documents(chapter)
         except ChapterProblem as problem:

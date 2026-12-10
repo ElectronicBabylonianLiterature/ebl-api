@@ -56,7 +56,7 @@ def migrate(database: Database, apply: bool) -> bool:
     verification = verify(database, apply)
     if apply:
         return finish(database, apply, backfill_report, verification)
-    return not backfill_report.has_problems and not (
+    return backfill_report.is_complete and not (
         verification.unreadable or verification.orphans or verification.interrupted
     )
 

@@ -27,7 +27,9 @@ def test_backfill_report_state(
 
 
 @pytest.mark.parametrize("apply,verb", [(True, "replaced"), (False, "would be")])
-def test_backfill_report_log(caplog, apply: bool, verb: str) -> None:
+def test_backfill_report_log(
+    caplog: pytest.LogCaptureFixture, apply: bool, verb: str
+) -> None:
     caplog.set_level(logging.INFO)
     BackfillReport(
         chapters=3,
@@ -45,7 +47,7 @@ def test_backfill_report_log(caplog, apply: bool, verb: str) -> None:
     assert "  c2: write error" in caplog.text
 
 
-def test_backfill_report_log_without_problems(caplog) -> None:
+def test_backfill_report_log_without_problems(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     BackfillReport().log(True)
     assert [record.levelname for record in caplog.records] == ["INFO"]
@@ -67,7 +69,7 @@ def test_verification_report_has_problems(
     assert report.has_problems is has_problems
 
 
-def test_verification_report_log_after_apply(caplog) -> None:
+def test_verification_report_log_after_apply(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     orphans = [f"orphan {number:02d}" for number in range(LISTED_ORPHANS + 1)]
     VerificationReport(
@@ -88,7 +90,7 @@ def test_verification_report_log_after_apply(caplog) -> None:
     assert orphans[LISTED_ORPHANS] not in caplog.text
 
 
-def test_verification_report_log_dry_run(caplog) -> None:
+def test_verification_report_log_dry_run(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     VerificationReport(chapters=1, mismatched={"c1": "differs"}).log(False)
     assert "1 chapters differ; an --apply run replaces them" in caplog.text
@@ -96,7 +98,9 @@ def test_verification_report_log_dry_run(caplog) -> None:
     assert all(record.levelname == "INFO" for record in caplog.records)
 
 
-def test_verification_report_log_dry_run_without_differences(caplog) -> None:
+def test_verification_report_log_dry_run_without_differences(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     caplog.set_level(logging.INFO)
     VerificationReport(chapters=1, matching=1).log(False)
     assert len(caplog.records) == 1

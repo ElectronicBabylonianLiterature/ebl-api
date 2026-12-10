@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from ebl.io.chapter_lines.documents import (
@@ -33,13 +35,26 @@ def test_chapter_label_without_text_id() -> None:
     assert chapter_label({"_id": "id"}) == "id (None None.None None None)"
 
 
+@pytest.mark.parametrize("text_id", ["L 1.1", ["L", 1, 1]])
+def test_chapter_label_with_malformed_text_id(text_id: Any) -> None:
+    assert chapter_label({"_id": "id", "textId": text_id, "name": "I"}) == (
+        "id (None None.None None I)"
+    )
+
+
+@pytest.mark.parametrize("line", [None, "line", ["number"]])
+def test_stored_lines_requires_documents(line: Any) -> None:
+    with pytest.raises(ChapterProblem, match="line 1 is not a document"):
+        stored_lines({"lines": [{}, line]})
+
+
 def test_chapter_id_of_invalid_chapter() -> None:
     with pytest.raises(ChapterProblem, match="invalid chapter id: ValidationError"):
         chapter_id_of({"stage": "Old Babylonian", "name": "I"})
 
 
 @pytest.mark.parametrize("lines", [None, {}, "lines"])
-def test_stored_lines_requires_array(lines) -> None:
+def test_stored_lines_requires_array(lines: Any) -> None:
     with pytest.raises(ChapterProblem, match="the chapter has no lines array"):
         stored_lines({"lines": lines})
 

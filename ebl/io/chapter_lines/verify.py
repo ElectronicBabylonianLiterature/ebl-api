@@ -1,8 +1,9 @@
-from typing import Any, Dict, List, Mapping, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Set
 
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
 
+from ebl.corpus.domain.chapter import ChapterId
 from ebl.corpus.infrastructure.chapter_lines import CHAPTER_ID_FIELDS, LINE_INDEX
 from ebl.corpus.infrastructure.queries import chapter_id_query
 from ebl.io.chapter_lines.documents import (
@@ -19,26 +20,38 @@ from ebl.transliteration.infrastructure.collections import (
     CHAPTERS_COLLECTION,
 )
 
-ChapterKey = Tuple[Any, ...]
 READ_BATCH_SIZE = 20
 
 
-def describe_difference(expected: List[Dict], actual: List[Dict]) -> str:
+def describe_difference(
+    expected: List[Dict[str, Any]], actual: List[Dict[str, Any]]
+) -> str:
     if len(actual) != len(expected):
         return f"{len(actual)} line documents, expected {len(expected)}"
     index = next(index for index, line in enumerate(expected) if actual[index] != line)
     return f"line {index} differs"
 
 
-def chapter_key(document: Mapping[str, Any]) -> ChapterKey:
-    text_id = document.get("textId") or {}
-    return (
-        text_id.get("genre"),
-        text_id.get("category"),
-        text_id.get("index"),
-        document.get("stage"),
-        document.get("name"),
-    )
+def chapter_key(document: Mapping[str, Any]) -> Optional[ChapterId]:
+    try:
+        return chapter_id_of(document)
+    except ChapterProblem:
+        return None
+
+
+def group_field(field: str) -> str:
+    return field.replace(".", "_")
+
+
+def group_document(group: Mapping[str, Any]) -> Dict[str, Any]:
+    return {
+        "textId": {
+            key: group.get(group_field(f"textId.{key}"))
+            for key in ("genre", "category", "index")
+        },
+        "stage": group.get("stage"),
+        "name": group.get("name"),
+    }
 
 
 class Verification:
@@ -55,13 +68,15 @@ class Verification:
             self._report.interrupted = describe_error(error)
         return self._report
 
-    def _check_chapters(self) -> Set[ChapterKey]:
-        keys = set()
+    def _check_chapters(self) -> Set[ChapterId]:
+        keys: Set[ChapterId] = set()
         for chapter in self._chapters.find(
             {}, CHAPTER_PROJECTION, batch_size=READ_BATCH_SIZE
         ):
             self._report.chapters += 1
-            keys.add(chapter_key(chapter))
+            key = chapter_key(chapter)
+            if key is not None:
+                keys.add(key)
             self._check_chapter(chapter)
         return keys
 
@@ -83,13 +98,13 @@ class Verification:
                 expected, actual
             )
 
-    def _find_orphans(self, keys: Set[ChapterKey]) -> List[str]:
+    def _find_orphans(self, keys: Set[ChapterId]) -> List[str]:
         groups = self._lines.aggregate(
             [
                 {
                     "$group": {
                         "_id": {
-                            field.replace(".", "_"): f"${field}"
+                            group_field(field): f"${field}"
                             for field in CHAPTER_ID_FIELDS
                         }
                     }
@@ -98,9 +113,11 @@ class Verification:
         )
         orphans = []
         for group in groups:
-            key = tuple(
-                group["_id"].get(field.replace(".", "_")) for field in CHAPTER_ID_FIELDS
-            )
-            if key not in keys:
-                orphans.append(" ".join(str(part) for part in key))
+            if chapter_key(group_document(group["_id"])) not in keys:
+                orphans.append(
+                    " ".join(
+                        str(group["_id"].get(group_field(field)))
+                        for field in CHAPTER_ID_FIELDS
+                    )
+                )
         return sorted(orphans)
