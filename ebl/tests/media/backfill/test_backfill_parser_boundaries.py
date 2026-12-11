@@ -31,6 +31,7 @@ SCAN = b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"
         b"\xff\xd8\xff\xc0\x00\x02",
         b"\xff\xd8\xff\xda\x00\x02",
         b"\xff\xd8",
+        b"\xff\xd8" + FRAME + b"\xff\xda\x00\x02",
         b"\xff\xd8" + FRAME + SCAN + b"entropy without terminator",
         b"\xff\xd8" + FRAME + SCAN + b"\xff",
         b"\xff\xd8" + SCAN + FRAME + SCAN + b"\xff\xd9",

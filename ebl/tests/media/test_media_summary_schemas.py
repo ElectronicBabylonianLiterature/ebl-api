@@ -75,12 +75,21 @@ def test_media_summary_for_copy_only_fragment_has_no_legacy_photo_flag() -> None
     }
 
 
-def test_media_summary_without_primary_keeps_legacy_thumbnail_path() -> None:
+def test_media_summary_without_primary_uses_fragment_scoped_thumbnail() -> None:
     photo = photo_media(associations=(association(sort_order=0, is_primary=False),))
 
     result = dump((photo,))
 
-    assert mapped(result["mediaSummary"]) == {"count": 1, "types": ["PHOTO"]}
+    assert mapped(result["mediaSummary"]) == {
+        "count": 1,
+        "types": ["PHOTO"],
+        "thumbnail": {
+            "url": f"/media/{DEFAULT_MEDIA_ID}/thumbnail/small?fragment=K.1",
+            "mimeType": "image/jpeg",
+            "width": 240,
+            "height": 180,
+        },
+    }
     assert result["hasPhoto"] is True
     assert result["thumbnailPath"] == LEGACY_THUMBNAIL_PATH
 
@@ -107,7 +116,27 @@ def test_media_summary_without_small_photo_thumbnail_omits_primary_thumbnail() -
         "id": DEFAULT_MEDIA_ID,
         "type": "PHOTO",
     }
+    assert "thumbnail" not in mapped(result["mediaSummary"])
     assert result["thumbnailPath"] == LEGACY_THUMBNAIL_PATH
+
+
+def test_media_summary_uses_first_ordered_thumbnail_if_primary_has_none() -> None:
+    primary = photo_media(
+        media_representations=representations(thumbnails=()),
+        associations=(association(sort_order=0, is_primary=True),),
+    )
+    earlier = copy_media(associations=(association(sort_order=1, is_primary=False),))
+    later = photo_media(
+        media_id_=SECOND_PHOTO_MEDIA_ID,
+        associations=(association(sort_order=2, is_primary=False),),
+    )
+
+    summary = mapped(dump((later, earlier, primary))["mediaSummary"])
+
+    assert summary["primary"] == {"id": DEFAULT_MEDIA_ID, "type": "PHOTO"}
+    assert mapped(summary["thumbnail"])["url"] == (
+        f"/media/{DEFAULT_COPY_MEDIA_ID}/thumbnail/small?fragment=K.1"
+    )
 
 
 def test_media_summary_never_promotes_medium_thumbnail_to_small() -> None:

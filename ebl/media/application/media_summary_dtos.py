@@ -36,19 +36,28 @@ class MediaSummaryDto:
     count: int
     types: Sequence[MediaType]
     primary: Optional[MediaSummaryPrimaryDto] = None
+    thumbnail: Optional[MediaRepresentationDto] = None
 
     @classmethod
     def of(cls, fragment_id: MuseumNumber, media: Sequence[Media]) -> "MediaSummaryDto":
         ordered_media = fragment_media_in_order(fragment_id, media)
-        primary = primary_media_for(fragment_id, ordered_media)
+        primary_media = primary_media_for(fragment_id, ordered_media)
+        primary = (
+            MediaSummaryPrimaryDto.of(fragment_id, primary_media)
+            if primary_media is not None
+            else None
+        )
+        thumbnail = None
+        if primary is None or primary.thumbnail is None:
+            for item in ordered_media:
+                thumbnail = _small_thumbnail_for(fragment_id, item)
+                if thumbnail is not None:
+                    break
         return cls(
             count=len(ordered_media),
             types=tuple(dict.fromkeys(item.type for item in ordered_media)),
-            primary=(
-                MediaSummaryPrimaryDto.of(fragment_id, primary)
-                if primary is not None
-                else None
-            ),
+            primary=primary,
+            thumbnail=thumbnail,
         )
 
 

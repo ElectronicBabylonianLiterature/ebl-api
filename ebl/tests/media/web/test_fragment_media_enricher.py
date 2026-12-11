@@ -4,9 +4,11 @@ from ebl.media.application.default_media_service import DefaultMediaService
 from ebl.media.domain import Media
 from ebl.media.web.fragment_media_enricher import FragmentMediaEnricher
 from ebl.tests.media.factories import (
+    DEFAULT_MEDIA_ID,
     association,
     copy_media,
     photo_media,
+    representations,
     stored_media_sequence,
 )
 from ebl.tests.media.in_memory_media import (
@@ -65,7 +67,10 @@ def test_new_photo_keeps_legacy_fields_absent() -> None:
 
 
 def test_original_only_nonprimary_media_remains_discoverable() -> None:
-    media = photo_media(associations=(association(is_primary=False),))
+    media = photo_media(
+        associations=(association(is_primary=False),),
+        media_representations=representations(thumbnails=()),
+    )
     result = enricher(media).enrich(DOCUMENT, NUMBER)
     assert result["mediaSummary"] == {"count": 1, "types": ["PHOTO"]}
     assert "hasPhoto" not in result
@@ -76,10 +81,16 @@ def test_page_reads_media_in_one_batch() -> None:
         def find_by_fragment(self, fragment_id: MuseumNumber) -> Sequence[Media]:
             raise AssertionError("Per-fragment read is not a batch.")
 
-    media = photo_media()
+    media = photo_media(associations=(association(is_primary=False),))
     service = DefaultMediaService(
         BatchRepository(stored_media_sequence(media)), InMemoryRepresentationStore()
     )
     result = FragmentMediaEnricher(service).enrich_rows([DOCUMENT, DOCUMENT])
     assert len(result) == 2
-    assert all(item["mediaSummary"]["count"] == 1 for item in result)
+    for item in result:
+        summary = item["mediaSummary"]
+        assert summary["count"] == 1
+        assert "primary" not in summary
+        assert summary["thumbnail"]["url"] == (
+            f"/media/{DEFAULT_MEDIA_ID}/thumbnail/small?fragment=K.1"
+        )

@@ -1,8 +1,14 @@
+from enum import Enum
 from typing import Mapping
 
 import attr
 
 from ebl.media.domain import MediaChecksum, MediaRepresentation
+
+
+class ExifCreditEncoding(str, Enum):
+    UTF8 = "utf-8"
+    LATIN1 = "latin-1"
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -11,6 +17,7 @@ class BackfillPolicy:
     map_attribution: bool = True
     max_file_size: int = 536_870_912
     max_pixels: int = 40_000_000
+    exif_credit_encoding: ExifCreditEncoding = ExifCreditEncoding.LATIN1
 
     def __attrs_post_init__(self) -> None:
         if (
@@ -25,6 +32,8 @@ class BackfillPolicy:
             raise ValueError("Migration byte limit must be between 1 and 536870912.")
         if type(self.max_pixels) is not int or not 1 <= self.max_pixels <= 40_000_000:
             raise ValueError("Migration pixel limit must be between 1 and 40000000.")
+        if not isinstance(self.exif_credit_encoding, ExifCreditEncoding):
+            raise ValueError("Unsupported EXIF credit encoding.")
 
     def document(self) -> dict:
         return {
@@ -33,6 +42,11 @@ class BackfillPolicy:
             "maxFileSize": self.max_file_size,
             "maxPixels": self.max_pixels,
             "primaryPolicy": "preserve",
+            **(
+                {}
+                if self.exif_credit_encoding is ExifCreditEncoding.LATIN1
+                else {"exifCreditEncoding": self.exif_credit_encoding.value}
+            ),
         }
 
     @classmethod
@@ -45,6 +59,9 @@ class BackfillPolicy:
                 document["mapAttribution"],
                 document["maxFileSize"],
                 document["maxPixels"],
+                ExifCreditEncoding(
+                    document.get("exifCreditEncoding", ExifCreditEncoding.LATIN1)
+                ),
             )
         except KeyError as error:
             raise ValueError("Migration policy is incomplete.") from error
