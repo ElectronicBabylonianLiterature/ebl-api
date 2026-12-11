@@ -1,10 +1,23 @@
 from typing import Sequence
 
+PHRASE_SEPARATORS = [
+    "Caesura",
+    "MetricalFootSeparator",
+    "EgyptianMetricalFeetSeparator",
+    "LineBreak",
+]
+
 
 def _stream_matches_phrase(pattern: Sequence[str], stream: str) -> dict:
     positions = {
         "$map": {
-            "input": {"$cond": [{"$isArray": stream}, stream, []]},
+            "input": {
+                "$filter": {
+                    "input": {"$cond": [{"$isArray": stream}, stream, []]},
+                    "as": "token",
+                    "cond": {"$not": [{"$in": ["$$token.type", PHRASE_SEPARATORS]}]},
+                }
+            },
             "as": "token",
             "in": {
                 "$cond": [
