@@ -1,3 +1,8 @@
+import base64
+import io
+
+from PIL import Image
+
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSign
 from ebl.fragmentarium.domain.annotation import (
     Geometry,
@@ -57,6 +62,14 @@ def test_annotation():
 def test_annotations():
     assert ANNOTATIONS.fragment_number == MUSEUM_NUMBER
     assert ANNOTATIONS.annotations == [ANNOTATION]
+
+
+def test_large_annotation_crop_fits_within_thumbnail_limit():
+    annotation = Annotation(Geometry(0.0, 0.0, 100.0, 100.0), DATA, CROPPED_SIGN)
+    with Image.new("RGB", (1000, 900)) as image:
+        data = annotation.crop_image(image)
+    with Image.open(io.BytesIO(base64.b64decode(data))) as thumbnail:
+        assert thumbnail.size == (800, 720)
 
 
 def test_annotations_from_bounding_box_predictions():

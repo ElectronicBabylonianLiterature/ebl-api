@@ -1,0 +1,38 @@
+{
+  "source_revision": "f96d8a17459ace3dcc7c0705e756eca280c968c1",
+  "lockfile_git_blob": "50d067a8923074a0d9f399cdb89ad66668507ab9",
+  "fixture_patch_sha256": "fdad1e65f7519d6308bb12b8015d5778b0a2dd7154053e49a6fd463ec2add479",
+  "runner_image": "sha256:cb7be6539670829bc49a0800c3055a311c6d4fb26bf3c87a68165411982cb31c",
+  "runner_distribution": "Ubuntu 24.04.5 LTS",
+  "docker_engine": "29.9.3",
+  "docker_vm_logical_cpus": 24,
+  "docker_vm_memory_bytes": 33541996544,
+  "host_cpu": "Intel Core i9-12900KF",
+  "interpreters": {
+    "cp311": "CPython 3.11.15",
+    "cp312": "CPython 3.12.3",
+    "pypy": "PyPy 7.3.23 / Python 3.11.15"
+  },
+  "caps": {
+    "logical_cpus_per_shard_and_replica": 4,
+    "pytest_memory_gib": 4,
+    "mongo_memory_gib": 5,
+    "mongo_nofile": 65536,
+    "mongo_wired_tiger_cache_gib": 2,
+    "mongo_cpython_data_tmpfs_gib": 6,
+    "covered_and_pypy_runner_scratch_tmpfs_gib": 2,
+    "buildkit_memory_gib": 8
+  },
+  "mongo_service_version": "7.0.48",
+  "mongo_helper_version": "8.0.4",
+  "mongo_min_snapshot_history_window_seconds": 0,
+  "mongo_service_image": "sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1",
+  "python_test_launcher": "pytest -x -n 2",
+  "coverage_version": "7.13.3",
+  "pytest_version": "9.0.3",
+  "pytest_xdist_version": "3.8.0",
+  "pytest_cov_version": "7.0.0",
+  "mongo_uri": "mongodb://localhost:27017/?replicaSet=ebl-test",
+  "mongo_database_prefix": "ebltest",
+  "ci": true
+}

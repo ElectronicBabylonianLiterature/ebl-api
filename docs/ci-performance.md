@@ -1,13 +1,14 @@
 # Backend CI performance
 
 CI runs the complete pytest suite on CPython 3.11, CPython 3.12 and
-PyPy 3.11 with two xdist workers per job. CPython 3.11 collects coverage
-for `ebl` and `scripts`. A successful covered run produces the normalized
-`coverage.xml` used by the existing Qlty upload. Keeping one covered lane
-reduces total runner work. The workflow can still take as long as its
-slowest test lane plus the Docker job.
+PyPy 3.11. The CPython lanes each use four shards, PyPy uses three, and
+each shard has two xdist workers. All workers see the same full collection
+before selecting whole modules. The existing per-interpreter checks reject
+failed or missing shards, missing workers and mismatched test identities.
+CPython 3.11 combines coverage from every successful shard into the
+normalized `coverage.xml` used by the existing Qlty upload.
 
-Both CPython jobs run their disposable MongoDB data directory on a capped
+Both CPython lanes run each disposable MongoDB data directory on a capped
 6 GiB `tmpfs` with an 8 GiB container limit and a 2 GiB WiredTiger cache. Each
 job uses a replica set and two pytest workers and reports filesystem usage
 and MongoDB peak memory when available. Delete a lane's `mongodb_tmpfs`
@@ -25,9 +26,11 @@ matrix entry to restore its disk-backed storage.
 - Docker reads BuildKit's `ebl-api-linux-amd64-v1` cache for the current UTC
   ISO week. The weekly rotation refreshes APT and other network inputs on
   the first build after rollover. A master push can export layers into that
-  scope. PR builds can read layers already available from master. Registry
-  login and image publication still require a master push and a successful
-  test matrix. PR builds are cold until master has populated the week's cache.
+  scope. PR builds start alongside testing and can read layers already
+  available from master. The existing Docker check requires a successful
+  PR build and test matrix. Registry login and image publication require a
+  master push and a successful test matrix. PR builds are cold until master
+  has populated the week's cache.
 
 Increment `pypy-packages-v1` in the workflow to discard the current PyPy
 cache generation. The lockfile, project dependency configuration, interpreter,
@@ -66,6 +69,9 @@ including 26,437 covered statements out of 26,800. Both replicas were fresh
 and used the same memory and cache limits. The RAM-backed MongoDB container
 peaked at 3.20 GiB. This was one full pair on Ubuntu 20.04. Hosted savings
 for this lane remain unmeasured.
+
+The [sharding pilot](reports/backend-ci-sharding-pilot/README.md) records
+the four/four/three measurements, correctness checks and rollout limits.
 
 ## Reproduce locally
 
@@ -146,6 +152,10 @@ done
 ```
 
 ## Rollback
+
+Revert the sharding pilot commit to restore the single test job per
+interpreter and the sequential Docker job. The earlier storage and package
+cache optimizations are in separate commits.
 
 Remove the PyPy cache steps or Docker cache inputs independently to revert
 caching. To restore coverage on CPython 3.12, set its `coverage` matrix field

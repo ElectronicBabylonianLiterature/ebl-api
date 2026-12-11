@@ -8,6 +8,7 @@ from unittest.mock import patch
 from ebl.atf_importer.application.atf_importer import AtfImporter
 from ebl.transliteration.domain.museum_number import MuseumNumber
 from ebl.transliteration.domain.text import TextLine
+from ebl.transliteration.domain.word_tokens import AbstractWord
 from ebl.tests.atf_importer.test_data.database_setup import populate_database_for_tests
 
 
@@ -78,7 +79,7 @@ def pytest_configure(config):
             "This should never happen. Tests aborted."
         )
 
-    if not final_db.startswith("ebltest_"):
+    if final_db is None or not final_db.startswith("ebltest_"):
         raise RuntimeError(
             f"CRITICAL SAFETY ERROR: Test database name '{final_db}' does not start with 'ebltest_'. "
             "All test databases must follow the naming convention 'ebltest_*'."
@@ -145,10 +146,10 @@ def pytest_unconfigure(config):
 
 
 @pytest.fixture(autouse=True)
-def patched_fragment_updater(fragment_updater):
+def patched_fragment_updater(request: pytest.FixtureRequest):
     with patch(
         "ebl.context.Context.get_fragment_updater",
-        return_value=fragment_updater,
+        side_effect=lambda: request.getfixturevalue("fragment_updater"),
     ):
         yield
 
@@ -237,6 +238,6 @@ def check_lemmatization(fragment_repository, museum_number, expected_lemmatizati
     lemmatization = [
         word.unique_lemma
         for word in text_lines[0]._content
-        if hasattr(word, "unique_lemma")
+        if isinstance(word, AbstractWord)
     ]
     assert lemmatization == expected_lemmatization

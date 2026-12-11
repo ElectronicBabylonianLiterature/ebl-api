@@ -1,0 +1,115 @@
+{
+  "target_seconds": 720,
+  "hosted_reference_seconds": 2479,
+  "local_lanes": {
+    "cp311": {
+      "trial": "cp311-full",
+      "pytest_range_seconds": [
+        615.3135013989995,
+        764.670785628
+      ],
+      "sum_pytest_seconds": 2722.362315837,
+      "full_local_baseline_seconds": 1507.4452881899997,
+      "savings_seconds": 742.7745025619997,
+      "savings_pct": 49.27372876357287,
+      "peak_pytest_rss_bytes": 1353584640,
+      "peak_mongo_cgroup_bytes": 1950859264,
+      "local_prereplica_and_dispatch_seconds": 777.5809154,
+      "items": 10302,
+      "baseline_outcome_parity": true,
+      "phase_records": 30905,
+      "junit_cases": 10303,
+      "junit_skips_including_xfails": 3,
+      "hosted_non_test_seconds_in_reference": 130,
+      "seconds_left_before_12min_at_local_test_rate": -174.67078562799998
+    },
+    "cp312": {
+      "trial": "cp312-full-v2",
+      "pytest_range_seconds": [
+        462.58670137399986,
+        579.6034537120004
+      ],
+      "sum_pytest_seconds": 2026.3215281470002,
+      "full_local_baseline_seconds": 1075.9794828500017,
+      "savings_seconds": 496.3760291380013,
+      "savings_pct": 46.13248087437734,
+      "peak_pytest_rss_bytes": 1375666176,
+      "peak_mongo_cgroup_bytes": 2255511552,
+      "local_prereplica_and_dispatch_seconds": 592.6806458,
+      "items": 10302,
+      "baseline_outcome_parity": true,
+      "phase_records": 30905,
+      "junit_cases": 10303,
+      "junit_skips_including_xfails": 3,
+      "hosted_non_test_seconds_in_reference": 110,
+      "seconds_left_before_12min_at_local_test_rate": 30.396546287999627
+    },
+    "pypy": {
+      "trial": "pypy-full",
+      "pytest_range_seconds": [
+        1269.0195438169994,
+        1392.2261396409995
+      ],
+      "sum_pytest_seconds": 3971.141872623999,
+      "full_local_baseline_seconds": null,
+      "savings_seconds": null,
+      "savings_pct": null,
+      "peak_pytest_rss_bytes": 3621859328,
+      "peak_mongo_cgroup_bytes": 1660084224,
+      "local_prereplica_and_dispatch_seconds": 1400.6293558,
+      "items": 10302,
+      "baseline_outcome_parity": null,
+      "phase_records": 30905,
+      "junit_cases": 10303,
+      "junit_skips_including_xfails": 3,
+      "hosted_non_test_seconds_in_reference": 112,
+      "seconds_left_before_12min_at_local_test_rate": -784.2261396409995
+    }
+  },
+  "local_docker_cacheonly_seconds": 174.8323709,
+  "coverage": {
+    "baseline_file_count": 687,
+    "combined_file_count": 687,
+    "files_only_baseline": [],
+    "files_only_combined": [],
+    "baseline_covered": 26437,
+    "combined_covered": 26436,
+    "different_locations": {
+      "ebl/fragmentarium/domain/annotation.py": {
+        "78": [
+          [
+            true,
+            null,
+            null
+          ],
+          [
+            false,
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    "exact_line_and_branch_parity": false,
+    "exact_raw_parity": false,
+    "raw_different_files": [
+      "ebl/fragmentarium/domain/annotation.py"
+    ]
+  },
+  "coverage_with_separate_thumbnail_regression": {
+    "baseline_file_count": 687,
+    "combined_file_count": 687,
+    "files_only_baseline": [],
+    "files_only_combined": [],
+    "baseline_covered": 26437,
+    "combined_covered": 26437,
+    "different_locations": {},
+    "exact_line_and_branch_parity": true,
+    "exact_raw_parity": true,
+    "raw_different_files": []
+  },
+  "zero_queue_scenario": {
+    "assumption": "Local pytest rates plus historical non-test job overhead, excluding artifact gates and runner queue.",
+    "seconds": 1504.2261396409995
+  }
+}
