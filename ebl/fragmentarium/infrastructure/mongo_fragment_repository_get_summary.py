@@ -1,6 +1,10 @@
 from typing import Any, Dict, Iterator, Optional, Sequence, Union, cast
 
 from ebl.errors import NotFoundError
+from ebl.fragmentarium.infrastructure.fragment_preview_projection import (
+    preview_lines_projection,
+)
+from ebl.transliteration.application.line_schemas import TextLineSchema
 from ebl.fragmentarium.application.fragment_query_preview import (
     matching_line_preview_of_data,
 )
@@ -60,13 +64,21 @@ def load_query_result(cursor: Iterator) -> QueryResult:
 
 class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
     def _find_fragment_query_summary_data(
-        self, fragment_ids: Sequence[Any]
+        self, items: Sequence[dict]
     ) -> Dict[Any, dict]:
         return {
             fragment["_id"]: fragment
-            for fragment in self._fragments.find_many(
-                {"_id": {"$in": list(fragment_ids)}},
-                projection=FRAGMENT_QUERY_SUMMARY_PROJECTION,
+            for fragment in self._fragments.aggregate(
+                [
+                    {"$match": {"_id": {"$in": [item["_id"] for item in items]}}},
+                    {
+                        "$project": {
+                            **FRAGMENT_QUERY_SUMMARY_PROJECTION,
+                            "text.lines": preview_lines_projection(items),
+                        }
+                    },
+                ],
+                collation={"locale": "simple"},
             )
         }
 
@@ -91,6 +103,7 @@ class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
         item: dict,
         fragments_by_id: Dict[Any, dict],
         photo_filenames: Sequence[str],
+        schema: TextLineSchema | None = None,
     ) -> dict:
         fragment = fragments_by_id.get(item["_id"])
         if fragment is None:
@@ -120,7 +133,7 @@ class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
             "dossiers": fragment.get("dossiers", []),
             "matchingLines": matching_lines,
             "matchingLinePreview": matching_line_preview_of_data(
-                fragment.get("text") or {}, matching_lines
+                fragment.get("text") or {}, matching_lines, schema
             ),
             "matchCount": item.get("matchCount", 0),
             "hasPhoto": fragment_photo_filename(museum_number) in photo_filenames,
@@ -131,8 +144,12 @@ class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
             return FragmentQueryResult.create_empty()
 
         items = data.get("items", [])
-        fragment_ids = [item["_id"] for item in items]
-        fragments_by_id = self._find_fragment_query_summary_data(fragment_ids)
+        fragments_by_id = self._find_fragment_query_summary_data(items)
+        schema = (
+            TextLineSchema()
+            if any(item.get("matchingLines") for item in items)
+            else None
+        )
         photo_filenames = self._find_fragment_query_photo_filenames(items)
         return cast(
             FragmentQueryResult,
@@ -140,7 +157,7 @@ class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
                 {
                     "items": [
                         self._hydrate_fragment_query_item(
-                            item, fragments_by_id, photo_filenames
+                            item, fragments_by_id, photo_filenames, schema
                         )
                         for item in items
                     ],

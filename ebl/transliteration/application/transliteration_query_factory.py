@@ -8,12 +8,13 @@ from ebl.transliteration.application.signs_visitor import SignsVisitor
 
 class TransliterationQueryFactory:
     def __init__(self, sign_repository: SignRepository) -> None:
-        self.visitor = SignsVisitor(sign_repository)
+        self._sign_repository = sign_repository
 
     @staticmethod
     def create_empty() -> TransliterationQuery:
         return TransliterationQueryEmpty()
 
     def create(self, string: str) -> TransliterationQuery:
-        query = TransliterationQuery(string=string, visitor=self.visitor)
-        return query
+        return TransliterationQuery(
+            string=string, visitor=SignsVisitor(self._sign_repository)
+        )
