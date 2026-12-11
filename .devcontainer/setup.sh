@@ -24,6 +24,8 @@ else
     echo "MongoDB already installed, skipping..."
 fi
 
+bash .devcontainer/install-jpeg-decoder.sh
+
 echo "Verifying go-task installation..."
 # go-task is installed via devcontainer feature
 if ! command -v task &> /dev/null; then
@@ -83,6 +85,8 @@ if ! poetry install --no-root --with dev; then
     echo "Check the output above for errors."
     exit 1
 fi
+
+poetry run python -m scripts.verify_pillow_codecs
 
 # Verify critical tools are installed
 echo ""

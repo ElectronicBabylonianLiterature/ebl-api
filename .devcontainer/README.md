@@ -108,8 +108,15 @@ Edit `.env` directly with your actual credentials.
 
 1. **MongoDB 4.4** - Database server
 2. **Rust** - Required for building libcst (pyre-check dependency)
-3. **Python dependencies** - All project dependencies via
+3. **libjpeg-turbo 3.2.1** - The checksum-pinned upstream package supplies
+   the bounded JPEG validator on amd64 and arm64. Setup exercises a valid
+   JPEG with the same decoder options used by the API.
+4. **Python dependencies** - All project dependencies via
    `poetry install --no-root --with dev`
+
+In an existing Codespace or dev container, run
+`bash .devcontainer/install-jpeg-decoder.sh` from the repository root or
+rebuild the container to install the supported JPEG decoder.
 
 ## MongoDB
 

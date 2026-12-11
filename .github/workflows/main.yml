@@ -66,7 +66,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl libssl-dev proj-bin libproj-dev
+          sudo apt-get install -y curl libssl-dev proj-bin libproj-dev libjpeg-turbo-progs
 
       - name: Install Rust
         run: |
@@ -92,7 +92,7 @@ jobs:
           done
 
       - name: Verify supported Pillow codecs
-        run: poetry run python scripts/verify_pillow_codecs.py
+        run: poetry run python -m scripts.verify_pillow_codecs
 
       - name: Lint
         if: success() || steps.install.outcome == 'success'

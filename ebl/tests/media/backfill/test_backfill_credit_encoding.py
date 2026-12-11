@@ -2,12 +2,13 @@ import json
 from collections.abc import Callable
 from io import StringIO
 from pathlib import Path
+from typing import cast
 
 import pytest
 from PIL import Image
 from pymongo.database import Database
 
-from ebl.media.application.backfill_plan import BackfillPolicy
+from ebl.media.application.backfill_plan import BackfillPolicy, ExifCreditEncoding
 from ebl.tests.media.backfill.conftest import image_bytes
 from ebl.tests.media.backfill.test_backfill_cli import captured_main, command
 
@@ -78,3 +79,8 @@ def test_refuses_unknown_encoding_in_plan_policy() -> None:
         BackfillPolicy.of(
             dict(BackfillPolicy().document(), exifCreditEncoding="unknown")
         )
+
+
+def test_refuses_string_encoding_in_direct_policy() -> None:
+    with pytest.raises(ValueError, match="Unsupported EXIF credit encoding"):
+        BackfillPolicy(exif_credit_encoding=cast(ExifCreditEncoding, "utf-8"))
