@@ -15,6 +15,7 @@ concurrency:
 
 env:
   PIPENV_VENV_IN_PROJECT: 1
+  PYTEST_WORKERS: "2"
   SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
   PYMONGOIM__MONGO_VERSION: 7.0
   PYMONGOIM__OPERATING_SYSTEM: ubuntu
@@ -28,32 +29,114 @@ env:
   SENTRY_ENVIRONMENT: test
 
 jobs:
-  test:
+  test_shards:
     if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-24.04
+    env:
+      PIP_VERSION: "26.2.1"
+      POETRY_VERSION: "2.4.1"
     strategy:
+      fail-fast: false
       matrix:
         include:
           - python-version: "3.11"
             check_name: "3.11"
+            coverage: true
+            mongodb_tmpfs: true
+            shard: 1
+            shard_count: 4
+            profile: "cp311.json"
+          - python-version: "3.11"
+            check_name: "3.11"
+            coverage: true
+            mongodb_tmpfs: true
+            shard: 2
+            shard_count: 4
+            profile: "cp311.json"
+          - python-version: "3.11"
+            check_name: "3.11"
+            coverage: true
+            mongodb_tmpfs: true
+            shard: 3
+            shard_count: 4
+            profile: "cp311.json"
+          - python-version: "3.11"
+            check_name: "3.11"
+            coverage: true
+            mongodb_tmpfs: true
+            shard: 4
+            shard_count: 4
+            profile: "cp311.json"
           - python-version: "3.12"
             check_name: "3.12"
-          # PyPy 7.3.23 is pinned for pp73 wheels; PyPy 8 uses pp80.
-          # Upgrade tracking: https://github.com/ElectronicBabylonianLiterature/ebl-api/issues/772
+            coverage: false
+            mongodb_tmpfs: true
+            shard: 1
+            shard_count: 4
+            profile: "cp312.json"
+          - python-version: "3.12"
+            check_name: "3.12"
+            coverage: false
+            mongodb_tmpfs: true
+            shard: 2
+            shard_count: 4
+            profile: "cp312.json"
+          - python-version: "3.12"
+            check_name: "3.12"
+            coverage: false
+            mongodb_tmpfs: true
+            shard: 3
+            shard_count: 4
+            profile: "cp312.json"
+          - python-version: "3.12"
+            check_name: "3.12"
+            coverage: false
+            mongodb_tmpfs: true
+            shard: 4
+            shard_count: 4
+            profile: "cp312.json"
           - python-version: "pypy3.11-v7.3.23"
             check_name: "pypy-3.11"
-    name: Test Python ${{ matrix.check_name }}
+            coverage: false
+            mongodb_tmpfs: false
+            shard: 1
+            shard_count: 3
+            profile: "cp312.json"
+          - python-version: "pypy3.11-v7.3.23"
+            check_name: "pypy-3.11"
+            coverage: false
+            mongodb_tmpfs: false
+            shard: 2
+            shard_count: 3
+            profile: "cp312.json"
+          - python-version: "pypy3.11-v7.3.23"
+            check_name: "pypy-3.11"
+            coverage: false
+            mongodb_tmpfs: false
+            shard: 3
+            shard_count: 3
+            profile: "cp312.json"
+    name: Test shard ${{ matrix.check_name }} ${{ matrix.shard }}/${{ matrix.shard_count }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Start MongoDB replica set
+        env:
+          MONGODB_TMPFS: ${{ matrix.mongodb_tmpfs }}
         run: |
+          storage_options=()
+          cache_options=()
+          if [[ "$MONGODB_TMPFS" == true ]]; then
+            storage_options=(--tmpfs /data/db:rw,size=6g --memory 8g)
+            cache_options=(--wiredTigerCacheSizeGB 2)
+          fi
           # Tests drop disposable databases; retain active snapshots only.
           docker run --detach --name ebl-test-mongodb --publish 27017:27017 \
             --ulimit nofile=65536:65536 \
+            "${storage_options[@]}" \
             mongo:7.0 --replSet ebl-test --bind_ip_all \
-            --setParameter minSnapshotHistoryWindowInSeconds=0
+            --setParameter minSnapshotHistoryWindowInSeconds=0 "${cache_options[@]}"
           timeout 60 bash -c 'until docker exec ebl-test-mongodb mongosh --quiet --eval "db.adminCommand({ping: 1})" >/dev/null 2>&1; do sleep 1; done'
           docker exec ebl-test-mongodb mongosh --quiet --eval \
             'rs.initiate({_id: "ebl-test", members: [{_id: 0, host: "localhost:27017"}]})'
@@ -77,11 +160,44 @@ jobs:
         if: ${{ startsWith(matrix.python-version, 'pypy') }}
         run: sudo apt-get install -y libjpeg-dev zlib1g-dev libwebp-dev
 
+      - name: Identify PyPy package cache
+        id: pypy_cache
+        if: ${{ startsWith(matrix.python-version, 'pypy') }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          fingerprint_file="$RUNNER_TEMP/ebl-pypy-fingerprint"
+          {
+            . /etc/os-release
+            printf '%s\n' "$ID" "$VERSION_ID"
+            python -c 'import sys, sysconfig; print(sys.version); print(sysconfig.get_config_var("SOABI"))'
+            dpkg-query -W -f='${binary:Package}=${Version}\n' \
+              libc6 libssl-dev libproj-dev libjpeg-turbo8-dev zlib1g-dev libwebp-dev
+            cc --version
+            "$HOME/.cargo/bin/rustc" -vV
+          } > "$fingerprint_file"
+          fingerprint=$(sha256sum "$fingerprint_file")
+          echo "fingerprint=${fingerprint%% *}" >> "$GITHUB_OUTPUT"
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/ebl-pypy-packages/pip" >> "$GITHUB_ENV"
+          echo "POETRY_CACHE_DIR=$RUNNER_TEMP/ebl-pypy-packages/poetry" >> "$GITHUB_ENV"
+
+      - name: Restore PyPy package cache
+        id: restore_pypy_cache
+        if: steps.pypy_cache.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ${{ runner.temp }}/ebl-pypy-packages/pip
+            ${{ runner.temp }}/ebl-pypy-packages/poetry/artifacts
+            ${{ runner.temp }}/ebl-pypy-packages/poetry/cache
+          key: pypy-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.python-version }}-pip${{ env.PIP_VERSION }}-poetry${{ env.POETRY_VERSION }}-${{ steps.pypy_cache.outputs.fingerprint }}-${{ hashFiles('poetry.lock', 'pyproject.toml', 'poetry.toml') }}
+
       - name: Install Python Dependencies
         id: install
         run: |
-          python -m pip install "pip==26.2.1"
-          python -m pip install --retries 10 --timeout 100 "poetry==2.4.1"
+          python -m pip install "pip==$PIP_VERSION"
+          python -m pip install --retries 10 --timeout 100 "poetry==$POETRY_VERSION"
           # Retry the full install when PyPI truncates a download mid-stream.
           for attempt in 1 2 3; do
             poetry install --no-root --with dev && break
@@ -94,32 +210,69 @@ jobs:
       - name: Verify supported Pillow codecs
         run: poetry run python -m scripts.verify_pillow_codecs
 
+      - name: Verify PyPy and Pillow ABI
+        if: ${{ startsWith(matrix.python-version, 'pypy') }}
+        run: |
+          poetry run python - <<'PY'
+          import platform
+          import sysconfig
+          from pathlib import Path
+
+          from PIL import Image
+
+          if platform.python_implementation() != "PyPy":
+              raise SystemExit("Expected a PyPy project interpreter")
+          extension_suffix = sysconfig.get_config_var("EXT_SUFFIX")
+          extension_name = Path(Image.core.__file__).name
+          if not extension_suffix or not extension_name.endswith(extension_suffix):
+              raise SystemExit(f"Pillow extension {extension_name} does not match {extension_suffix}")
+          print(f"{platform.python_implementation()} {platform.python_version()}: {extension_name}")
+          PY
+
+      - name: Save PyPy package cache
+        if: matrix.shard == 1 && steps.restore_pypy_cache.outcome == 'success' && steps.restore_pypy_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ${{ runner.temp }}/ebl-pypy-packages/pip
+            ${{ runner.temp }}/ebl-pypy-packages/poetry/artifacts
+            ${{ runner.temp }}/ebl-pypy-packages/poetry/cache
+          key: ${{ steps.restore_pypy_cache.outputs.cache-primary-key }}
+
       - name: Lint
-        if: success() || steps.install.outcome == 'success'
+        if: matrix.shard == 1 && (success() || steps.install.outcome == 'success')
         run: poetry run ruff check ebl scripts
 
       - name: Code Style
-        if: success() || steps.install.outcome == 'success'
+        if: matrix.shard == 1 && (success() || steps.install.outcome == 'success')
         run: poetry run ruff format --check ebl scripts
 
       - name: Type Check
-        if: ${{ !startsWith(matrix.python-version, 'pypy') && (success() || steps.install.outcome == 'success') }}
+        if: ${{ matrix.shard == 1 && !startsWith(matrix.python-version, 'pypy') && (success() || steps.install.outcome == 'success') }}
         run: poetry run pyre check
 
       - name: Download Test Resources
         run: poetry run python -m ebl.tests.downloader
 
-      - name: Unit Tests
-        if: ${{ startsWith(matrix.python-version, 'pypy') }}
+      - name: Run pytest shard
         env:
           MONGODB_URI: mongodb://localhost:27017
-        run: poetry run pytest -x -n 2
-
-      - name: Unit Tests with Coverage
-        if: ${{ !startsWith(matrix.python-version, 'pypy') }}
-        env:
-          MONGODB_URI: mongodb://localhost:27017
-        run: poetry run pytest --cov=ebl --cov=scripts --cov-report term --cov-report xml -x -n auto
+          SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ matrix.shard_count }}
+          SHARD_COVERAGE: ${{ matrix.coverage }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          output="$RUNNER_TEMP/ebl-shard"
+          coverage_options=()
+          export COVERAGE_FILE="$output/.coverage"
+          if [[ "$SHARD_COVERAGE" == true ]]; then
+            coverage_options=(--cov=ebl --cov=scripts --cov-report=)
+          fi
+          poetry run python -m pytest -x -n "$PYTEST_WORKERS" --max-worker-restart=0 \
+            -p scripts.ci_shards --ci-shard "$SHARD" --ci-shard-count "$SHARD_COUNT" \
+            --ci-shard-profile "scripts/ci_profiles/$PROFILE" --ci-shard-output "$output" \
+            --junitxml="$output/junit.xml" "${coverage_options[@]}"
 
       - name: Diagnose MongoDB test failures
         if: failure()
@@ -129,38 +282,155 @@ jobs:
           docker exec ebl-test-mongodb sh -c \
             'grep "Max open files" /proc/1/limits && find /proc/1/fd -mindepth 1 -maxdepth 1 | wc -l' || true
           docker logs --tail 100 ebl-test-mongodb || true
-      - name: Normalize coverage paths
-        if: ${{ !startsWith(matrix.python-version, 'pypy') }}
-        run: >-
-          poetry run python -c 'import coverage; report = coverage.Coverage(source=["."]);
-          report.load(); report.xml_report(include=["ebl/*", "scripts/*"])'
+
+      - name: Report MongoDB test storage usage
+        if: ${{ !cancelled() && matrix.mongodb_tmpfs }}
+        run: |
+          docker exec ebl-test-mongodb sh -c \
+            'df -h /data/db; test ! -r /sys/fs/cgroup/memory.peak || cat /sys/fs/cgroup/memory.peak' || true
+
+      - name: Upload shard evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shard-${{ matrix.check_name }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/ebl-shard/execution.json
+            ${{ runner.temp }}/ebl-shard/selection-*.json
+            ${{ runner.temp }}/ebl-shard/junit.xml
+            ${{ runner.temp }}/ebl-shard/.coverage
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+
+  test:
+    if: ${{ always() && !cancelled() && (github.event.action != 'edited' || github.event.changes.base != null) }}
+    needs: [test_shards]
+    runs-on: ubuntu-24.04
+    name: Test Python ${{ matrix.check_name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check_name: "3.11"
+            shard_count: 4
+            coverage: true
+          - check_name: "3.12"
+            shard_count: 4
+            coverage: false
+          - check_name: "pypy-3.11"
+            shard_count: 3
+            coverage: false
+    steps:
+      - name: Require all test shards to succeed
+        env:
+          RESULT: ${{ needs.test_shards.result }}
+        run: test "$RESULT" = success
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: ${{ runner.temp }}/shard-data
+          pattern: shard-${{ matrix.check_name }}-*
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.coverage
+        with:
+          python-version: "3.11"
+
+      - name: Verify shard completion and combine authoritative coverage
+        id: normalize_coverage
+        env:
+          ARTIFACT_ROOT: ${{ runner.temp }}/shard-data
+          LANE: ${{ matrix.check_name }}
+          SHARD_COUNT: ${{ matrix.shard_count }}
+          SHARD_COVERAGE: ${{ matrix.coverage }}
+        run: |
+          coverage_options=()
+          if [[ "$SHARD_COVERAGE" == true ]]; then
+            version=$(python3 -c 'import tomllib; data=tomllib.load(open("poetry.lock", "rb")); print(next(package["version"] for package in data["package"] if package["name"] == "coverage"))')
+            python3 -m pip install "coverage==$version"
+            coverage_options=(--coverage-output coverage.xml)
+          fi
+          python3 -m scripts.verify_ci_shards "$ARTIFACT_ROOT" "$LANE" "$SHARD_COUNT" "$GITHUB_SHA" \
+            --workers "$PYTEST_WORKERS" "${coverage_options[@]}"
 
       - uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
-        if: ${{ !startsWith(matrix.python-version, 'pypy') }}
+        if: matrix.coverage && steps.normalize_coverage.outcome == 'success'
         with:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
           files: coverage.xml
 
-  docker:
-    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}
-    needs: [test]
+
+  docker_pr:
+    name: Docker build (PR)
+    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Select weekly Docker cache scope
+        id: docker_cache
+        run: echo "scope=ebl-api-linux-amd64-v1-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          push: false
+          cache-from: type=gha,scope=${{ steps.docker_cache.outputs.scope }}
+          tags: |
+            ebl.badw.de/ebl-api:master
+            ${{format('ebl.badw.de/ebl-api:master.{0}', github.run_number)}}
+
+  docker:
+    if: >-
+      always() &&
+      !cancelled() &&
+      ((github.event_name == 'pull_request' &&
+      (github.event.action != 'edited' || github.event.changes.base != null)) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/master'))
+    needs: [test, docker_pr]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require successful validation
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+          PR_BUILD_RESULT: ${{ needs.docker_pr.result }}
+        run: |
+          test "$TEST_RESULT" = success
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$PR_BUILD_RESULT" = success
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         with:
           registry: ebl.badw.de
           username: ${{ secrets.EBL_REGISTRY_USERNAME }}
           password: ${{ secrets.EBL_REGISTRY_PASSWORD }}
 
+      - name: Select weekly Docker cache scope
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        id: docker_cache
+        run: echo "scope=ebl-api-linux-amd64-v1-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
       - id: docker_build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          push: true
+          cache-from: type=gha,scope=${{ steps.docker_cache.outputs.scope }}
+          cache-to: type=gha,scope=${{ steps.docker_cache.outputs.scope }},mode=max,ignore-error=true
           tags: |
             ebl.badw.de/ebl-api:master
             ${{format('ebl.badw.de/ebl-api:master.{0}', github.run_number)}}
