@@ -1,6 +1,11 @@
 from typing import Sequence
 
-PHRASE_SEPARATORS = ["Caesura", "MetricalFootSeparator", "LineBreak"]
+PHRASE_SEPARATORS = [
+    "Caesura",
+    "MetricalFootSeparator",
+    "EgyptianMetricalFeetSeparator",
+    "LineBreak",
+]
 
 
 def _stream_matches_phrase(pattern: Sequence[str], stream: str) -> dict:

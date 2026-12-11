@@ -75,7 +75,10 @@ def variant(reconstruction: list[dict], *manuscripts: list[dict]) -> dict:
     }
 
 
-@pytest.mark.parametrize("separator", ["Caesura", "MetricalFootSeparator", "LineBreak"])
+@pytest.mark.parametrize(
+    "separator",
+    ["Caesura", "MetricalFootSeparator", "EgyptianMetricalFeetSeparator", "LineBreak"],
+)
 def test_phrase_matches_across_separators_without_skipping_unlemmatized_words(
     database: Database, separator: str
 ) -> None:
