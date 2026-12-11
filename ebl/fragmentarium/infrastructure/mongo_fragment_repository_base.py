@@ -15,6 +15,7 @@ class MongoFragmentRepositoryBase(FragmentRepository):
     def __init__(
         self, database: Database, provenance_service: ProvenanceService
     ) -> None:
+        self._fragment_collection = database[FRAGMENTS_COLLECTION]
         self._fragments = MongoCollection(database, FRAGMENTS_COLLECTION)
         self._joins = MongoCollection(database, JOINS_COLLECTION)
         self._photo_files = MongoCollection(database, "photos.files")

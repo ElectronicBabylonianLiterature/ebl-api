@@ -1,7 +1,12 @@
 from typing import Optional, Sequence, Union, cast
 
 from marshmallow import EXCLUDE
-from pymongo.collation import Collation
+from ebl.fragmentarium.infrastructure.canonical_signs import (
+    FIELD,
+    REVISION,
+    QUERY_COLLATION as FRAGMENT_QUERY_COLLATION,
+    candidate_stages,
+)
 
 from ebl.common.domain.scopes import Scope
 from ebl.common.query.query_result import QueryResult, AfORegisterToFragmentQueryResult
@@ -39,10 +44,6 @@ from ebl.transliteration.infrastructure.queries import query_number_is
 from ebl.bibliography.application.reference_documents import hydrate_reference_documents
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository_get_extended import (
     MongoFragmentRepositoryGetExtended,
-)
-
-FRAGMENT_QUERY_COLLATION = Collation(
-    locale="en", numericOrdering=True, alternate="shifted"
 )
 
 
@@ -133,9 +134,14 @@ class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
     ) -> Union[QueryResult, FragmentQueryResult]:
         cursor = (
             self._fragments.aggregate(
-                PatternMatcher(
-                    query, self._provenance_service, user_scopes
-                ).build_pipeline(),
+                [
+                    *candidate_stages(
+                        self._fragment_collection, query.get("transliteration", ())
+                    ),
+                    *PatternMatcher(
+                        query, self._provenance_service, user_scopes
+                    ).build_pipeline(),
+                ],
                 collation=FRAGMENT_QUERY_COLLATION,
                 allowDiskUse=True,
             )
@@ -188,6 +194,8 @@ class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
                 },
                 {
                     "$project": {
+                        FIELD: 0,
+                        REVISION: 0,
                         "folios": 0,
                         "lineToVec": 0,
                         "authorizedScops": 0,

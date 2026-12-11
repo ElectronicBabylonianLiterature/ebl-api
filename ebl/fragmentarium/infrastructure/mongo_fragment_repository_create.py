@@ -1,5 +1,6 @@
 from typing import Sequence, cast
 
+from ebl.fragmentarium.infrastructure.canonical_signs import stored_with_signs
 from ebl.fragmentarium.domain.fragment import Fragment
 from ebl.fragmentarium.domain.joins import Join
 from ebl.fragmentarium.application.joins_schema import JoinSchema
@@ -18,7 +19,7 @@ class MongoFragmentRepositoryCreate(MongoFragmentRepositoryBase):
         return self._fragments.insert_one(
             {
                 "_id": str(fragment.number),
-                **document,
+                **stored_with_signs(document),
                 **({} if sort_key is None else {"_sortKey": sort_key}),
             }
         )
@@ -27,7 +28,10 @@ class MongoFragmentRepositoryCreate(MongoFragmentRepositoryBase):
         schema = self._schema(exclude=["joins"])
         with storage_serialization():
             documents = [
-                {"_id": str(fragment.number), **cast(dict, schema.dump(fragment))}
+                {
+                    "_id": str(fragment.number),
+                    **stored_with_signs(cast(dict, schema.dump(fragment))),
+                }
                 for fragment in fragments
             ]
         return self._fragments.insert_many(documents)
