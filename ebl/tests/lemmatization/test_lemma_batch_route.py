@@ -116,7 +116,6 @@ def test_batch_of_one_word_equals_the_single_search(
             [query for query in QUERIES if not query[1]],
             [("fragments", "aggregate"), ("words", "aggregate")],
         ),
-        ([("absent", True)], [("fragments", "aggregate"), ("words", "aggregate")]),
     ],
 )
 def test_batch_queries_the_database_once_per_flag_and_once_for_the_dictionary(
@@ -130,6 +129,18 @@ def test_batch_queries_the_database_once_per_flag_and_once_for_the_dictionary(
 
     assert result.status == falcon.HTTP_OK
     assert recorded_queries == expected
+
+
+def test_batch_without_candidates_skips_dictionary_lookup(
+    client: testing.TestClient,
+    seeded_lemmas: None,
+    recorded_queries: List[RecordedQuery],
+) -> None:
+    result = post_batch(client, create_body([("absent", True)]))
+
+    assert result.status == falcon.HTTP_OK
+    assert result.json == [{"word": "absent", "isNormalized": True, "lemmas": []}]
+    assert recorded_queries == [("fragments", "aggregate")]
 
 
 def test_batch_of_the_maximum_size(

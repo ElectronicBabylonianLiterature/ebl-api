@@ -1,76 +1,15 @@
 from typing import Sequence, Optional
-
-from ebl.changelog import Changelog
 from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
 from ebl.dictionary.infrastructure.akkadian_sort import create_mongo_sort_key
+from ebl.dictionary.infrastructure.mongo_word_writer import MongoWordWriter
+from ebl.dictionary.infrastructure.lemma_search_pipeline import (
+    create_lemma_search_pipeline,
+)
 from ebl.mongo_collection import MongoCollection
 from ebl.common.query.query_collation import CollatedFieldQuery
 
 COLLECTION = "words"
-LEMMA_SEARCH_LIMIT = 15
-
-
-def _create_substring_expression(query, _input):
-    return {
-        "$eq": [
-            {
-                "$substrCP": [
-                    {
-                        "$reduce": {
-                            "input": _input,
-                            "initialValue": "",
-                            "in": {"$concat": ["$$value", "$$this", " "]},
-                        }
-                    },
-                    0,
-                    len(query),
-                ]
-            },
-            query,
-        ]
-    }
-
-
-def _create_lemma_search_pipeline(query):
-    return [
-        {
-            "$match": {
-                "$or": [
-                    {"$expr": _create_substring_expression(query, "$lemma")},
-                    {
-                        "$expr": {
-                            "$anyElementTrue": {
-                                "$map": {
-                                    "input": "$forms",
-                                    "as": "form",
-                                    "in": _create_substring_expression(
-                                        query, "$$form.lemma"
-                                    ),
-                                }
-                            }
-                        }
-                    },
-                ]
-            }
-        },
-        {
-            "$addFields": {
-                "lemmaLength": {
-                    "$sum": {
-                        "$map": {
-                            "input": "$lemma",
-                            "as": "part",
-                            "in": {"$strLenCP": "$$part"},
-                        }
-                    }
-                }
-            }
-        },
-        {"$sort": {"lemmaLength": 1, "_id": 1}},
-        {"$limit": LEMMA_SEARCH_LIMIT},
-        {"$project": {"lemmaLength": 0}},
-    ]
 
 
 def _create_query_by_lemma(word: str, collate: bool) -> dict:
@@ -128,10 +67,10 @@ def _create_query_by_origin(origin: Optional[list[str]]) -> dict:
 class MongoWordRepository(WordRepository):
     def __init__(self, database):
         self._collection = MongoCollection(database, COLLECTION)
-        self._changelog = Changelog(database)
+        self._writer = MongoWordWriter(database, COLLECTION)
 
-    def create(self, document):
-        return self._collection.insert_one(document)
+    def create(self, word):
+        return self._collection.insert_one(word)
 
     def create_proper_noun(self, lemma: str, named_entity_tags: list[str]) -> WordId:
         word = {
@@ -154,7 +93,7 @@ class MongoWordRepository(WordRepository):
             "oraccWords": [],
             "roots": [],
         }
-        return self._collection.insert_one(word)
+        return self._writer.create_proper_noun(word)
 
     def query_by_id(self, id_: WordId):
         return self._collection.find_one_by_id(id_)
@@ -217,7 +156,7 @@ class MongoWordRepository(WordRepository):
 
     def query_by_lemma_prefix(self, query: str) -> Sequence:
         cursor = self._collection.aggregate(
-            _create_lemma_search_pipeline(query),
+            create_lemma_search_pipeline(query),
             collation={"locale": "en", "strength": 1, "normalization": True},
         )
 
@@ -228,3 +167,13 @@ class MongoWordRepository(WordRepository):
 
     def update(self, word) -> None:
         self._collection.update_one_by_id(word["_id"], {"$set": word})
+
+    def save_word(
+        self,
+        old_word: dict,
+        word: dict,
+        user_profile: dict,
+        *,
+        correction: bool = False,
+    ) -> dict:
+        return self._writer.save_word(old_word, word, user_profile, correction)

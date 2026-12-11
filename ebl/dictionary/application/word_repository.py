@@ -44,3 +44,14 @@ class WordRepository(ABC):
     @abstractmethod
     def update(self, word) -> None:
         raise NotImplementedError
+
+    @abstractmethod
+    def save_word(
+        self,
+        old_word: dict,
+        word: dict,
+        user_profile: dict,
+        *,
+        correction: bool = False,
+    ) -> dict:
+        raise NotImplementedError

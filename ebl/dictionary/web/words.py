@@ -17,10 +17,17 @@ class WordsResource:
 
     @falcon.before(require_scope, "write:words")
     @validate(WordSchema())
-    def on_post(self, req, resp, object_id):
+    def on_post(
+        self, req: falcon.Request, resp: falcon.Response, object_id: str
+    ) -> None:
+        return_word = req.get_param_as_bool("returnWord")
         word = {**req.media, "_id": object_id}
-        self._dictionary.update(word, req.context.user)
-        resp.status = falcon.HTTP_NO_CONTENT
+        saved = self._dictionary.update(word, req.context.user)
+        if return_word:
+            resp.media = saved
+            resp.status = falcon.HTTP_OK
+        else:
+            resp.status = falcon.HTTP_NO_CONTENT
 
 
 class WordsListResource:
