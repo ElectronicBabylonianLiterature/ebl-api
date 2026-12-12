@@ -179,17 +179,18 @@ class Media:
         converter=_references_of,
         validator=items_instance_of(MediaReference),
     )
-    authorized_scopes: Sequence[Scope] = attr.ib(
-        factory=tuple,
-        converter=lambda value: tuple(value or ()),
-        validator=items_instance_of(Scope),
-    )
     caption: Optional[str] = attr.ib(default=None, validator=optional_instance_of(str))
     attribution: Optional[str] = attr.ib(
         default=None, validator=optional_instance_of(str)
     )
     import_source: Optional[MediaImportSource] = attr.ib(
         default=None, validator=optional_instance_of(MediaImportSource)
+    )
+    authorized_scopes: Sequence[Scope] = attr.ib(
+        factory=tuple,
+        kw_only=True,
+        converter=lambda value: tuple(value or ()),
+        validator=items_instance_of(Scope),
     )
 
     def __attrs_post_init__(self) -> None:

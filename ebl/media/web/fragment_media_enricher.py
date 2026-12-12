@@ -17,10 +17,6 @@ class FragmentMediaEnricher:
     def enrich(
         self, document: dict, number: MuseumNumber, user: Optional[User] = None
     ) -> dict:
-        """Add the media summary; restricted media the user cannot read is left out.
-
-        Without a user only unrestricted media is summarised.
-        """
         if self._service is None:
             return document
         return self._with_media(

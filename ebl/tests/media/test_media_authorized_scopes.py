@@ -47,3 +47,9 @@ def test_readable_media_filters_restricted_items() -> None:
         restricted,
     )
     assert can_read(arnaud_reader(), restricted) is True
+
+
+def test_authorized_scopes_are_keyword_only() -> None:
+    fields = {field.name: field for field in attr.fields(type(photo_media()))}
+    assert fields["authorized_scopes"].kw_only is True
+    assert list(fields)[-1] == "authorized_scopes"

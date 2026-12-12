@@ -1,10 +1,3 @@
-"""Per-media read access.
-
-A media item is readable when its fragment is readable (checked by the caller)
-and, if the media carries `authorized_scopes`, when the user holds one of them.
-Media without scopes behaves exactly as before.
-"""
-
 from typing import Optional, Sequence
 
 from ebl.media.domain import Media
