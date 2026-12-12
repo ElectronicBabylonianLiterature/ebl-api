@@ -5,6 +5,7 @@ from typing import Optional, Sequence, Union
 import attr
 
 from ebl.common.domain.project import ResearchProject
+from ebl.common.domain.scopes import Scope
 from ebl.media.domain.mime import is_supported_raster_mime_type, is_svg_mime_type
 from ebl.media.domain.representations import MediaRepresentations
 from ebl.media.domain.validation import (
@@ -177,6 +178,11 @@ class Media:
         factory=tuple,
         converter=_references_of,
         validator=items_instance_of(MediaReference),
+    )
+    authorized_scopes: Sequence[Scope] = attr.ib(
+        factory=tuple,
+        converter=lambda value: tuple(value or ()),
+        validator=items_instance_of(Scope),
     )
     caption: Optional[str] = attr.ib(default=None, validator=optional_instance_of(str))
     attribution: Optional[str] = attr.ib(

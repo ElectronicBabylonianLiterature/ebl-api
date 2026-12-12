@@ -32,6 +32,16 @@ class User(ABC):
             )
         )
 
+    def can_read_media(self, media_scopes: Sequence[Scope]) -> bool:
+        """Media without scopes is readable by anyone who can read its fragment.
+
+        Restricted media additionally needs one of its scopes, whatever their
+        kind, so a media item can be gated by a media scope or a fragment scope.
+        """
+        return (not media_scopes) or bool(
+            set(self.get_scopes()).intersection(media_scopes)
+        )
+
     def get_scopes(self, prefix: str = "", suffix: str = "") -> List[Scope]:
         return []
 

@@ -2,6 +2,7 @@ import json
 from typing import Optional
 
 from ebl.common.domain.project import ResearchProject
+from ebl.common.domain.scopes import Scope
 from ebl.media.application.media_stored import (
     StoredMedia,
     StoredMediaRepresentations,
@@ -101,6 +102,7 @@ def stored_document(stored: StoredMedia) -> dict:
         ],
         "projects": [project.name for project in media.projects],
         "references": [reference.bibliography_id for reference in media.references],
+        "authorizedScopes": [str(scope) for scope in media.authorized_scopes],
         "caption": media.caption,
         "attribution": media.attribution,
         "representations": {
@@ -163,6 +165,9 @@ def load_stored(document: dict) -> StoredMedia:
         projects=tuple(ResearchProject[project] for project in document["projects"]),
         references=tuple(
             MediaReference(reference) for reference in document["references"]
+        ),
+        authorized_scopes=tuple(
+            Scope.from_string(scope) for scope in document.get("authorizedScopes", [])
         ),
         caption=document["caption"],
         attribution=document["attribution"],
