@@ -24,6 +24,27 @@ def test_authorized_scopes_are_scopes() -> None:
         attr.evolve(photo_media(), authorized_scopes=("read:ARNAUD-media",))
 
 
+@pytest.mark.parametrize("value", [None, False])
+def test_invalid_authorized_scopes_are_rejected(value) -> None:
+    with pytest.raises(TypeError):
+        attr.evolve(photo_media(), authorized_scopes=value)
+
+
+def test_media_requiring_any_of_several_scopes_is_readable_with_one() -> None:
+    media = attr.evolve(
+        copy_media(),
+        authorized_scopes=(Scope.READ_ARNAUD_MEDIA, Scope.READ_CAIC_FRAGMENTS),
+    )
+    assert can_read(arnaud_reader(), media) is True
+    assert can_read(Guest(), media) is False
+    assert (
+        can_read(
+            Auth0User({"scope": "read:WGL-folios"}, lambda: {"name": "john"}), media
+        )
+        is False
+    )
+
+
 def test_authorized_scopes_round_trip_through_the_document() -> None:
     media = attr.evolve(copy_media(), authorized_scopes=RESTRICTED)
     document = stored_document(stored_media(media))

@@ -189,7 +189,7 @@ class Media:
     authorized_scopes: Sequence[Scope] = attr.ib(
         factory=tuple,
         kw_only=True,
-        converter=lambda value: tuple(value or ()),
+        converter=tuple,
         validator=items_instance_of(Scope),
     )
 
