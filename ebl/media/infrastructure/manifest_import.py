@@ -222,14 +222,12 @@ class ManifestImport:
             previews = PreviewWriter(self.store, handles.append)
             stored = previews.create(media, handles[0], io.BytesIO(content), MAX_PIXELS)
             self.repository.create(stored)
-        except BaseException as error:
+        except Exception:
             # A lost commit acknowledgement can surface as an error although the
             # record exists; its representations must then be kept.
-            committed = self.repository.find_by_id(media.id) is not None
-            if not committed:
+            if self.repository.find_by_id(media.id) is None:
                 for handle in handles:
                     self.store.delete_representation(handle)
-            if not committed or not isinstance(error, Exception):
                 raise
         return ItemOutcome(_file_id(media), "created", str(media.id))
 

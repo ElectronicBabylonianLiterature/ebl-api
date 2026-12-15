@@ -39,11 +39,16 @@ from ebl.transliteration.domain.museum_number import MuseumNumber
 
 
 class Connection(Protocol):
-    def __enter__(self) -> "Connection": ...
+    def __enter__(self) -> "Connection":
+        """Open the connection."""
+        raise NotImplementedError
 
-    def __exit__(self, *exc: object) -> Optional[bool]: ...
+    def __exit__(self, *exc: object) -> Optional[bool]:
+        """Close the connection."""
 
-    def __getitem__(self, name: str) -> Database: ...
+    def __getitem__(self, name: str) -> Database:
+        """Return the named database."""
+        raise NotImplementedError
 
 
 ClientFactory = Callable[[str], Connection]
