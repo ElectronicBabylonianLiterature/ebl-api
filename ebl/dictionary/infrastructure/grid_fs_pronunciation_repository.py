@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Sequence
 
 from gridfs import GridFS
 from pymongo import ASCENDING, DESCENDING
@@ -13,6 +13,7 @@ from ebl.files.application.file_repository import File
 from ebl.files.infrastructure.grid_fs_file_repository import GridFsFile
 
 PRONUNCIATIONS_BUCKET = "pronunciations"
+NEWEST_FIRST = [("_id", DESCENDING)]
 
 
 class GridFsPronunciationRepository(PronunciationRepository):
@@ -25,11 +26,11 @@ class GridFsPronunciationRepository(PronunciationRepository):
             [("metadata.wordId", ASCENDING), ("metadata.engine", ASCENDING)]
         )
 
-    def find(self, word_id: str, engine: str) -> Optional[File]:
+    def find(self, word_id: str, lemma: Sequence[str], engine: str) -> Optional[File]:
+        query = {"metadata.wordId": word_id, "metadata.lemma": list(lemma)}
         grid_out = self._fs.find_one(
-            {"metadata.wordId": word_id, "metadata.engine": engine},
-            sort=[("uploadDate", DESCENDING)],
-        )
+            {**query, "metadata.engine": engine}, sort=NEWEST_FIRST
+        ) or self._fs.find_one(query, sort=NEWEST_FIRST)
         return None if grid_out is None else GridFsFile(grid_out)
 
     def replace(self, metadata: PronunciationMetadata, audio: bytes) -> None:
@@ -39,15 +40,25 @@ class GridFsPronunciationRepository(PronunciationRepository):
             contentType=PRONUNCIATION_CONTENT_TYPE,
             metadata={
                 "wordId": metadata.word_id,
+                "lemma": list(metadata.lemma),
                 "key": metadata.key,
                 "ipa": metadata.ipa,
                 "engine": metadata.engine,
             },
         )
-        self._delete({"metadata.wordId": metadata.word_id, "_id": {"$ne": file_id}})
+        self._delete(
+            {
+                "metadata.wordId": metadata.word_id,
+                "metadata.lemma": list(metadata.lemma),
+                "metadata.engine": metadata.engine,
+                "_id": {"$lt": file_id},
+            }
+        )
 
-    def delete(self, word_id: str) -> None:
-        self._delete({"metadata.wordId": word_id})
+    def delete_other_lemmas(self, word_id: str, lemma: Sequence[str]) -> None:
+        self._delete(
+            {"metadata.wordId": word_id, "metadata.lemma": {"$ne": list(lemma)}}
+        )
 
     def _delete(self, query: dict) -> None:
         for file in self._files.find(query, {"_id": True}):

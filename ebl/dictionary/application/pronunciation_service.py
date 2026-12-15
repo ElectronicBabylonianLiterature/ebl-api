@@ -20,8 +20,8 @@ class PronunciationService:
         self._engine = engine
 
     def find(self, word_id: str) -> File:
-        self._words.query_by_id(WordId(word_id))
-        audio = self._repository.find(word_id, self._engine)
+        word = self._words.query_by_id(WordId(word_id))
+        audio = self._repository.find(word_id, word["lemma"], self._engine)
         if audio is None:
             raise NotFoundError(f"Word {word_id} has no pronunciation audio.")
         return audio

@@ -14,9 +14,11 @@
 - [x] `derivedPatterns` items carry their `group` index; no `null` entries
 - [x] Remove added comments and the `zip(strict=...)` suppression
 - [x] Split test files over 250 lines
-- [ ] Gates: format, lint, pyre, pyright, full tests, 100% coverage of
+- [x] Gates: format, lint, pyre, pyright, full tests, 100% coverage of
   changed files, flake8, mypy, qlty smells, lint-md
 - [x] Run the service and exercise `GET`/`POST /words/{id}` and
   `GET /words/{id}/pronunciation`
-- [ ] Push and open the PR
+- [x] Push and open the PR
+- [x] Review of PR #868 (Sourcery, 9 findings): fixes, gates, service
+  check, replies; see `TASK-dictionary-entry-review.md`
 - [ ] Before merge: remove `TASK-dictionary-entry-*.md`

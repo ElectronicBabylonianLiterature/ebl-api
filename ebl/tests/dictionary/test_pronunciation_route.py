@@ -4,6 +4,10 @@ from urllib.parse import quote
 import falcon
 import pytest
 
+from ebl.dictionary.domain.pronunciation import (
+    PRONUNCIATION_ENGINE,
+    pronunciation_key,
+)
 from ebl.tests.dictionary.pronunciation_helpers import store_audio
 
 IPA = "pa.ˈʃaː.ru"
@@ -32,7 +36,20 @@ def test_get_pronunciation(client, saved_word, audio, params):
     assert result.content == audio
     assert result.headers["Content-Type"] == "audio/mpeg"
     assert result.headers["Content-Length"] == str(len(audio))
-    assert result.headers["Cache-Control"] == "public, max-age=604800"
+    assert result.headers["Cache-Control"] == "public, no-cache"
+    assert result.headers["ETag"] == f'"{pronunciation_key(PRONUNCIATION_ENGINE, IPA)}"'
+
+
+def test_unchanged_pronunciation_is_not_sent_again(client, saved_word, audio):
+    etag = client.simulate_get(url(saved_word["_id"])).headers["ETag"]
+
+    result = client.simulate_get(
+        url(saved_word["_id"]), headers={"If-None-Match": etag}
+    )
+
+    assert result.status == falcon.HTTP_NOT_MODIFIED
+    assert result.content == b""
+    assert result.headers["ETag"] == etag
 
 
 def test_get_pronunciation_as_guest(guest_client, saved_word, audio):

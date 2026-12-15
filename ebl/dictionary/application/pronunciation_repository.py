@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import Optional, Sequence
 
 import attr
 
@@ -9,6 +9,7 @@ from ebl.files.application.file_repository import File
 @attr.s(auto_attribs=True, frozen=True)
 class PronunciationMetadata:
     word_id: str
+    lemma: Sequence[str]
     key: str
     ipa: str
     engine: str
@@ -20,7 +21,7 @@ class PronunciationRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def find(self, word_id: str, engine: str) -> Optional[File]:
+    def find(self, word_id: str, lemma: Sequence[str], engine: str) -> Optional[File]:
         raise NotImplementedError
 
     @abstractmethod
@@ -28,5 +29,5 @@ class PronunciationRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def delete(self, word_id: str) -> None:
+    def delete_other_lemmas(self, word_id: str, lemma: Sequence[str]) -> None:
         raise NotImplementedError

@@ -85,3 +85,34 @@
   no `derivedFrom`; the test document was fixed, not the code.
 - qlty is not installed in this environment; `qlty.sh` was allowed and the
   binary was taken from the GitHub release.
+
+## 14. Review of PR #868
+
+- Fetched all feedback: one Sourcery review (9 inline comments) and the
+  Sourcery reviewer's guide; no human comments.
+- Reference handling moved to `WordReferences`
+  (`ebl/dictionary/application/word_references.py`). `update` and
+  `correct_proper_noun` look the documents up before saving and attach them
+  in memory afterwards, so nothing can fail after the commit. `find_many`
+  and the unchanged branch of `correct_proper_noun` now hydrate; `find_many`
+  uses one lookup for all words.
+- Pronunciation metadata stores the `lemma` the audio was made for, and the
+  service serves a file only when it is the word's current lemma. Files of
+  the configured engine are preferred; other engines are a fallback.
+  `replace` deletes only older files of the same word, engine and lemma;
+  a lemma change deletes only files of other lemmas. `upload.py` in the data
+  repository writes the lemma and keeps other engines' files.
+- The route sends `ETag` (the pronunciation key) with
+  `Cache-Control: public, no-cache` and answers `If-None-Match` with 304.
+- Errors: the local MongoDB in the scratch folder aborted twice with a
+  WiredTiger panic in `__posix_directory_sync`; it was moved to
+  `/root/mongo-test`. The test runs that seemed to hang were only slow
+  (about 3.5 s a test against this server).
+- qlty: the new test had six parameters; `database` was dropped. The two
+  remaining findings (`web/words.py`, `test_akkadian_sort.py`) are on
+  master too.
+- Gates after the review fixes: ruff, flake8, mypy, pyright, pyre clean;
+  qlty same as master; 1206 dictionary/bibliography tests with 100%
+  coverage of changed files; full suite 10487 passed, 2 skipped, 1 xfailed;
+  service check of audio (200, ETag, 304), rename (new-lemma audio kept,
+  old files deleted), references hydrated, unknown reference 422.

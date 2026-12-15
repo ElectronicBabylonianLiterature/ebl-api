@@ -7,7 +7,7 @@ from ebl.dictionary.domain.pronunciation import (
     pronunciation_key,
 )
 from ebl.errors import NotFoundError
-from ebl.tests.dictionary.pronunciation_helpers import store_audio
+from ebl.tests.dictionary.pronunciation_helpers import LEMMA, store_audio
 
 IPA = "ra.ˈbuː"
 OTHER_IPA = "ˈʃar.ru"
@@ -56,6 +56,7 @@ def test_stored_metadata(saved_word, pronunciation_repository, database):
     [file] = stored_files(database)
     assert file["metadata"] == {
         "wordId": saved_word["_id"],
+        "lemma": list(LEMMA),
         "key": pronunciation_key(PRONUNCIATION_ENGINE, IPA),
         "ipa": IPA,
         "engine": PRONUNCIATION_ENGINE,
@@ -69,10 +70,25 @@ def test_no_audio(service, saved_word):
         service.find(saved_word["_id"])
 
 
-def test_audio_of_another_engine_is_not_served(
+def test_audio_of_another_engine_is_a_fallback(
     service, saved_word, pronunciation_repository
 ):
-    store_audio(pronunciation_repository, saved_word["_id"], IPA, "old engine")
+    expected = store_audio(pronunciation_repository, saved_word["_id"], IPA, "old")
+
+    assert read(service.find(saved_word["_id"])) == expected
+
+
+def test_configured_engine_is_preferred(service, saved_word, pronunciation_repository):
+    expected = store_audio(pronunciation_repository, saved_word["_id"], IPA)
+    store_audio(pronunciation_repository, saved_word["_id"], OTHER_IPA, "newer other")
+
+    assert read(service.find(saved_word["_id"])) == expected
+
+
+def test_audio_of_another_lemma_is_not_served(
+    service, saved_word, pronunciation_repository
+):
+    store_audio(pronunciation_repository, saved_word["_id"], IPA, lemma=["old"])
 
     with pytest.raises(NotFoundError):
         service.find(saved_word["_id"])
@@ -97,15 +113,34 @@ def test_words_are_stored_separately(
     assert read(service.find(other_word_id)) == other
 
 
-def test_replace_deletes_older_audio_of_the_word(
+def test_replace_deletes_older_audio_of_the_engine(
     service, saved_word, pronunciation_repository, database
 ):
-    store_audio(pronunciation_repository, saved_word["_id"], IPA, "old engine")
+    store_audio(pronunciation_repository, saved_word["_id"], IPA)
     expected = store_audio(pronunciation_repository, saved_word["_id"], OTHER_IPA)
 
     assert read(service.find(saved_word["_id"])) == expected
     [file] = stored_files(database)
     assert file["metadata"]["ipa"] == OTHER_IPA
+
+
+def test_replace_keeps_other_engines_and_lemmas(
+    saved_word, pronunciation_repository, database
+):
+    store_audio(pronunciation_repository, saved_word["_id"], IPA, "old engine")
+    store_audio(pronunciation_repository, saved_word["_id"], IPA, lemma=["new"])
+    store_audio(pronunciation_repository, saved_word["_id"], OTHER_IPA)
+
+    assert len(stored_files(database)) == 3
+
+
+def test_late_upload_of_old_lemma_keeps_current_audio(
+    service, saved_word, pronunciation_repository
+):
+    expected = store_audio(pronunciation_repository, saved_word["_id"], IPA)
+    store_audio(pronunciation_repository, saved_word["_id"], OTHER_IPA, lemma=["old"])
+
+    assert read(service.find(saved_word["_id"])) == expected
 
 
 def test_lemma_change_deletes_audio(
@@ -116,7 +151,8 @@ def test_lemma_change_deletes_audio(
     dictionary_with_audio.update({**saved_word, "lemma": ["šarru"]}, user)
 
     assert (
-        pronunciation_repository.find(saved_word["_id"], PRONUNCIATION_ENGINE) is None
+        pronunciation_repository.find(saved_word["_id"], LEMMA, PRONUNCIATION_ENGINE)
+        is None
     )
     with pytest.raises(NotFoundError):
         service.find(saved_word["_id"])
@@ -139,7 +175,20 @@ def test_unknown_word(service, pronunciation_repository):
         service.find("unknown word I")
 
 
-def test_delete_only_deletes_the_word(
+def test_lemma_change_keeps_audio_of_the_new_lemma(
+    service, saved_word, pronunciation_repository, dictionary_with_audio, user
+):
+    store_audio(pronunciation_repository, saved_word["_id"], IPA)
+    expected = store_audio(
+        pronunciation_repository, saved_word["_id"], OTHER_IPA, lemma=["šarru"]
+    )
+
+    dictionary_with_audio.update({**saved_word, "lemma": ["šarru"]}, user)
+
+    assert read(service.find(saved_word["_id"])) == expected
+
+
+def test_delete_other_lemmas_only_deletes_the_word(
     saved_word, word_repository, word, pronunciation_repository, database
 ):
     other_word_id = "other word I"
@@ -147,7 +196,7 @@ def test_delete_only_deletes_the_word(
     store_audio(pronunciation_repository, saved_word["_id"], IPA)
     store_audio(pronunciation_repository, other_word_id, IPA)
 
-    pronunciation_repository.delete(saved_word["_id"])
+    pronunciation_repository.delete_other_lemmas(saved_word["_id"], ["new"])
 
     assert [file["metadata"]["wordId"] for file in stored_files(database)] == [
         other_word_id
