@@ -77,7 +77,17 @@ def variant(reconstruction: list[dict], *manuscripts: list[dict]) -> dict:
 
 @pytest.mark.parametrize(
     "separator",
-    ["Caesura", "MetricalFootSeparator", "EgyptianMetricalFeetSeparator", "LineBreak"],
+    [
+        "Caesura",
+        "MetricalFootSeparator",
+        "EgyptianMetricalFeetSeparator",
+        "LineBreak",
+        "Divider",
+        "LanguageShift",
+        "Tabulation",
+        "Column",
+        "CommentaryProtocol",
+    ],
 )
 def test_phrase_matches_across_separators_without_skipping_unlemmatized_words(
     database: Database, separator: str
@@ -85,7 +95,8 @@ def test_phrase_matches_across_separators_without_skipping_unlemmatized_words(
     first, second = word("lemma-a"), word("lemma-b")
     separated = [first, {"type": separator}, second]
     interrupted_word = [first, {"type": "Word", "uniqueLemma": []}, second]
-    interrupted_gap = [first, {"type": "Lacuna"}, second]
+    interrupted_gap = [first, {"type": "UnknownNumberOfSigns"}, second]
+    broken_away = [first, {"type": "BrokenAway"}, second]
     database.chapters.insert_one(
         {
             "name": "Chapter",
@@ -95,6 +106,7 @@ def test_phrase_matches_across_separators_without_skipping_unlemmatized_words(
                 {"variants": [variant(separated)]},
                 {"variants": [variant([], separated)]},
                 {"variants": [variant(interrupted_word), variant([], interrupted_gap)]},
+                {"variants": [variant([], broken_away)]},
             ],
         }
     )
