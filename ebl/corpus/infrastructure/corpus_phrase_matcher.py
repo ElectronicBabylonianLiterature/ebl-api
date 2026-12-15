@@ -5,6 +5,11 @@ PHRASE_SEPARATORS = [
     "MetricalFootSeparator",
     "EgyptianMetricalFeetSeparator",
     "LineBreak",
+    "Divider",
+    "LanguageShift",
+    "Tabulation",
+    "Column",
+    "CommentaryProtocol",
 ]
 
 
