@@ -32,7 +32,7 @@ jobs:
   test_shards:
     if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-24.04
-    env:
+    env: &python_env
       PIP_VERSION: "26.2.1"
       POETRY_VERSION: "2.4.1"
     strategy:
@@ -95,21 +95,22 @@ jobs:
             shard: 4
             shard_count: 4
             profile: "cp312.json"
-          - python-version: "pypy3.11-v7.3.23"
+          # PyPy 7.3.23 uses pp73 wheels. PyPy 8 requires pp80. See https://github.com/ElectronicBabylonianLiterature/ebl-api/issues/772
+          - python-version: &pypy "pypy3.11-v7.3.23"
             check_name: "pypy-3.11"
             coverage: false
             mongodb_tmpfs: false
             shard: 1
             shard_count: 3
             profile: "cp312.json"
-          - python-version: "pypy3.11-v7.3.23"
+          - python-version: *pypy
             check_name: "pypy-3.11"
             coverage: false
             mongodb_tmpfs: false
             shard: 2
             shard_count: 3
             profile: "cp312.json"
-          - python-version: "pypy3.11-v7.3.23"
+          - python-version: *pypy
             check_name: "pypy-3.11"
             coverage: false
             mongodb_tmpfs: false
@@ -142,25 +143,30 @@ jobs:
             'rs.initiate({_id: "ebl-test", members: [{_id: 0, host: "localhost:27017"}]})'
           timeout 60 bash -c 'until docker exec ebl-test-mongodb mongosh --quiet --eval "quit(db.hello().isWritablePrimary ? 0 : 1)" >/dev/null 2>&1; do sleep 1; done'
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - &setup_python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install Dependencies
+      - &system_deps
+        name: Install Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y curl libssl-dev proj-bin libproj-dev
 
-      - name: Install Rust
+      - &rust
+        name: Install Rust
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
           source $HOME/.cargo/env
 
-      - name: Install Pillow build dependencies
+      - &pillow_deps
+        name: Install Pillow build dependencies
         if: ${{ startsWith(matrix.python-version, 'pypy') }}
         run: sudo apt-get install -y libjpeg-dev zlib1g-dev libwebp-dev
 
-      - name: Identify PyPy package cache
+      - &pypy_cache_key
+        name: Identify PyPy package cache
         id: pypy_cache
         if: ${{ startsWith(matrix.python-version, 'pypy') }}
         continue-on-error: true
@@ -181,7 +187,8 @@ jobs:
           echo "PIP_CACHE_DIR=$RUNNER_TEMP/ebl-pypy-packages/pip" >> "$GITHUB_ENV"
           echo "POETRY_CACHE_DIR=$RUNNER_TEMP/ebl-pypy-packages/poetry" >> "$GITHUB_ENV"
 
-      - name: Restore PyPy package cache
+      - &restore_pypy
+        name: Restore PyPy package cache
         id: restore_pypy_cache
         if: steps.pypy_cache.outcome == 'success'
         continue-on-error: true
@@ -193,7 +200,8 @@ jobs:
             ${{ runner.temp }}/ebl-pypy-packages/poetry/cache
           key: pypy-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.python-version }}-pip${{ env.PIP_VERSION }}-poetry${{ env.POETRY_VERSION }}-${{ steps.pypy_cache.outputs.fingerprint }}-${{ hashFiles('poetry.lock', 'pyproject.toml', 'poetry.toml') }}
 
-      - name: Install Python Dependencies
+      - &python_deps
+        name: Install Python Dependencies
         id: install
         run: |
           python -m pip install "pip==$PIP_VERSION"
@@ -240,24 +248,13 @@ jobs:
             ${{ runner.temp }}/ebl-pypy-packages/poetry/cache
           key: ${{ steps.restore_pypy_cache.outputs.cache-primary-key }}
 
-      - name: Lint
-        if: matrix.shard == 1 && (success() || steps.install.outcome == 'success')
-        run: poetry run ruff check ebl scripts
-
-      - name: Code Style
-        if: matrix.shard == 1 && (success() || steps.install.outcome == 'success')
-        run: poetry run ruff format --check ebl scripts
-
-      - name: Type Check
-        if: ${{ matrix.shard == 1 && !startsWith(matrix.python-version, 'pypy') && (success() || steps.install.outcome == 'success') }}
-        run: poetry run pyre check
-
       - name: Download Test Resources
         run: poetry run python -m ebl.tests.downloader
 
       - name: Run pytest shard
         env:
           MONGODB_URI: mongodb://localhost:27017
+          EBL_CI_SHARD: "1"
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ matrix.shard_count }}
           SHARD_COVERAGE: ${{ matrix.coverage }}
@@ -270,7 +267,7 @@ jobs:
             coverage_options=(--cov=ebl --cov=scripts --cov-report=)
           fi
           poetry run python -m pytest -x -n "$PYTEST_WORKERS" --max-worker-restart=0 \
-            -p scripts.ci_shards --ci-shard "$SHARD" --ci-shard-count "$SHARD_COUNT" \
+            --ci-shard "$SHARD" --ci-shard-count "$SHARD_COUNT" \
             --ci-shard-profile "scripts/ci_profiles/$PROFILE" --ci-shard-output "$output" \
             --junitxml="$output/junit.xml" "${coverage_options[@]}"
 
@@ -305,6 +302,33 @@ jobs:
           retention-days: 7
 
 
+  quality:
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    runs-on: ubuntu-24.04
+    env: *python_env
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", *pypy]
+    name: Code quality ${{ matrix.python-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *setup_python
+      - *system_deps
+      - *rust
+      - *pillow_deps
+      - *pypy_cache_key
+      - *restore_pypy
+      - *python_deps
+      - name: Lint
+        run: poetry run ruff check ebl scripts
+      - name: Code Style
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        run: poetry run ruff format --check ebl scripts
+      - name: Type Check
+        if: "!cancelled() && !startsWith(matrix.python-version, 'pypy') && steps.install.outcome == 'success'"
+        run: poetry run pyre check
+
   test:
     if: ${{ always() && !cancelled() && (github.event.action != 'edited' || github.event.changes.base != null) }}
     needs: [test_shards]
@@ -324,11 +348,6 @@ jobs:
             shard_count: 3
             coverage: false
     steps:
-      - name: Require all test shards to succeed
-        env:
-          RESULT: ${{ needs.test_shards.result }}
-        run: test "$RESULT" = success
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -355,6 +374,7 @@ jobs:
             python3 -m pip install "coverage==$version"
             coverage_options=(--coverage-output coverage.xml)
           fi
+          # To refresh a timing profile from downloaded lane artifacts, append --profile-output scripts/ci_profiles/cp311.json (or cp312.json).
           python3 -m scripts.verify_ci_shards "$ARTIFACT_ROOT" "$LANE" "$SHARD_COUNT" "$GITHUB_SHA" \
             --workers "$PYTEST_WORKERS" "${coverage_options[@]}"
 
@@ -393,15 +413,19 @@ jobs:
       ((github.event_name == 'pull_request' &&
       (github.event.action != 'edited' || github.event.changes.base != null)) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/master'))
-    needs: [test, docker_pr]
+    needs: [test_shards, test, quality, docker_pr]
     runs-on: ubuntu-24.04
     steps:
       - name: Require successful validation
         env:
           TEST_RESULT: ${{ needs.test.result }}
+          SHARD_RESULT: ${{ needs.test_shards.result }}
+          QUALITY_RESULT: ${{ needs.quality.result }}
           PR_BUILD_RESULT: ${{ needs.docker_pr.result }}
         run: |
           test "$TEST_RESULT" = success
+          test "$SHARD_RESULT" = success
+          test "$QUALITY_RESULT" = success
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             test "$PR_BUILD_RESULT" = success
           fi

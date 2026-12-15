@@ -71,6 +71,26 @@ def verify_shards(directories: list[Path], revision: str, workers: int) -> int:
     return len(assigned)
 
 
+def write_profile(directories: list[Path], output: Path) -> None:
+    counts: Counter[str] = Counter()
+    seconds: dict[str, float] = {}
+    for directory in directories:
+        evidence = json.loads(
+            (directory / "execution.json").read_text(encoding="utf-8")
+        )
+        counts.update(node.partition("::")[0] for node in evidence["completed"])
+        for module, duration in evidence["seconds"].items():
+            seconds[module] = seconds.get(module, 0.0) + duration
+    profile = {
+        "default_seconds_per_item": sum(seconds.values()) / sum(counts.values()),
+        "modules": {
+            module: {"seconds": seconds[module], "items": count}
+            for module, count in sorted(counts.items())
+        },
+    }
+    output.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
+
+
 def combine_coverage(directories: list[Path], output: Path) -> None:
     from coverage import Coverage, CoverageData
 
@@ -96,12 +116,15 @@ def main() -> None:
     parser.add_argument("revision")
     parser.add_argument("--workers", type=int, required=True)
     parser.add_argument("--coverage-output", type=Path)
+    parser.add_argument("--profile-output", type=Path)
     arguments = parser.parse_args()
     directories = [
         arguments.artifact_root / f"shard-{arguments.lane}-{index}"
         for index in range(1, arguments.shards + 1)
     ]
     count = verify_shards(directories, arguments.revision, arguments.workers)
+    if arguments.profile_output:
+        write_profile(directories, arguments.profile_output)
     if arguments.coverage_output:
         combine_coverage(directories, arguments.coverage_output)
     print(f"Verified that all {count} test items ran exactly once")

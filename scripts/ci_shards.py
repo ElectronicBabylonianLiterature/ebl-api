@@ -45,8 +45,11 @@ def assign_modules(
 class ExecutionLog:
     output: Path
     completed: list[str] = field(default_factory=list)
+    seconds: dict[str, float] = field(default_factory=dict)
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        module = report.nodeid.partition("::")[0]
+        self.seconds[module] = self.seconds.get(module, 0.0) + report.duration
         if report.when == "teardown":
             self.completed.append(report.nodeid)
 
@@ -55,6 +58,7 @@ class ExecutionLog:
             "revision": os.getenv("GITHUB_SHA"),
             "exit_code": int(exitstatus),
             "completed": self.completed,
+            "seconds": self.seconds,
         }
         self.output.write_text(json.dumps(evidence), encoding="utf-8")
 

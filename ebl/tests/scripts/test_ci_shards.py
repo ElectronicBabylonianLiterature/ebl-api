@@ -77,12 +77,29 @@ def test_xdist_shards_report_disjoint_completion(
         run.assert_outcomes(passed=1)
 
     assert verify_shards(directories, REVISION, 2) == 2
+    profile = pytester.path / "refreshed.json"
     monkeypatch.setattr(
         "sys.argv",
-        ["verify", os.fspath(pytester.path), "local", "2", REVISION, "--workers", "2"],
+        [
+            "verify",
+            os.fspath(pytester.path),
+            "local",
+            "2",
+            REVISION,
+            "--workers",
+            "2",
+            "--profile-output",
+            os.fspath(profile),
+        ],
     )
     monkeypatch.delitem(sys.modules, "scripts.verify_ci_shards")
     runpy.run_module("scripts.verify_ci_shards", run_name="__main__")
+    timings = json.loads(profile.read_text(encoding="utf-8"))
+    modules = timings["modules"]
+    assert set(modules) == {"test_alpha.py", "test_beta.py"}
+    assert all(row["items"] == 1 and row["seconds"] > 0 for row in modules.values())
+    expected = sum(row["seconds"] for row in modules.values()) / 2
+    assert timings["default_seconds_per_item"] == expected
 
 
 def test_serial_shard_plugin_checks_collection(pytester: pytest.Pytester) -> None:

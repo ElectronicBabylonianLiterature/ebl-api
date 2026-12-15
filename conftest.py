@@ -9,6 +9,9 @@ pytest_plugins = [
     "ebl.tests.fixtures.context_fixtures",
 ]
 
+if os.getenv("EBL_CI_SHARD") == "1":
+    pytest_plugins.append("scripts.ci_shards")
+
 production_dbs = ["ebl", "ebldev"]
 current_db = os.environ.get("MONGODB_DB")
 
