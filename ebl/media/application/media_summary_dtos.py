@@ -49,10 +49,7 @@ class MediaSummaryDto:
         )
         thumbnail = None
         if primary is None or primary.thumbnail is None:
-            for item in ordered_media:
-                thumbnail = _small_thumbnail_for(fragment_id, item)
-                if thumbnail is not None:
-                    break
+            thumbnail = _first_small_thumbnail(fragment_id, ordered_media)
         return cls(
             count=len(ordered_media),
             types=tuple(dict.fromkeys(item.type for item in ordered_media)),
@@ -87,6 +84,13 @@ class FragmentMediaSummaryDto:
                 fragment_id, ThumbnailSize.SMALL
             ),
         )
+
+
+def _first_small_thumbnail(
+    fragment_id: MuseumNumber, media: Sequence[Media]
+) -> Optional[MediaRepresentationDto]:
+    thumbnails = (_small_thumbnail_for(fragment_id, item) for item in media)
+    return next((thumbnail for thumbnail in thumbnails if thumbnail is not None), None)
 
 
 def _small_thumbnail_for(

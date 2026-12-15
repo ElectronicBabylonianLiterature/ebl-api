@@ -13,8 +13,19 @@ from ebl.tests.media.backfill.conftest import image_bytes
 from ebl.tests.media.backfill.test_backfill_cli import captured_main, command
 
 
+@pytest.fixture
+def credit_plan_paths(
+    legacy_photo: Callable, migration_factory: Callable, tmp_path: Path
+) -> tuple[Path, Path]:
+    exif = Image.Exif()
+    exif[315] = b"Studio \xc2\xa9"
+    legacy_photo(content=image_bytes(exif=exif.tobytes()))
+    migration_factory()
+    return tmp_path / "plan.jsonl", tmp_path / "apply.jsonl"
+
+
 @pytest.mark.parametrize(
-    ("encoding", "expected_credit", "serialized_policy"),
+    "case",
     [
         (None, "Studio Â©", {}),
         ("latin-1", "Studio Â©", {}),
@@ -23,20 +34,12 @@ from ebl.tests.media.backfill.test_backfill_cli import captured_main, command
 )
 def test_plan_and_resume_with_selected_credit_encoding(
     database: Database,
-    legacy_photo: Callable,
-    migration_factory: Callable,
+    credit_plan_paths: tuple[Path, Path],
     command_output: StringIO,
-    tmp_path: Path,
-    encoding: str | None,
-    expected_credit: str,
-    serialized_policy: dict[str, str],
+    case: tuple[str | None, str, dict[str, str]],
 ) -> None:
-    exif = Image.Exif()
-    exif[315] = b"Studio \xc2\xa9"
-    legacy_photo(content=image_bytes(exif=exif.tobytes()))
-    migration_factory()
-    plan = tmp_path / "plan.jsonl"
-    report = tmp_path / "apply.jsonl"
+    encoding, expected_credit, serialized_policy = case
+    plan, report = credit_plan_paths
     encoding_option = ["--exif-credit-encoding", encoding] if encoding else []
 
     dry_run = command(database, "dry-run", "--report", str(plan), *encoding_option)
