@@ -2,7 +2,8 @@ import pydash
 import pytest
 from freezegun import freeze_time
 
-from ebl.errors import NotFoundError
+from ebl.errors import DataError, NotFoundError
+from ebl.tests.factories.bibliography import BibliographyEntryFactory
 from urllib.parse import urlencode
 import copy
 
@@ -197,3 +198,50 @@ def test_changelog(dictionary, word, user, database, make_changelog_entry):
 def test_update_word_not_found(dictionary, word, user):
     with pytest.raises(NotFoundError):
         dictionary.update(pydash.defaults({"_id": "not found"}, word), user)
+
+
+def _reference(id_: str) -> dict:
+    return {
+        "id": id_,
+        "type": "DISCUSSION",
+        "pages": "42",
+        "notes": "Read *maškannû*.",
+        "linesCited": [],
+    }
+
+
+def test_find_adds_reference_documents(
+    dictionary, word, bibliography_repository
+) -> None:
+    entry = BibliographyEntryFactory.build()
+    bibliography_repository.create(entry)
+    word_id = dictionary.create({**word, "references": [_reference(entry["id"])]})
+
+    found = dictionary.find(word_id)
+
+    assert found["references"] == [{**_reference(entry["id"]), "document": entry}]
+
+
+def test_find_without_references_is_unchanged(dictionary, word) -> None:
+    word_id = dictionary.create(word)
+    assert "references" not in dictionary.find(word_id)
+
+
+def test_update_stores_references_without_documents(
+    dictionary, word, user, bibliography_repository, database
+) -> None:
+    entry = BibliographyEntryFactory.build()
+    bibliography_repository.create(entry)
+    word_id = dictionary.create(word)
+    reference = {**_reference(entry["id"]), "document": entry}
+
+    dictionary.update({**word, "references": [reference]}, user)
+
+    stored = database[COLLECTION].find_one({"_id": word_id})
+    assert stored["references"] == [_reference(entry["id"])]
+
+
+def test_update_refuses_unknown_references(dictionary, word, user) -> None:
+    dictionary.create(word)
+    with pytest.raises(DataError):
+        dictionary.update({**word, "references": [_reference("NOT-THERE")]}, user)

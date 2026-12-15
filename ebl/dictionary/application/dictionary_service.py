@@ -1,6 +1,12 @@
 from typing import Optional, Sequence, Any
 from urllib.parse import parse_qsl
+from ebl.bibliography.application.bibliography_repository import BibliographyRepository
+from ebl.bibliography.application.reference_documents import (
+    bibliography_documents_by_lookup,
+    hydrate_reference_documents,
+)
 from ebl.changelog import Changelog
+from ebl.errors import DataError
 from ebl.dictionary.application.pronunciation_repository import (
     PronunciationRepository,
 )
@@ -8,7 +14,6 @@ from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
 from ebl.users.domain.user import User
 from ebl.common.query.query_collation import make_query_params
-
 
 COLLECTION = "words"
 
@@ -75,10 +80,42 @@ class Dictionary:
         repository: WordRepository,
         changelog: Changelog,
         pronunciations: Optional[PronunciationRepository] = None,
+        bibliography: Optional[BibliographyRepository] = None,
     ):
         self._repository = repository
         self._changelog = changelog
         self._pronunciations = pronunciations
+        self._bibliography = bibliography
+
+    def _with_reference_documents(self, word):
+        """Adds the bibliography entry of each reference (as fragments and corpus do)."""
+        if self._bibliography is not None and word.get("references"):
+            word = {
+                **word,
+                "references": [dict(reference) for reference in word["references"]],
+            }
+            hydrate_reference_documents([word], self._bibliography)
+        return word
+
+    def _canonical_references(self, references: Sequence[dict]) -> list[dict]:
+        """Stores each reference under its canonical bibliography id, without the document;
+        unknown ids are refused."""
+        stripped = [
+            {key: value for key, value in reference.items() if key != "document"}
+            for reference in references
+        ]
+        if self._bibliography is None or not stripped:
+            return stripped
+        documents = bibliography_documents_by_lookup(
+            [reference["id"] for reference in stripped], self._bibliography
+        )
+        unknown = [ref["id"] for ref in stripped if ref["id"] not in documents]
+        if unknown:
+            raise DataError(f"Unknown bibliography entries: {', '.join(unknown)}.")
+        return [
+            {**reference, "id": documents[reference["id"]]["id"]}
+            for reference in stripped
+        ]
 
     def create(self, word) -> WordId:
         return self._repository.create(word)
@@ -87,7 +124,7 @@ class Dictionary:
         return self._repository.create_proper_noun(lemma, named_entity_tags)
 
     def find(self, id_):
-        return self._repository.query_by_id(id_)
+        return self._with_reference_documents(self._repository.query_by_id(id_))
 
     def find_many(self, lemmas: Sequence[str]) -> Sequence:
         return self._repository.query_by_ids(lemmas)
@@ -109,7 +146,12 @@ class Dictionary:
         return self._repository.list_all_words()
 
     def update(self, word, user: User) -> None:
-        old_word = self.find(word["_id"])
+        if "references" in word:
+            word = {
+                **word,
+                "references": self._canonical_references(word["references"]),
+            }
+        old_word = self._repository.query_by_id(word["_id"])
         self._changelog.create(COLLECTION, user.profile, old_word, word)
         self._repository.update(word)
         lemma_changed = old_word.get("lemma") != word.get("lemma")

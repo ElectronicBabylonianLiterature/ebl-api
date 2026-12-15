@@ -36,13 +36,26 @@ def _create_lemma_search_pipeline(query):
     return [
         {
             "$match": {
+                # ghost words (SAD **) and ghost spellings are not offered
+                "isGhostWord": {"$ne": True},
                 "$or": [
                     {"$expr": _create_substring_expression(query, "$lemma")},
                     {
                         "$expr": {
                             "$anyElementTrue": {
                                 "$map": {
-                                    "input": "$forms",
+                                    "input": {
+                                        "$filter": {
+                                            "input": "$forms",
+                                            "as": "candidate",
+                                            "cond": {
+                                                "$ne": [
+                                                    "$$candidate.isGhostWord",
+                                                    True,
+                                                ]
+                                            },
+                                        }
+                                    },
                                     "as": "form",
                                     "in": _create_substring_expression(
                                         query, "$$form.lemma"
@@ -51,7 +64,7 @@ def _create_lemma_search_pipeline(query):
                             }
                         }
                     },
-                ]
+                ],
             }
         },
         {
@@ -130,8 +143,8 @@ class MongoWordRepository(WordRepository):
         self._collection = MongoCollection(database, COLLECTION)
         self._changelog = Changelog(database)
 
-    def create(self, document):
-        return self._collection.insert_one(document)
+    def create(self, word):
+        return self._collection.insert_one(word)
 
     def create_proper_noun(self, lemma: str, named_entity_tags: list[str]) -> WordId:
         word = {
@@ -224,7 +237,7 @@ class MongoWordRepository(WordRepository):
         return list(cursor)
 
     def list_all_words(self) -> Sequence[str]:
-        return self._collection.get_all_values("_id")
+        return self._collection.get_all_values("_id", {"isGhostWord": {"$ne": True}})
 
     def update(self, word) -> None:
         self._collection.update_one_by_id(word["_id"], {"$set": word})
