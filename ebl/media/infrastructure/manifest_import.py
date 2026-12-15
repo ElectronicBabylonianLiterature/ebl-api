@@ -21,7 +21,6 @@ from ebl.media.domain import (
     Media,
     MediaAssociation,
     MediaImportSource,
-    MediaReference,
     MediaRepresentation,
     MediaRepresentations,
 )
@@ -118,7 +117,7 @@ class ManifestImport:
             sorted({f for item in pending for f in item.fragments}, key=str)
         )
         missing_references = self.missing_references(
-            sorted({r for item in pending for r in item.references})
+            sorted({r.bibliography_id for item in pending for r in item.references})
         )
         prepared: list[Prepared] = []
         for item in manifest.items:
@@ -132,7 +131,7 @@ class ManifestImport:
                 if fragment in missing_fragments
             ] + [
                 f"bibliography {reference} not found"
-                for reference in item.references
+                for reference in (r.bibliography_id for r in item.references)
                 if reference in missing_references
             ]
             image = self._inspect(item.file, reasons)
@@ -201,7 +200,7 @@ class ManifestImport:
                 MediaAssociation(fragment, orders[fragment], False)
                 for fragment in item.fragments
             ),
-            references=tuple(MediaReference(ref) for ref in item.references),
+            references=tuple(item.references),
             caption=item.caption,
             attribution=item.attribution,
             import_source=MediaImportSource(system, item.file_id),

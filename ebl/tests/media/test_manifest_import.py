@@ -87,6 +87,10 @@ def test_parse_manifest() -> None:
         {"system": SYSTEM, "items": [item(fileId="")]},
         {"system": SYSTEM, "items": [item(authorizedScopes=[])]},
         {"system": SYSTEM, "items": ["not an object"]},
+        {"system": SYSTEM, "items": [item(references=[{"pages": "23"}])]},
+        {"system": SYSTEM, "items": [item(references=[{"id": "x", "pages": ""}])]},
+        {"system": SYSTEM, "items": [item(references=[42])]},
+        {"system": SYSTEM, "items": [item(references="arnaud1985textes")]},
         ["not", "an", "object"],
     ],
 )

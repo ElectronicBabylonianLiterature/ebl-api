@@ -13,7 +13,7 @@ from typing import Mapping, Optional, Sequence
 import attr
 
 from ebl.common.domain.scopes import Scope
-from ebl.media.domain import MediaId, MediaType
+from ebl.media.domain import MediaId, MediaReference, MediaType
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
 MEDIA_ID_NAMESPACE = uuid.UUID("6f0b8d1c-6a43-4a8e-9a55-1d3a2f0c9e21")
@@ -31,7 +31,7 @@ class ManifestItem:
     fragments: Sequence[MuseumNumber]
     caption: Optional[str] = None
     attribution: Optional[str] = None
-    references: Sequence[str] = ()
+    references: Sequence[MediaReference] = ()
     authorized_scopes: Sequence[Scope] = ()
 
 
@@ -65,6 +65,33 @@ def _strings(raw: Mapping, key: str, where: str, non_empty: bool) -> list[str]:
     return value
 
 
+def _reference(raw: object, where: str) -> MediaReference:
+    if isinstance(raw, str) and raw.strip():
+        return MediaReference(raw)
+    if not isinstance(raw, Mapping):
+        raise ManifestError(f"{where} must be a bibliography id or an object.")
+    try:
+        return MediaReference(
+            _text(raw, "id", where) or "",
+            pages=_text(raw, "pages", where, required=False),
+            notes=_text(raw, "notes", where, required=False),
+        )
+    except ValueError as error:
+        if isinstance(error, ManifestError):
+            raise
+        raise ManifestError(f"{where}: {error}") from error
+
+
+def _references(raw: Mapping, where: str) -> list[MediaReference]:
+    value = raw.get("references", [])
+    if not isinstance(value, list):
+        raise ManifestError(f"{where}.references must be a list.")
+    return [
+        _reference(item, f"{where}.references[{index}]")
+        for index, item in enumerate(value)
+    ]
+
+
 def _scopes(raw: Mapping, where: str, allow_unrestricted: bool) -> list[Scope]:
     names = _strings(raw, "authorizedScopes", where, not allow_unrestricted)
     try:
@@ -95,7 +122,7 @@ def _item(raw: object, where: str, allow_unrestricted: bool) -> ManifestItem:
         fragments=fragments,
         caption=_text(raw, "caption", where, required=False),
         attribution=_text(raw, "attribution", where, required=False),
-        references=_strings(raw, "references", where, non_empty=False),
+        references=_references(raw, where),
         authorized_scopes=_scopes(raw, where, allow_unrestricted),
     )
 
