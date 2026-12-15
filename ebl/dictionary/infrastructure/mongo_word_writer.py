@@ -1,3 +1,4 @@
+from functools import cached_property
 from typing import Callable, TypeVar
 from unicodedata import normalize
 
@@ -36,11 +37,24 @@ class MongoWordWriter:
         self._locks = database.get_collection(
             "dictionaryWriteLocks", write_concern=WriteConcern("majority")
         )
+        self._lock_initialized = False
+
+    @cached_property
+    def _transactional(self) -> bool:
+        return supports_transactions(self._client)
+
+    def _initialize_lock(self, lock: dict) -> DuplicateKeyError | None:
+        try:
+            self._locks.update_one(lock, {"$setOnInsert": {"revision": 0}}, upsert=True)
+        except DuplicateKeyError as error:
+            return error
+        self._lock_initialized = True
+        return None
 
     def _write(
         self, operation: Callable[[Session], Result], requires_transaction: bool = False
     ) -> Result:
-        if not supports_transactions(self._client):
+        if not self._transactional:
             if requires_transaction:
                 raise DataError(
                     "Personal name correction requires transactional storage."
@@ -48,17 +62,16 @@ class MongoWordWriter:
             return operation(None)
 
         lock = {"_id": "spelling"}
-        lock_creation_error: DuplicateKeyError | None = None
-        try:
-            self._locks.update_one(lock, {"$setOnInsert": {"revision": 0}}, upsert=True)
-        except DuplicateKeyError as error:
-            lock_creation_error = error
+        lock_creation_error = (
+            None if self._lock_initialized else self._initialize_lock(lock)
+        )
 
         def write_locked(session: ClientSession) -> Result:
             result = self._locks.update_one(
                 lock, {"$inc": {"revision": 1}}, session=session
             )
             if result.matched_count != 1:
+                self._lock_initialized = False
                 raise ConflictError(
                     "Dictionary write lock unavailable. Retry the edit."
                 ) from lock_creation_error

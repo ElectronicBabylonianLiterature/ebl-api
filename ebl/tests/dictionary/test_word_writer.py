@@ -1,4 +1,5 @@
 from typing import Any, Callable
+from unittest.mock import Mock
 
 import pytest
 from pymongo import MongoClient
@@ -82,6 +83,25 @@ def test_first_write_uses_a_lock_created_by_another_writer(
     assert locks.find_one({"_id": "spelling", "revision": 1}) is not None
 
 
+def test_repeated_writes_only_initialize_once(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probe = Mock(return_value=True)
+    monkeypatch.setattr(mongo_word_writer, "supports_transactions", probe)
+    writer = mongo_word_writer.MongoWordWriter(database, "words")
+    update = Mock(wraps=writer._locks.update_one)
+    monkeypatch.setattr(writer._locks, "update_one", update)
+    for name in ("First", "Second"):
+        writer.create_proper_noun({"_id": name, "lemma": [name], "homonym": "I"})
+    probe.assert_called_once_with(database.client)
+    assert [call.kwargs.get("upsert", False) for call in update.call_args_list] == [
+        True,
+        False,
+        False,
+    ]
+    assert database.dictionaryWriteLocks.find_one({"revision": 2}) is not None
+
+
 def test_write_stops_when_its_lock_disappears(
     dictionary: Dictionary, database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -97,6 +117,9 @@ def test_write_stops_when_its_lock_disappears(
     with pytest.raises(ConflictError, match="lock unavailable"):
         dictionary.create_proper_noun("Name", ["PN"])
     assert database.words.count_documents({}) == 0
+    monkeypatch.setattr(mongo_word_writer, "run_in_transaction", run_in_transaction)
+    word_id = dictionary.create_proper_noun("Name", ["PN"])
+    assert dictionary.find(word_id)["lemma"] == ["Name"]
 
 
 def test_ordinary_edit_cannot_introduce_duplicate_spelling(

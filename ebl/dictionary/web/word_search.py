@@ -116,4 +116,8 @@ class WordSearch:
         return urlencode({"query": query_value})
 
     def on_get(self, req, resp):
-        resp.media = self._dispatch(self._sanitize(req.params))
+        params = self._sanitize(req.params)
+        resp.media = self._dispatch(params)
+        if params.keys() == {"lemmas"}:
+            resp.set_header("Deprecation", "@1797292800")
+            resp.set_header("Link", '</words/batch>; rel="successor-version"')
