@@ -27,10 +27,10 @@ SYSTEM = "arnaud-emar-vi-copies"
 
 
 def write_image(
-    path: Path, size: tuple[int, int] = (400, 300), mode: str = "L", fmt: str = "JPEG"
+    path: Path, size: tuple[int, int] = (400, 300), fmt: str = "JPEG"
 ) -> None:
     buffer = io.BytesIO()
-    Image.new(mode, size, 255).save(buffer, format=fmt)
+    Image.new("L", size, 255).save(buffer, format=fmt)
     path.write_bytes(buffer.getvalue())
 
 

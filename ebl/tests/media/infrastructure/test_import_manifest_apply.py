@@ -23,6 +23,7 @@ from ebl.media.infrastructure.manifest_parsing import media_id_for
 from ebl.media.infrastructure.media_binary_validation import DEFAULT_MAX_FILE_SIZE
 from ebl.media.infrastructure.mongo_media_repository import MongoMediaRepository
 from ebl.tests.media.manifest_cli_helpers import (
+    captured,
     ITEM,
     SECOND,
     BorrowedClient,
@@ -45,7 +46,7 @@ def run(database: Database, command: list[str]) -> int:
 
 
 def result(capsys: pytest.CaptureFixture[str]) -> dict[str, object]:
-    return json.loads(capsys.readouterr().out)
+    return json.loads(captured(capsys)[0])
 
 
 def test_apply_creates_media_with_scopes_and_citation_details(
@@ -81,7 +82,7 @@ def test_blocked_apply_creates_nothing(
     code = run(media_database, arguments("apply", tmp_path, manifest, *CONFIRM))
 
     assert code == 1
-    assert "blocked or conflicting" in capsys.readouterr().err
+    assert "blocked or conflicting" in captured(capsys)[1]
     assert media_database["media"].count_documents({}) == 0
     assert media_database[HANDLE_COLLECTION].count_documents({}) == 0
 
@@ -171,7 +172,7 @@ def test_late_duplicates_stop_with_a_controlled_error(
     monkeypatch.setattr(MongoMediaRepository, "create", duplicate)
     manifest = write_manifest(tmp_path)
     assert run(media_database, arguments("apply", tmp_path, manifest, *CONFIRM)) == 1
-    assert "Media import stopped" in capsys.readouterr().err
+    assert "Media import stopped" in captured(capsys)[1]
 
 
 def test_reconcile_lists_and_deletes_only_unreferenced_representations(

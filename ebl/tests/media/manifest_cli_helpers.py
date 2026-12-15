@@ -1,7 +1,9 @@
 import io
 import json
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Iterable, Optional, cast
+
+import pytest
 
 from PIL import Image
 from pymongo.database import Database
@@ -74,3 +76,7 @@ def seed(database: Database, fragments: Iterable[str] = ("Msk.7222",)) -> None:
 
 def report_lines(path: str) -> list[dict[str, object]]:
     return [json.loads(line) for line in Path(path).read_text("utf-8").splitlines()]
+
+
+def captured(capsys: pytest.CaptureFixture[str]) -> tuple[str, str]:
+    return cast(tuple[str, str], capsys.readouterr())
