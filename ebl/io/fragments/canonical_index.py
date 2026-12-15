@@ -5,7 +5,7 @@ from collections import Counter
 from contextlib import nullcontext
 from dataclasses import dataclass
 import os
-from typing import Iterator, Optional
+from typing import Any, Iterator, Mapping, Optional
 
 from bson import BSON, json_util
 from pymongo import MongoClient, ReadPreference, UpdateOne
@@ -141,7 +141,7 @@ def backfill(
         yield flush()
 
 
-def _guard_options(collection: Collection) -> dict:
+def _guard_options(collection: Collection) -> Mapping[str, Any]:
     if collection.read_preference != ReadPreference.PRIMARY:
         raise ValueError("Canonical maintenance requires primary reads.")
     options = collection.options()
