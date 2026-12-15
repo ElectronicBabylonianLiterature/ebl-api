@@ -1,5 +1,5 @@
 import json
-from typing import Mapping, Optional, Sequence, Union, cast
+from typing import Optional
 
 from ebl.common.domain.project import ResearchProject
 from ebl.common.domain.scopes import Scope
@@ -12,60 +12,21 @@ from ebl.media.application.media_storage_identity import (
     StoredRepresentationHandle,
     StoredRepresentationRole,
 )
+from ebl.media.infrastructure.media_reference_documents import (
+    load_references,
+    references_document,
+)
 from ebl.media.domain import (
     Media,
     MediaAssociation,
     MediaChecksum,
     MediaId,
     MediaImportSource,
-    MediaReference,
     MediaRepresentation,
     MediaRepresentations,
     MediaType,
     ThumbnailSize,
 )
-
-
-ReferenceDetails = dict[str, str]
-
-
-def reference_details_document(reference: MediaReference) -> ReferenceDetails:
-    details: ReferenceDetails = {}
-    if reference.pages is not None:
-        details["pages"] = reference.pages
-    if reference.notes is not None:
-        details["notes"] = reference.notes
-    return details
-
-
-def references_document(
-    references: Sequence[MediaReference],
-) -> dict[str, Union[list[str], list[ReferenceDetails]]]:
-    """Ids stay in `references` (readable by older servers); pages and notes go
-    to the parallel `referenceDetails`, written only when any reference has them.
-    """
-    details = [reference_details_document(reference) for reference in references]
-    document: dict[str, Union[list[str], list[ReferenceDetails]]] = {
-        "references": [reference.bibliography_id for reference in references]
-    }
-    if any(details):
-        document["referenceDetails"] = details
-    return document
-
-
-def load_references(document: Mapping[str, object]) -> tuple[MediaReference, ...]:
-    ids = cast(list[str], document["references"])
-    details = cast(
-        list[ReferenceDetails], document.get("referenceDetails") or [{}] * len(ids)
-    )
-    if len(details) != len(ids):
-        raise ValueError("referenceDetails must match references one to one.")
-    return tuple(
-        MediaReference(
-            bibliography_id, pages=detail.get("pages"), notes=detail.get("notes")
-        )
-        for bibliography_id, detail in zip(ids, details)  # noqa: B905 (length checked)
-    )
 
 
 def source_document(source: MediaImportSource) -> dict:
