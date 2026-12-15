@@ -1,66 +1,35 @@
-"""Import images listed in a manifest as media (e.g. hand copies cut from plates).
-
-Each item gets a deterministic media id derived from the manifest's source
-system and the item's file id and is recorded with that import source, so a
-rerun skips what is already present. All items are validated before anything
-is written: an apply with any blocked item writes nothing.
-"""
-
-import io
-from collections import Counter
 from pathlib import Path
-from typing import Callable, Iterable, Optional, Sequence, Union
+from typing import Callable, Iterable, Optional, Sequence
 
-import attr
 
 from ebl.media.application.media_repository import MediaRepository
 from ebl.media.application.media_store import MediaRepresentationStore
-from ebl.media.application.media_storage_identity import StoredRepresentationHandle
-from ebl.media.application.media_stored import OriginalRepresentationWriteRequest
 from ebl.media.domain import (
     Media,
     MediaAssociation,
+    MediaId,
     MediaImportSource,
     MediaRepresentation,
     MediaRepresentations,
 )
-from ebl.media.infrastructure.backfill_previews import PreviewWriter
-from ebl.media.infrastructure.manifest_images import MAX_PIXELS, inspect_original
+from ebl.media.infrastructure.manifest_images import inspect_original
 from ebl.media.infrastructure.manifest_parsing import (
     Manifest,
     ManifestError,
     ManifestItem,
     media_id_for,
 )
+from ebl.media.infrastructure.manifest_outcomes import (
+    BLOCKING,
+    ItemOutcome,
+    ManifestBlocked,
+    existing_outcome,
+)
+from ebl.media.infrastructure.manifest_writer import ManifestWriter
+from ebl.media.infrastructure.media_binary_validation import DEFAULT_MAX_FILE_SIZE
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
-
-@attr.s(auto_attribs=True, frozen=True)
-class ItemOutcome:
-    file_id: str
-    outcome: str
-    media_id: str
-    reason: str = ""
-
-    def document(self) -> dict[str, str]:
-        document = {
-            "fileId": self.file_id,
-            "outcome": self.outcome,
-            "mediaId": self.media_id,
-        }
-        if self.reason:
-            document["reason"] = self.reason
-        return document
-
-
-class ManifestBlocked(ManifestError):
-    def __init__(self, outcomes: Sequence[ItemOutcome]) -> None:
-        blocked = sum(outcome.outcome == "blocked" for outcome in outcomes)
-        super().__init__(f"{blocked} item(s) blocked; nothing was written.")
-        self.outcomes = list(outcomes)
-
-
-Prepared = Union[ItemOutcome, tuple[Media, Path]]
+Pending = dict[str, tuple[Media, Path]]
 
 
 class ManifestImport:
@@ -72,12 +41,16 @@ class ManifestImport:
         *,
         missing_fragments: Callable[[Sequence[MuseumNumber]], set[MuseumNumber]],
         missing_references: Callable[[Sequence[str]], set[str]],
+        pending_deletion: Callable[[MediaId, MediaImportSource], bool],
+        max_file_size: int = DEFAULT_MAX_FILE_SIZE,
     ) -> None:
         self.repository = repository
-        self.store = store
+        self.writer = ManifestWriter(repository, store)
         self.images = images.resolve()
         self.missing_fragments = missing_fragments
         self.missing_references = missing_references
+        self.pending_deletion = pending_deletion
+        self.max_file_size = max_file_size
         self._next_sort_order: dict[MuseumNumber, int] = {}
 
     def run(
@@ -87,43 +60,43 @@ class ManifestImport:
         dry_run: bool = True,
         on_outcome: Optional[Callable[[ItemOutcome], None]] = None,
     ) -> list[ItemOutcome]:
-        prepared = self._prepare(manifest)
-        planned = [
-            entry
-            if isinstance(entry, ItemOutcome)
-            else ItemOutcome(_file_id(entry[0]), "would-create", str(entry[0].id))
-            for entry in prepared
-        ]
+        planned, pending = self._prepare(manifest)
         if dry_run:
             return planned
-        if any(outcome.outcome == "blocked" for outcome in planned):
+        if any(outcome.outcome in BLOCKING for outcome in planned):
             raise ManifestBlocked(planned)
         outcomes = []
-        for entry in prepared:
-            outcome = entry if isinstance(entry, ItemOutcome) else self._create(*entry)
+        for planned_outcome in planned:
+            outcome = (
+                self._create(*pending[planned_outcome.file_id])
+                if planned_outcome.file_id in pending
+                else planned_outcome
+            )
             outcomes.append(outcome)
             if on_outcome is not None:
                 on_outcome(outcome)
         return outcomes
 
-    def _prepare(self, manifest: Manifest) -> list[Prepared]:
-        present = {
-            item.file_id
+    def _prepare(self, manifest: Manifest) -> tuple[list[ItemOutcome], Pending]:
+        existing = {
+            item.file_id: self._existing(manifest.system, item)
             for item in manifest.items
-            if self._is_present(manifest.system, item)
         }
-        pending = [item for item in manifest.items if item.file_id not in present]
+        new = [item for item in manifest.items if existing[item.file_id] is None]
         missing_fragments = self.missing_fragments(
-            sorted({f for item in pending for f in item.fragments}, key=str)
+            sorted({f for item in new for f in item.fragments}, key=str)
         )
         missing_references = self.missing_references(
-            sorted({r.bibliography_id for item in pending for r in item.references})
+            sorted({r.bibliography_id for item in new for r in item.references})
         )
-        prepared: list[Prepared] = []
+        planned: list[ItemOutcome] = []
+        pending: Pending = {}
         for item in manifest.items:
-            media_id = str(media_id_for(manifest.system, item.file_id))
-            if item.file_id in present:
-                prepared.append(ItemOutcome(item.file_id, "already-present", media_id))
+            media_id = media_id_for(manifest.system, item.file_id)
+            source = MediaImportSource(manifest.system, item.file_id)
+            found = existing[item.file_id]
+            if found is not None:
+                planned.append(existing_outcome(found, media_id, source, item))
                 continue
             reasons = [
                 f"fragment {fragment} not found"
@@ -134,30 +107,35 @@ class ManifestImport:
                 for reference in (r.bibliography_id for r in item.references)
                 if reference in missing_references
             ]
+            if self.pending_deletion(media_id, source):
+                reasons.append(f"media {media_id} is pending deletion")
             image = self._inspect(item.file, reasons)
             if image is None or reasons:
-                prepared.append(
-                    ItemOutcome(item.file_id, "blocked", media_id, "; ".join(reasons))
+                outcome = ItemOutcome(
+                    item.file_id, "blocked", str(media_id), "; ".join(reasons)
                 )
             else:
                 path, original = image
-                prepared.append((self._media(manifest.system, item, original), path))
-        return prepared
+                pending[item.file_id] = (
+                    self._media(manifest.system, item, original),
+                    path,
+                )
+                outcome = ItemOutcome(item.file_id, "would-create", str(media_id))
+            planned.append(outcome)
+        return planned, pending
 
-    def _is_present(self, system: str, item: ManifestItem) -> bool:
+    def _existing(self, system: str, item: ManifestItem) -> Optional[Media]:
         source = MediaImportSource(system, item.file_id)
-        return (
-            self.repository.find_by_import_source(source) is not None
-            or self.repository.find_by_id(media_id_for(system, item.file_id))
-            is not None
-        )
+        return self.repository.find_by_import_source(
+            source
+        ) or self.repository.find_by_id(media_id_for(system, item.file_id))
 
     def _inspect(
         self, file: str, reasons: list[str]
     ) -> Optional[tuple[Path, MediaRepresentation]]:
         try:
             path = self._image_path(file)
-            return path, inspect_original(path.read_bytes())
+            return path, inspect_original(path.read_bytes(), self.max_file_size)
         except (ManifestError, OSError) as error:
             reasons.append(str(error))
             return None
@@ -208,32 +186,4 @@ class ManifestImport:
         )
 
     def _create(self, media: Media, path: Path) -> ItemOutcome:
-        content = path.read_bytes()
-        handles: list[StoredRepresentationHandle] = []
-        try:
-            handles.append(
-                self.store.write_original(
-                    OriginalRepresentationWriteRequest(
-                        media.id, io.BytesIO(content), media.representations.original
-                    )
-                )
-            )
-            previews = PreviewWriter(self.store, handles.append)
-            stored = previews.create(media, handles[0], io.BytesIO(content), MAX_PIXELS)
-            self.repository.create(stored)
-        except Exception:
-            # A lost commit acknowledgement can surface as an error although the
-            # record exists; its representations must then be kept.
-            if self.repository.find_by_id(media.id) is None:
-                for handle in handles:
-                    self.store.delete_representation(handle)
-                raise
-        return ItemOutcome(_file_id(media), "created", str(media.id))
-
-
-def _file_id(media: Media) -> str:
-    return media.import_source.file_id if media.import_source else ""
-
-
-def summary(outcomes: Sequence[ItemOutcome]) -> dict[str, int]:
-    return dict(Counter(outcome.outcome for outcome in outcomes))
+        return self.writer.create(media, path.read_bytes())

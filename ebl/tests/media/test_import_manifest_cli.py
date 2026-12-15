@@ -1,114 +1,155 @@
-import io
 import json
+import os
+import runpy
+import sys
 from pathlib import Path
-from typing import Optional
 
 import pytest
-from PIL import Image
+from pymongo import MongoClient
 from pymongo.database import Database
 
-from ebl.io.media.import_manifest import main
-
-ITEM = {
-    "file": "Msk.7222_p23.jpg",
-    "fileId": "p23/Msk.7222",
-    "fragments": ["Msk.7222"],
-    "references": ["arnaud1985textes"],
-    "authorizedScopes": ["read:ARNAUD-media"],
-}
-
-
-class BorrowedClient:
-    def __init__(self, database) -> None:
-        self.database = database
-
-    def __enter__(self) -> "BorrowedClient":
-        return self
-
-    def __exit__(self, *exc: object) -> Optional[bool]:
-        return None
-
-    def __getitem__(self, name: str) -> Database:
-        return self.database
-
-
-def write_manifest(tmp_path: Path, items=(ITEM,)) -> Path:
-    path = tmp_path / "manifest.json"
-    path.write_text(json.dumps({"system": "test", "items": list(items)}), "utf-8")
-    buffer = io.BytesIO()
-    Image.new("L", (300, 200), 255).save(buffer, format="JPEG")
-    (tmp_path / "Msk.7222_p23.jpg").write_bytes(buffer.getvalue())
-    return path
-
-
-def arguments(tmp_path: Path, manifest: Path, *extra: str) -> list[str]:
-    return [
-        *extra[:1],
-        "--manifest",
-        str(manifest),
-        "--images",
-        str(tmp_path),
-        "--database",
-        "ebldev",
-        "--uri-env",
-        "TEST_MONGODB_URI",
-        *extra[1:],
-    ]
+from ebl.io.media.import_manifest import Connection, default_client, main
+from ebl.tests.media.manifest_cli_helpers import (
+    ITEM,
+    BorrowedClient,
+    arguments,
+    report_lines,
+    seed,
+    write_manifest,
+)
 
 
 @pytest.fixture
-def uri(monkeypatch) -> None:
+def uri(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TEST_MONGODB_URI", "mongodb://unused")
 
 
-def test_dry_run_reports_each_item(tmp_path, database, uri, capsys) -> None:
-    database["fragments"].insert_one({"_id": "Msk.7222"})
-    database["bibliography"].insert_one({"_id": "arnaud1985textes"})
+def no_client(_: str) -> Connection:
+    raise AssertionError("must not connect")
+
+
+def test_dry_run_reports_each_item(
+    tmp_path: Path, database: Database, uri: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seed(database)
     manifest = write_manifest(tmp_path)
 
     code = main(
-        arguments(tmp_path, manifest, "dry-run"),
-        lambda _: BorrowedClient(database),
+        arguments("dry-run", tmp_path, manifest), lambda _: BorrowedClient(database)
     )
 
     result = json.loads(capsys.readouterr().out)
     assert code == 0
     assert result["counts"] == {"would-create": 1}
-    report = Path(result["report"]).read_text("utf-8").splitlines()
-    assert json.loads(report[0])["outcome"] == "would-create"
+    assert [line["outcome"] for line in report_lines(result["report"])] == [
+        "would-create"
+    ]
+    assert Path(result["report"]).parent == tmp_path
 
 
-def test_dry_run_flags_blocked_items(tmp_path, database, uri, capsys) -> None:
+def test_dry_run_flags_blocked_items(
+    tmp_path: Path, database: Database, uri: None, capsys: pytest.CaptureFixture[str]
+) -> None:
     manifest = write_manifest(tmp_path)
     code = main(
-        arguments(tmp_path, manifest, "dry-run"),
-        lambda _: BorrowedClient(database),
+        arguments("dry-run", tmp_path, manifest), lambda _: BorrowedClient(database)
     )
     assert code == 2
     assert json.loads(capsys.readouterr().out)["counts"] == {"blocked": 1}
 
 
-@pytest.mark.parametrize(
-    "extra, message",
-    [
-        (("apply", "--confirm-database", "ebl"), "--confirm-database"),
-        (("dry-run", "--report", "MANIFEST"), "overwrite the manifest"),
-    ],
-)
-def test_invalid_arguments_stop_before_connecting(
-    tmp_path, uri, capsys, extra, message
+def test_each_run_writes_a_new_report(
+    tmp_path: Path, database: Database, uri: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seed(database)
+    manifest = write_manifest(tmp_path)
+    reports = []
+    for _ in range(2):
+        main(
+            arguments("dry-run", tmp_path, manifest),
+            lambda _: BorrowedClient(database),
+        )
+        reports.append(json.loads(capsys.readouterr().out)["report"])
+    assert reports[0] != reports[1]
+    assert all(Path(report).exists() for report in reports)
+
+
+@pytest.mark.parametrize("target", ["manifest", "image", "hardlink", "report"])
+def test_existing_files_are_never_used_as_reports(
+    tmp_path: Path, uri: None, capsys: pytest.CaptureFixture[str], target: str
 ) -> None:
     manifest = write_manifest(tmp_path)
-    extra = tuple(str(manifest) if part == "MANIFEST" else part for part in extra)
+    image = tmp_path / str(ITEM["file"])
+    paths = {
+        "manifest": manifest,
+        "image": image,
+        "hardlink": tmp_path / "alias.json",
+        "report": tmp_path / "previous.jsonl",
+    }
+    os.link(manifest, paths["hardlink"])
+    paths["report"].write_text("earlier run\n", "utf-8")
+    before = {path: path.read_bytes() for path in (manifest, image, paths["report"])}
 
-    def no_client(_: str):
-        raise AssertionError("must not connect")
+    code = main(
+        arguments("dry-run", tmp_path, manifest, "--report", str(paths[target])),
+        no_client,
+    )
 
-    assert main(arguments(tmp_path, manifest, *extra), no_client) == 1
-    assert message in capsys.readouterr().err
+    assert code == 1
+    assert "already exists" in capsys.readouterr().err
+    assert {path: path.read_bytes() for path in before} == before
 
 
-def test_missing_uri_and_bad_manifest_are_reported(tmp_path, capsys) -> None:
-    manifest = write_manifest(tmp_path, [{**ITEM, "authorizedScopes": []}])
-    assert main(arguments(tmp_path, manifest, "dry-run")) == 1
+def test_apply_needs_the_database_confirmed(
+    tmp_path: Path, uri: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = write_manifest(tmp_path)
+    command = arguments("apply", tmp_path, manifest, "--confirm-database", "ebl")
+    assert main(command, no_client) == 1
+    assert "--confirm-database" in capsys.readouterr().err
+
+
+def test_missing_uri_is_reported(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("TEST_MONGODB_URI", raising=False)
+    manifest = write_manifest(tmp_path)
+    assert main(arguments("dry-run", tmp_path, manifest), no_client) == 1
     assert "environment variable is unset" in capsys.readouterr().err
+
+
+def test_malformed_manifest_is_reported(
+    tmp_path: Path, uri: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = write_manifest(tmp_path, [{**ITEM, "authorizedScopes": []}])
+    assert main(arguments("dry-run", tmp_path, manifest), no_client) == 1
+    assert "authorizedScopes must not be empty" in capsys.readouterr().err
+
+
+def test_reconcile_without_orphans_reports_none(
+    tmp_path: Path, database: Database, uri: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = write_manifest(tmp_path)
+    code = main(
+        arguments("reconcile", tmp_path, manifest), lambda _: BorrowedClient(database)
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert result["counts"] == {"orphaned": 0}
+    assert report_lines(result["report"]) == []
+
+
+def test_default_client_is_a_lazy_mongo_client() -> None:
+    client = default_client("mongodb://localhost:1")
+    assert isinstance(client, MongoClient)
+    client.close()
+
+
+def test_module_runs_as_a_script(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["import_manifest", "--help"])
+    monkeypatch.delitem(sys.modules, "ebl.io.media.import_manifest", raising=False)
+    with pytest.raises(SystemExit) as raised:
+        runpy.run_module("ebl.io.media.import_manifest", run_name="__main__")
+    assert raised.value.code == 0

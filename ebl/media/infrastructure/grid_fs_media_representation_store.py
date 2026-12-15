@@ -25,6 +25,7 @@ from ebl.media.infrastructure.legacy_media_handles import (
     legacy_handle,
 )
 from ebl.media.infrastructure.media_binary_validation import (
+    DEFAULT_MAX_FILE_SIZE,
     RasterValidation,
     verified_content,
 )
@@ -39,7 +40,9 @@ HANDLE_COLLECTION = "mediaFiles"
 
 
 class GridFsMediaRepresentationStore(MediaRepresentationStore):
-    def __init__(self, database: Database, *, max_file_size: int = 536870912) -> None:
+    def __init__(
+        self, database: Database, *, max_file_size: int = DEFAULT_MAX_FILE_SIZE
+    ) -> None:
         if (
             isinstance(max_file_size, bool)
             or not isinstance(max_file_size, int)
