@@ -42,6 +42,12 @@
     audio is stored, and 404 again after a lemma change. The scratch
     database was dropped.
 
+11. Switched the served voice to version N, Eka (`ka-GE-EkaNeural`) reading
+    eBL's IPA in Georgian script, at the user's request: `PRONUNCIATION_ENGINE`
+    is now `azure ka-GE-EkaNeural -15% ipa2geo-1 16k32k`. The audio batch is
+    re-rendered with that engine in ebl-api-data-preparation; the
+    pronunciation tests pass (21).
+
 ## Errors and recoveries
 
 - This file and the TODO were created late, after the code was written and a

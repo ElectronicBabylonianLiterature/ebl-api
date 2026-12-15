@@ -2,7 +2,7 @@ import hashlib
 
 PRONUNCIATION_CONTENT_TYPE = "audio/mpeg"
 
-PRONUNCIATION_ENGINE = "azure de-DE-FlorianMultilingualNeural -15% 16k32k"
+PRONUNCIATION_ENGINE = "azure ka-GE-EkaNeural -15% ipa2geo-1 16k32k"
 
 
 def pronunciation_key(engine: str, ipa: str) -> str:
