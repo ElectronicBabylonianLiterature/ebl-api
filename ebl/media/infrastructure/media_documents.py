@@ -1,5 +1,5 @@
 import json
-from typing import Optional
+from typing import Mapping, Optional, Union
 
 from ebl.common.domain.project import ResearchProject
 from ebl.common.domain.scopes import Scope
@@ -24,6 +24,26 @@ from ebl.media.domain import (
     MediaType,
     ThumbnailSize,
 )
+
+
+def reference_document(reference: MediaReference) -> Union[str, dict]:
+    """A reference without pages or notes stays a plain id, as before."""
+    if reference.pages is None and reference.notes is None:
+        return reference.bibliography_id
+    document: dict = {"id": reference.bibliography_id}
+    if reference.pages is not None:
+        document["pages"] = reference.pages
+    if reference.notes is not None:
+        document["notes"] = reference.notes
+    return document
+
+
+def load_reference(document: Union[str, Mapping]) -> MediaReference:
+    if isinstance(document, str):
+        return MediaReference(document)
+    return MediaReference(
+        document["id"], pages=document.get("pages"), notes=document.get("notes")
+    )
 
 
 def source_document(source: MediaImportSource) -> dict:
@@ -101,7 +121,7 @@ def stored_document(stored: StoredMedia) -> dict:
             for association in media.associations
         ],
         "projects": [project.name for project in media.projects],
-        "references": [reference.bibliography_id for reference in media.references],
+        "references": [reference_document(reference) for reference in media.references],
         "authorizedScopes": [str(scope) for scope in media.authorized_scopes],
         "caption": media.caption,
         "attribution": media.attribution,
@@ -164,7 +184,7 @@ def load_stored(document: dict) -> StoredMedia:
         ),
         projects=tuple(ResearchProject[project] for project in document["projects"]),
         references=tuple(
-            MediaReference(reference) for reference in document["references"]
+            load_reference(reference) for reference in document["references"]
         ),
         authorized_scopes=tuple(
             Scope.from_string(scope) for scope in document.get("authorizedScopes", [])
