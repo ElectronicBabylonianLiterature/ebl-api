@@ -7,8 +7,10 @@
         --confirm-database ebldev
 
 A dry run validates every item (image, fragments, bibliography, scopes) and
-reports what an apply would do, without writing anything. Items whose import
-source is already present are skipped, so an interrupted apply can be rerun.
+reports what an apply would do, without writing anything. An apply writes
+nothing if any item is blocked. Items already imported are skipped, so an
+interrupted apply can be rerun. The per-item report is written as JSON lines,
+one line per item as it completes.
 """
 
 import argparse
@@ -16,22 +18,45 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Optional, Protocol, Sequence, TextIO, cast
 
 from pymongo import MongoClient
+from pymongo.database import Database
 from pymongo.errors import PyMongoError
 
 from ebl.media.infrastructure.grid_fs_media_representation_store import (
     GridFsMediaRepresentationStore,
 )
 from ebl.media.infrastructure.manifest_import import (
-    ManifestError,
+    ItemOutcome,
+    ManifestBlocked,
     ManifestImport,
-    parse_manifest,
     summary,
 )
+from ebl.media.infrastructure.manifest_parsing import ManifestError, parse_manifest
 from ebl.media.infrastructure.mongo_media_repository import MongoMediaRepository
 from ebl.transliteration.domain.museum_number import MuseumNumber
+
+
+class Connection(Protocol):
+    def __enter__(self) -> "Connection": ...
+
+    def __exit__(self, *exc: object) -> Optional[bool]: ...
+
+    def __getitem__(self, name: str) -> Database: ...
+
+
+ClientFactory = Callable[[str], Connection]
+
+
+def default_client(uri: str) -> Connection:
+    client: MongoClient = MongoClient(
+        uri,
+        serverSelectionTimeoutMS=10_000,
+        connectTimeoutMS=10_000,
+        socketTimeoutMS=120_000,
+    )
+    return cast(Connection, client)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -46,13 +71,20 @@ def parser() -> argparse.ArgumentParser:
         command_parser.add_argument("--database", required=True)
         command_parser.add_argument("--uri-env", required=True)
         command_parser.add_argument("--report", type=Path)
+        command_parser.add_argument(
+            "--allow-unrestricted",
+            action="store_true",
+            help="accept items without authorizedScopes (readable by everyone)",
+        )
         if command == "apply":
             command_parser.add_argument("--confirm-database", required=True)
     return argument_parser
 
 
-def missing_fragments(database):
-    def find(numbers: Sequence[MuseumNumber]) -> set:
+def missing_fragments(
+    database: Database,
+) -> Callable[[Sequence[MuseumNumber]], set[MuseumNumber]]:
+    def find(numbers: Sequence[MuseumNumber]) -> set[MuseumNumber]:
         ids = [str(number) for number in numbers]
         present = {
             document["_id"]
@@ -65,8 +97,8 @@ def missing_fragments(database):
     return find
 
 
-def missing_references(database):
-    def find(ids: Sequence[str]) -> set:
+def missing_references(database: Database) -> Callable[[Sequence[str]], set[str]]:
+    def find(ids: Sequence[str]) -> set[str]:
         present = {
             document["_id"]
             for document in database["bibliography"].find(
@@ -78,38 +110,67 @@ def missing_references(database):
     return find
 
 
-def execute(arguments: argparse.Namespace) -> dict:
+def check_arguments(arguments: argparse.Namespace) -> tuple[str, Path]:
     if (
         arguments.command == "apply"
         and arguments.confirm_database != arguments.database
     ):
         raise ValueError("--confirm-database must repeat --database.")
+    report = arguments.report or arguments.manifest.with_suffix(
+        f".{arguments.command}.report.jsonl"
+    )
+    if report.resolve() == arguments.manifest.resolve():
+        raise ValueError("--report must not overwrite the manifest.")
     uri = os.environ.get(arguments.uri_env)
     if not uri:
         raise ValueError("The selected MongoDB URI environment variable is unset.")
-    manifest = parse_manifest(json.loads(arguments.manifest.read_text("utf-8")))
-    client: MongoClient = MongoClient(uri, serverSelectionTimeoutMS=10000)
-    with client:
+    return uri, report
+
+
+def write_outcome(stream: TextIO, outcome: ItemOutcome) -> None:
+    stream.write(json.dumps(outcome.document()) + "\n")
+    stream.flush()
+
+
+def execute(
+    arguments: argparse.Namespace, client_factory: ClientFactory = default_client
+) -> dict:
+    uri, report = check_arguments(arguments)
+    manifest = parse_manifest(
+        json.loads(arguments.manifest.read_text("utf-8")),
+        allow_unrestricted=arguments.allow_unrestricted,
+    )
+    dry_run = arguments.command == "dry-run"
+    outcomes: list[ItemOutcome] = []
+    with client_factory(uri) as client, report.open("w", encoding="utf-8") as stream:
         database = client[arguments.database]
         repository = MongoMediaRepository(database)
-        dry_run = arguments.command == "dry-run"
+        store = GridFsMediaRepresentationStore(database)
         if not dry_run:
-            repository.assert_writable_topology()
+            repository.create_indexes()
+            store.create_indexes()
         importer = ManifestImport(
             repository,
-            GridFsMediaRepresentationStore(database),
+            store,
             arguments.images,
             missing_fragments=missing_fragments(database),
             missing_references=missing_references(database),
         )
-        outcomes = importer.run(manifest, dry_run=dry_run)
-    report = arguments.report or arguments.manifest.with_suffix(
-        f".{arguments.command}.report.json"
-    )
-    report.write_text(
-        json.dumps([outcome.document() for outcome in outcomes], indent=1),
-        "utf-8",
-    )
+
+        def record(outcome: ItemOutcome) -> None:
+            outcomes.append(outcome)
+            write_outcome(stream, outcome)
+
+        try:
+            if dry_run:
+                for outcome in importer.run(manifest, dry_run=True):
+                    record(outcome)
+            else:
+                importer.run(manifest, dry_run=False, on_outcome=record)
+        except ManifestBlocked as blocked:
+            for outcome in blocked.outcomes:
+                write_outcome(stream, outcome)
+            raise
     return {
         "database": arguments.database,
         "command": arguments.command,
@@ -118,9 +179,12 @@ def execute(arguments: argparse.Namespace) -> dict:
     }
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: Optional[list[str]] = None, client_factory: ClientFactory = default_client
+) -> int:
+    arguments = parser().parse_args(argv)
     try:
-        result = execute(parser().parse_args(argv))
+        result = execute(arguments, client_factory)
     except (ValueError, OSError, PyMongoError, ManifestError) as error:
         print(f"Media import stopped: {error}", file=sys.stderr)
         return 1

@@ -7,11 +7,14 @@ from PIL import Image
 from ebl.common.domain.scopes import Scope
 from ebl.media.domain import MediaType
 from ebl.media.infrastructure.manifest_import import (
-    ManifestError,
+    ManifestBlocked,
     ManifestImport,
+    summary,
+)
+from ebl.media.infrastructure.manifest_parsing import (
+    ManifestError,
     media_id_for,
     parse_manifest,
-    summary,
 )
 from ebl.tests.media.factories import association, photo_media, stored_media
 from ebl.tests.media.in_memory_media import (
@@ -80,6 +83,11 @@ def test_parse_manifest() -> None:
         {"system": SYSTEM, "items": [item(authorizedScopes=["read:NOPE-media"])]},
         {"system": SYSTEM, "items": [item(authorizedScopes="read:ARNAUD-media")]},
         {"system": SYSTEM, "items": [{"fileId": "x", "fragments": ["Msk.1"]}]},
+        {"system": SYSTEM, "items": [item(fragments=())]},
+        {"system": SYSTEM, "items": [item(fileId="")]},
+        {"system": SYSTEM, "items": [item(authorizedScopes=[])]},
+        {"system": SYSTEM, "items": ["not an object"]},
+        ["not", "an", "object"],
     ],
 )
 def test_parse_manifest_rejects_invalid_documents(document) -> None:
@@ -165,6 +173,12 @@ def test_copies_are_ordered_after_existing_media(tmp_path) -> None:
     assert primary is not None and primary.id == existing.id
 
 
+def test_unrestricted_items_need_explicit_permission() -> None:
+    document = {"system": SYSTEM, "items": [item(authorizedScopes=[])]}
+    manifest = parse_manifest(document, allow_unrestricted=True)
+    assert manifest.items[0].authorized_scopes == []
+
+
 def test_items_with_missing_fragment_reference_or_file_are_blocked(tmp_path) -> None:
     write_image(tmp_path / "Msk.7222_p23.jpg")
     manifest = parse_manifest(
@@ -180,7 +194,9 @@ def test_items_with_missing_fragment_reference_or_file_are_blocked(tmp_path) -> 
     run, repository, store = importer(
         tmp_path, missing={"Msk.9"}, missing_refs={"arnaud1985textes"}
     )
-    outcomes = run.run(manifest, dry_run=False)
+    with pytest.raises(ManifestBlocked) as raised:
+        run.run(manifest, dry_run=False)
+    outcomes = raised.value.outcomes
     assert summary(outcomes) == {"blocked": 3}
     assert "bibliography arnaud1985textes not found" in outcomes[0].reason
     assert "fragment Msk.9 not found" in outcomes[1].reason
@@ -188,13 +204,17 @@ def test_items_with_missing_fragment_reference_or_file_are_blocked(tmp_path) -> 
     assert store.written_originals == []
 
 
-def test_unreadable_image_is_blocked(tmp_path) -> None:
-    (tmp_path / "Msk.7222_p23.jpg").write_bytes(b"not an image")
-    run, _, store = importer(tmp_path)
-    outcomes = run.run(
-        parse_manifest({"system": SYSTEM, "items": [item()]}), dry_run=False
+def test_one_blocked_item_stops_the_whole_apply(tmp_path) -> None:
+    write_image(tmp_path / "Msk.7222_p23.jpg")
+    (tmp_path / "bad.jpg").write_bytes(b"not an image")
+    manifest = parse_manifest(
+        {"system": SYSTEM, "items": [item(), item("p2/x", file="bad.jpg")]}
     )
-    assert outcomes[0].outcome == "blocked"
+    run, repository, store = importer(tmp_path)
+    with pytest.raises(ManifestBlocked) as raised:
+        run.run(manifest, dry_run=False)
+    assert [o.outcome for o in raised.value.outcomes] == ["would-create", "blocked"]
+    assert "unreadable image" in raised.value.outcomes[1].reason
     assert store.written_originals == []
 
 

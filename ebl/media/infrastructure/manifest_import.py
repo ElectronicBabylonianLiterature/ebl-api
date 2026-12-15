@@ -1,153 +1,39 @@
 """Import images listed in a manifest as media (e.g. hand copies cut from plates).
 
-A manifest names one image file per item, the fragments the image belongs to,
-its type, caption, attribution, bibliography and the scopes required to read it.
 Each item gets a deterministic media id derived from the manifest's source
-system and the item's file id, and is recorded with that import source, so a
-second run skips what is already present instead of duplicating it.
+system and the item's file id and is recorded with that import source, so a
+rerun skips what is already present. All items are validated before anything
+is written: an apply with any blocked item writes nothing.
 """
 
 import io
-import uuid
-import warnings
-from collections import defaultdict
+from collections import Counter
 from pathlib import Path
-from typing import Callable, Iterable, Mapping, Optional, Sequence
+from typing import Callable, Iterable, Optional, Sequence, Union
 
 import attr
-from PIL import Image
 
-from ebl.common.domain.scopes import Scope
-from ebl.media.application.media_errors import MediaAlreadyExistsError
 from ebl.media.application.media_repository import MediaRepository
 from ebl.media.application.media_store import MediaRepresentationStore
+from ebl.media.application.media_storage_identity import StoredRepresentationHandle
 from ebl.media.application.media_stored import OriginalRepresentationWriteRequest
 from ebl.media.domain import (
     Media,
     MediaAssociation,
-    MediaChecksum,
-    MediaId,
     MediaImportSource,
     MediaReference,
     MediaRepresentation,
     MediaRepresentations,
-    MediaType,
 )
-from ebl.media.infrastructure.backfill_images import checksum
 from ebl.media.infrastructure.backfill_previews import PreviewWriter
+from ebl.media.infrastructure.manifest_images import MAX_PIXELS, inspect_original
+from ebl.media.infrastructure.manifest_parsing import (
+    Manifest,
+    ManifestError,
+    ManifestItem,
+    media_id_for,
+)
 from ebl.transliteration.domain.museum_number import MuseumNumber
-
-MAX_PIXELS = 40_000_000
-SUPPORTED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
-MEDIA_ID_NAMESPACE = uuid.UUID("6f0b8d1c-6a43-4a8e-9a55-1d3a2f0c9e21")
-
-
-class ManifestError(ValueError):
-    pass
-
-
-@attr.s(auto_attribs=True, frozen=True)
-class ManifestItem:
-    file: str
-    file_id: str
-    media_type: MediaType
-    fragments: Sequence[MuseumNumber]
-    caption: Optional[str] = None
-    attribution: Optional[str] = None
-    references: Sequence[str] = ()
-    authorized_scopes: Sequence[Scope] = ()
-
-
-@attr.s(auto_attribs=True, frozen=True)
-class Manifest:
-    system: str
-    items: Sequence[ManifestItem]
-
-
-def _strings(value: object, name: str) -> list:
-    if not isinstance(value, list) or not all(
-        isinstance(item, str) and item for item in value
-    ):
-        raise ManifestError(f"{name} must be a list of non-empty strings.")
-    return value
-
-
-def parse_manifest(document: Mapping) -> Manifest:
-    system = document.get("system")
-    if not isinstance(system, str) or not system:
-        raise ManifestError("The manifest needs a non-empty 'system'.")
-    raw_items = document.get("items")
-    if not isinstance(raw_items, list) or not raw_items:
-        raise ManifestError("The manifest needs a non-empty 'items' list.")
-    items = []
-    seen = set()
-    for index, raw in enumerate(raw_items):
-        where = f"items[{index}]"
-        try:
-            file_id = raw["fileId"]
-            if file_id in seen:
-                raise ManifestError(f"{where}: duplicate fileId {file_id!r}.")
-            seen.add(file_id)
-            fragments = [
-                MuseumNumber.of(number)
-                for number in _strings(raw["fragments"], f"{where}.fragments")
-            ]
-            if len(set(fragments)) != len(fragments):
-                raise ManifestError(f"{where}: duplicate fragments.")
-            items.append(
-                ManifestItem(
-                    file=raw["file"],
-                    file_id=file_id,
-                    media_type=MediaType(raw.get("type", "COPY")),
-                    fragments=fragments,
-                    caption=raw.get("caption") or None,
-                    attribution=raw.get("attribution") or None,
-                    references=_strings(
-                        raw.get("references", []), f"{where}.references"
-                    ),
-                    authorized_scopes=[
-                        Scope.from_string(scope)
-                        for scope in _strings(
-                            raw.get("authorizedScopes", []),
-                            f"{where}.authorizedScopes",
-                        )
-                    ],
-                )
-            )
-        except KeyError as error:
-            raise ManifestError(f"{where}: missing {error.args[0]!r}.") from error
-        except ManifestError:
-            raise
-        except ValueError as error:
-            raise ManifestError(f"{where}: {error}") from error
-    return Manifest(system, items)
-
-
-def media_id_for(system: str, file_id: str) -> MediaId:
-    return MediaId(str(uuid.uuid5(MEDIA_ID_NAMESPACE, f"{system}\n{file_id}")))
-
-
-def inspect_original(content: bytes) -> MediaRepresentation:
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(content)) as image:
-                mime_type = Image.MIME.get(image.format or "", "")
-                if mime_type not in SUPPORTED_MIME_TYPES:
-                    raise ManifestError(f"unsupported image type {mime_type!r}")
-                if image.width * image.height > MAX_PIXELS:
-                    raise ManifestError("image exceeds the pixel limit")
-                image.load()
-                width, height = image.width, image.height
-    except (OSError, SyntaxError, Image.DecompressionBombWarning) as error:
-        raise ManifestError(f"unreadable image: {error}") from error
-    return MediaRepresentation(
-        mime_type,
-        width,
-        height,
-        len(content),
-        MediaChecksum(value=checksum(io.BytesIO(content))),
-    )
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -157,7 +43,7 @@ class ItemOutcome:
     media_id: str
     reason: str = ""
 
-    def document(self) -> dict:
+    def document(self) -> dict[str, str]:
         document = {
             "fileId": self.file_id,
             "outcome": self.outcome,
@@ -168,6 +54,16 @@ class ItemOutcome:
         return document
 
 
+class ManifestBlocked(ManifestError):
+    def __init__(self, outcomes: Sequence[ItemOutcome]) -> None:
+        blocked = sum(outcome.outcome == "blocked" for outcome in outcomes)
+        super().__init__(f"{blocked} item(s) blocked; nothing was written.")
+        self.outcomes = list(outcomes)
+
+
+Prepared = Union[ItemOutcome, tuple[Media, Path]]
+
+
 class ManifestImport:
     def __init__(
         self,
@@ -175,43 +71,61 @@ class ManifestImport:
         store: MediaRepresentationStore,
         images: Path,
         *,
-        missing_fragments: Callable[[Sequence[MuseumNumber]], set],
-        missing_references: Callable[[Sequence[str]], set],
+        missing_fragments: Callable[[Sequence[MuseumNumber]], set[MuseumNumber]],
+        missing_references: Callable[[Sequence[str]], set[str]],
     ) -> None:
         self.repository = repository
         self.store = store
-        self.images = images
+        self.images = images.resolve()
         self.missing_fragments = missing_fragments
         self.missing_references = missing_references
-        self._next_sort_order: dict = {}
+        self._next_sort_order: dict[MuseumNumber, int] = {}
 
-    def run(self, manifest: Manifest, *, dry_run: bool = True) -> list:
+    def run(
+        self,
+        manifest: Manifest,
+        *,
+        dry_run: bool = True,
+        on_outcome: Optional[Callable[[ItemOutcome], None]] = None,
+    ) -> list[ItemOutcome]:
+        prepared = self._prepare(manifest)
+        planned = [
+            entry
+            if isinstance(entry, ItemOutcome)
+            else ItemOutcome(_file_id(entry[0]), "would-create", str(entry[0].id))
+            for entry in prepared
+        ]
+        if dry_run:
+            return planned
+        if any(outcome.outcome == "blocked" for outcome in planned):
+            raise ManifestBlocked(planned)
         outcomes = []
-        blocked = self._blocked_items(manifest)
-        for item in manifest.items:
-            media_id = media_id_for(manifest.system, item.file_id)
-            if item.file_id in blocked:
-                outcomes.append(
-                    ItemOutcome(
-                        item.file_id, "blocked", str(media_id), blocked[item.file_id]
-                    )
-                )
-                continue
-            outcomes.append(self._import(manifest.system, item, media_id, dry_run))
+        for entry in prepared:
+            outcome = entry if isinstance(entry, ItemOutcome) else self._create(*entry)
+            outcomes.append(outcome)
+            if on_outcome is not None:
+                on_outcome(outcome)
         return outcomes
 
-    def _blocked_items(self, manifest: Manifest) -> dict:
-        fragments = sorted(
-            {fragment for item in manifest.items for fragment in item.fragments},
-            key=str,
+    def _prepare(self, manifest: Manifest) -> list[Prepared]:
+        present = {
+            item.file_id
+            for item in manifest.items
+            if self._is_present(manifest.system, item)
+        }
+        pending = [item for item in manifest.items if item.file_id not in present]
+        missing_fragments = self.missing_fragments(
+            sorted({f for item in pending for f in item.fragments}, key=str)
         )
-        references = sorted(
-            {reference for item in manifest.items for reference in item.references}
+        missing_references = self.missing_references(
+            sorted({r for item in pending for r in item.references})
         )
-        missing_fragments = self.missing_fragments(fragments)
-        missing_references = self.missing_references(references)
-        blocked = {}
+        prepared: list[Prepared] = []
         for item in manifest.items:
+            media_id = str(media_id_for(manifest.system, item.file_id))
+            if item.file_id in present:
+                prepared.append(ItemOutcome(item.file_id, "already-present", media_id))
+                continue
             reasons = [
                 f"fragment {fragment} not found"
                 for fragment in item.fragments
@@ -221,13 +135,45 @@ class ManifestImport:
                 for reference in item.references
                 if reference in missing_references
             ]
-            if not (self.images / item.file).is_file():
-                reasons.append(f"file {item.file} not found")
-            if reasons:
-                blocked[item.file_id] = "; ".join(reasons)
-        return blocked
+            image = self._inspect(item.file, reasons)
+            if image is None or reasons:
+                prepared.append(
+                    ItemOutcome(item.file_id, "blocked", media_id, "; ".join(reasons))
+                )
+            else:
+                path, original = image
+                prepared.append((self._media(manifest.system, item, original), path))
+        return prepared
 
-    def _sort_orders(self, fragments: Iterable[MuseumNumber]) -> dict:
+    def _is_present(self, system: str, item: ManifestItem) -> bool:
+        source = MediaImportSource(system, item.file_id)
+        return (
+            self.repository.find_by_import_source(source) is not None
+            or self.repository.find_by_id(media_id_for(system, item.file_id))
+            is not None
+        )
+
+    def _inspect(
+        self, file: str, reasons: list[str]
+    ) -> Optional[tuple[Path, MediaRepresentation]]:
+        try:
+            path = self._image_path(file)
+            return path, inspect_original(path.read_bytes())
+        except (ManifestError, OSError) as error:
+            reasons.append(str(error))
+            return None
+
+    def _image_path(self, file: str) -> Path:
+        path = (self.images / file).resolve()
+        if not path.is_relative_to(self.images):
+            raise ManifestError(f"file {file} is outside the images directory")
+        if not path.is_file():
+            raise ManifestError(f"file {file} not found")
+        return path
+
+    def _sort_orders(
+        self, fragments: Iterable[MuseumNumber]
+    ) -> dict[MuseumNumber, int]:
         orders = {}
         for fragment in fragments:
             if fragment not in self._next_sort_order:
@@ -242,23 +188,12 @@ class ManifestImport:
             self._next_sort_order[fragment] += 1
         return orders
 
-    def _import(
-        self, system: str, item: ManifestItem, media_id: MediaId, dry_run: bool
-    ) -> ItemOutcome:
-        source = MediaImportSource(system, item.file_id)
-        if (
-            self.repository.find_by_import_source(source) is not None
-            or self.repository.find_by_id(media_id) is not None
-        ):
-            return ItemOutcome(item.file_id, "already-present", str(media_id))
-        content = (self.images / item.file).read_bytes()
-        try:
-            original = inspect_original(content)
-        except ManifestError as error:
-            return ItemOutcome(item.file_id, "blocked", str(media_id), str(error))
+    def _media(
+        self, system: str, item: ManifestItem, original: MediaRepresentation
+    ) -> Media:
         orders = self._sort_orders(item.fragments)
-        media = Media(
-            id=media_id,
+        return Media(
+            id=media_id_for(system, item.file_id),
             type=item.media_type,
             original_filename=Path(item.file).name,
             representations=MediaRepresentations(original),
@@ -266,53 +201,42 @@ class ManifestImport:
                 MediaAssociation(fragment, orders[fragment], False)
                 for fragment in item.fragments
             ),
-            references=tuple(
-                MediaReference(reference) for reference in item.references
-            ),
+            references=tuple(MediaReference(ref) for ref in item.references),
             caption=item.caption,
             attribution=item.attribution,
-            import_source=source,
+            import_source=MediaImportSource(system, item.file_id),
             authorized_scopes=tuple(item.authorized_scopes),
         )
-        if dry_run:
-            return ItemOutcome(item.file_id, "would-create", str(media_id))
-        return self._create(media, content)
 
-    def _create(self, media: Media, content: bytes) -> ItemOutcome:
-        handles = []
-        original = self.store.write_original(
-            OriginalRepresentationWriteRequest(
-                media.id, io.BytesIO(content), media.representations.original
-            )
-        )
-        handles.append(original)
-        previews = PreviewWriter(self.store, handles.append)
+    def _create(self, media: Media, path: Path) -> ItemOutcome:
+        content = path.read_bytes()
+        handles: list[StoredRepresentationHandle] = []
         try:
-            stored = previews.create(media, original, io.BytesIO(content), MAX_PIXELS)
-            self.repository.create(stored)
-        except MediaAlreadyExistsError:
-            self._cleanup(handles)
-            return ItemOutcome(
-                media.import_source.file_id if media.import_source else "",
-                "already-present",
-                str(media.id),
+            handles.append(
+                self.store.write_original(
+                    OriginalRepresentationWriteRequest(
+                        media.id, io.BytesIO(content), media.representations.original
+                    )
+                )
             )
-        except BaseException:
-            self._cleanup(handles)
-            raise
-        return ItemOutcome(
-            media.import_source.file_id if media.import_source else "",
-            "created",
-            str(media.id),
-        )
+            previews = PreviewWriter(self.store, handles.append)
+            stored = previews.create(media, handles[0], io.BytesIO(content), MAX_PIXELS)
+            self.repository.create(stored)
+        except BaseException as error:
+            # A lost commit acknowledgement can surface as an error although the
+            # record exists; its representations must then be kept.
+            committed = self.repository.find_by_id(media.id) is not None
+            if not committed:
+                for handle in handles:
+                    self.store.delete_representation(handle)
+            if not committed or not isinstance(error, Exception):
+                raise
+        return ItemOutcome(_file_id(media), "created", str(media.id))
 
-    def _cleanup(self, handles: list) -> None:
-        for handle in handles:
-            self.store.delete_representation(handle)
+
+def _file_id(media: Media) -> str:
+    return media.import_source.file_id if media.import_source else ""
 
 
-def summary(outcomes: Sequence[ItemOutcome]) -> dict:
-    counts: dict = defaultdict(int)
-    for outcome in outcomes:
-        counts[outcome.outcome] += 1
-    return dict(counts)
+def summary(outcomes: Sequence[ItemOutcome]) -> dict[str, int]:
+    return dict(Counter(outcome.outcome for outcome in outcomes))
