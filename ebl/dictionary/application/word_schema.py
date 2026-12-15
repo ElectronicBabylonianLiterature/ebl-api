@@ -103,9 +103,24 @@ class DalRecordSchema(Schema):
     version = fields.Raw(allow_none=True)
 
 
+class DerivedWordPatternSchema(Schema):
+    wordId = fields.String(required=True, validate=Length(1))
+    pattern = fields.String(required=True, validate=Length(1))
+    ending = fields.String()
+    checked = fields.Boolean()
+
+
+class WordCreationSchema(Schema):
+    source = fields.String(
+        required=True, validate=OneOf([origin.value for origin in WordOrigin])
+    )
+    note = fields.String()
+
+
 class DerivedPatternSchema(Schema):
     group = fields.Integer(required=True, validate=Range(min=0))
     pattern = fields.String(required=True, validate=Length(1))
+    words = fields.List(fields.Nested(DerivedWordPatternSchema))
     ending = fields.String()
     checked = fields.Boolean()
 
@@ -170,6 +185,7 @@ class WordSchema(Schema):
     isGhostWord = fields.Boolean()
     derivedPatterns = fields.List(fields.Nested(DerivedPatternSchema))
     corpusLinks = fields.Nested(CorpusLinksSchema)
+    createdFrom = fields.Nested(WordCreationSchema)
 
     @pre_dump
     def _coerce_origin_for_dump(self, data, **kwargs):

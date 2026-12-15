@@ -52,3 +52,7 @@ def test_find_documents_resolves_other_ids_like_find(
 def test_find_documents_raises_for_missing_ids(bibliography):
     with pytest.raises(NotFoundError):
         bibliography.find_documents(["MISSING_ID"])
+
+
+def test_find_documents_of_no_ids(bibliography) -> None:
+    assert bibliography.find_documents([]) == {}

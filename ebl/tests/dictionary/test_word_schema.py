@@ -103,7 +103,14 @@ FULL_ENTRY = {
     ],
     "sadLabel": "SAD 1: B, P (2018) 74f.",
     "isGhostWord": False,
-    "derivedPatterns": [{"group": 0, "pattern": "purrus"}],
+    "derivedPatterns": [
+        {
+            "group": 0,
+            "pattern": "purrus",
+            "words": [{"wordId": "tartāmū I", "pattern": "taptars"}],
+        }
+    ],
+    "createdFrom": {"source": "SAD", "note": "Not in the CDA."},
     "corpusLinks": {
         "dapca": True,
         "archibab": [{"lemma": "pašârum", "meaning": "défaire"}],
@@ -147,3 +154,8 @@ def test_form_origin_must_be_known(word):
         "forms": [{"lemma": ["x"], "notes": [], "attested": True, "origin": ["XYZ"]}],
     }
     assert "forms" in WordSchema().validate(entry)
+
+
+def test_created_from_source_must_be_an_origin(word):
+    errors = WordSchema().validate({**word, "createdFrom": {"source": "NOPE"}})
+    assert "createdFrom" in errors

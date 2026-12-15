@@ -48,6 +48,18 @@
     re-rendered with that engine in ebl-api-data-preparation; the
     pronunciation tests pass (21).
 
+12. Full suite with the CI environment: 10,213 passed at first; the 260
+    failures were all environmental (`AUTH0_PEM` not set, no `djpeg`, the
+    temporary replica set without `PYMONGOIM__MONGO_VERSION`) and pass once
+    CI's variables and `libjpeg-turbo-progs` are in place. Coverage of the
+    changed source files: two lines were uncovered
+    (`Bibliography.find_documents([])` and references without a
+    bibliography); tests added, now 100%.
+13. At the user's request: `createdFrom` `{source, note}` (the source that
+    created a word new in eBL) and per-word labels `words` in
+    `derivedPatterns` items, for the nominal pattern on a derived word's
+    page. Schema tests added; gates rerun on the changed files.
+
 ## Errors and recoveries
 
 - This file and the TODO were created late, after the code was written and a
