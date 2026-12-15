@@ -63,6 +63,7 @@ def test_mismatched_chapters(database: Database) -> None:
         chapter_label({**missing, "_id": missing_id}): ("0 line documents, expected 1"),
         chapter_label({**changed, "_id": changed_id}): "line 1 differs",
     }
+    assert report.mismatched_ids == [missing_id, changed_id]
 
 
 def test_unreadable_chapter(database: Database) -> None:
@@ -92,6 +93,38 @@ def test_orphaned_line_documents(database: Database) -> None:
         f"{text_id['genre']} {text_id['category']} {text_id['index']} "
         f"{gone['stage']} II"
     ]
+
+
+@pytest.mark.parametrize("category", ["1", True, None])
+def test_line_documents_whose_category_mongodb_does_not_match_are_orphans(
+    database: Database, category: Any
+) -> None:
+    chapter = build_chapter_document("I", 1)
+    chapter["textId"]["category"] = 1
+    insert_chapter(database, chapter)
+    lines = expected_line_documents(chapter)
+    other = {**lines[0], "textId": {**lines[0]["textId"], "category": category}}
+    insert_lines(database, [*lines, other])
+
+    report = verify(database)
+
+    assert report.matching == 1
+    assert len(report.orphans) == 1
+    assert report.has_problems is True
+
+
+def test_line_documents_with_equal_float_category_are_not_orphans(
+    database: Database,
+) -> None:
+    chapter = build_chapter_document("I", 1)
+    chapter["textId"]["category"] = 1
+    insert_chapter(database, chapter)
+    line = expected_line_documents(chapter)[0]
+    insert_lines(database, [{**line, "textId": {**line["textId"], "category": 1.0}}])
+
+    report = verify(database)
+
+    assert (report.matching, report.orphans) == (1, [])
 
 
 def test_chapter_without_genre_is_not_orphaned(database: Database) -> None:

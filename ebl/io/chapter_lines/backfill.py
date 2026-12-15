@@ -21,6 +21,7 @@ from ebl.transliteration.infrastructure.collections import (
 )
 
 PROGRESS_COLLECTION = "chapter_lines_backfill"
+CONFLICT_FIELD = "_chapterLinesBackfill"
 
 
 class Backfill:
@@ -42,6 +43,10 @@ class Backfill:
 
     def clear_progress(self) -> None:
         self._progress.drop()
+
+    def forget(self, chapter_ids: List[Any]) -> None:
+        if chapter_ids:
+            self._progress.delete_many({"_id": {"$in": chapter_ids}})
 
     def run(self, apply: bool) -> BackfillReport:
         try:
@@ -91,6 +96,7 @@ class Backfill:
             if chapter is None:
                 return None
             documents = self._documents(chapter)
+            self._claim(chapter_id, session)
             self._lines.delete_many(
                 chapter_id_query(chapter_id_of(chapter)), session=session
             )
@@ -105,6 +111,17 @@ class Backfill:
             return len(documents)
 
         return run_in_transaction(self._database.client, replace)
+
+    def _claim(self, chapter_id: Any, session: ClientSession) -> None:
+        # Write the chapter (and undo the write) so that an edit committed after
+        # this transaction's snapshot, or still running, conflicts with it: the
+        # transaction is then retried and reads the edited lines.
+        self._chapters.update_one(
+            {"_id": chapter_id}, {"$inc": {CONFLICT_FIELD: 1}}, session=session
+        )
+        self._chapters.update_one(
+            {"_id": chapter_id}, {"$unset": {CONFLICT_FIELD: ""}}, session=session
+        )
 
     def _documents(self, chapter: Mapping[str, Any]) -> List[Dict[str, Any]]:
         try:

@@ -153,6 +153,14 @@ def test_apply_fails_on_mismatch(
     assert database[PROGRESS_COLLECTION].count_documents({}) == 1
 
 
+def test_apply_unmarks_mismatched_chapters(database: Database) -> None:
+    database[PROGRESS_COLLECTION].insert_many([{"_id": 1}, {"_id": 2}])
+    verification = VerificationReport(mismatched={"a": "b"}, mismatched_ids=[1])
+
+    assert migrate.finish(database, True, BackfillReport(), verification) is False
+    assert list(database[PROGRESS_COLLECTION].find()) == [{"_id": 2}]
+
+
 def test_runs_as_script(
     transactional_database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:

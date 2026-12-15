@@ -45,9 +45,17 @@ def finish(
     verification: VerificationReport,
 ) -> bool:
     succeeded = backfill_report.is_complete and not verification.has_problems
+    progress = Backfill(database, backfill_report)
     if apply and succeeded:
-        Backfill(database, backfill_report).clear_progress()
+        progress.clear_progress()
         logger.info("%s: progress marker removed", PROGRESS_COLLECTION)
+    elif apply and verification.mismatched_ids:
+        progress.forget(verification.mismatched_ids)
+        logger.info(
+            "%s: %d differing chapters unmarked; the next run replaces them",
+            PROGRESS_COLLECTION,
+            len(verification.mismatched_ids),
+        )
     return succeeded
 
 

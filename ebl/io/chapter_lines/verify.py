@@ -1,9 +1,8 @@
-from typing import Any, Dict, List, Mapping, Optional, Set
+from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
 
-from ebl.corpus.domain.chapter import ChapterId
 from ebl.corpus.infrastructure.chapter_lines import CHAPTER_ID_FIELDS, LINE_INDEX
 from ebl.corpus.infrastructure.queries import chapter_id_query
 from ebl.io.chapter_lines.documents import (
@@ -32,26 +31,30 @@ def describe_difference(
     return f"line {index} differs"
 
 
-def chapter_key(document: Mapping[str, Any]) -> Optional[ChapterId]:
+MatchKey = Tuple[Tuple[str, Any], ...]
+
+
+def match_value(value: Any) -> Tuple[str, Any]:
+    # MongoDB matches a number to an equal number of any numeric type, never to
+    # a string or a boolean: "1" and True are not category 1.
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return ("number", value)
+    return (type(value).__name__, repr(value))
+
+
+def match_key(values: Mapping[str, Any]) -> MatchKey:
+    return tuple(match_value(values.get(field)) for field in CHAPTER_ID_FIELDS)
+
+
+def chapter_key(chapter: Mapping[str, Any]) -> Optional[MatchKey]:
     try:
-        return chapter_id_of(document)
+        return match_key(chapter_id_query(chapter_id_of(chapter)))
     except ChapterProblem:
         return None
 
 
 def group_field(field: str) -> str:
     return field.replace(".", "_")
-
-
-def group_document(group: Mapping[str, Any]) -> Dict[str, Any]:
-    return {
-        "textId": {
-            key: group.get(group_field(f"textId.{key}"))
-            for key in ("genre", "category", "index")
-        },
-        "stage": group.get("stage"),
-        "name": group.get("name"),
-    }
 
 
 class Verification:
@@ -68,8 +71,8 @@ class Verification:
             self._report.interrupted = describe_error(error)
         return self._report
 
-    def _check_chapters(self) -> Set[ChapterId]:
-        keys: Set[ChapterId] = set()
+    def _check_chapters(self) -> Set[MatchKey]:
+        keys: Set[MatchKey] = set()
         for chapter in self._chapters.find(
             {}, CHAPTER_PROJECTION, batch_size=READ_BATCH_SIZE
         ):
@@ -94,11 +97,12 @@ class Verification:
         if actual == expected:
             self._report.matching += 1
         else:
+            self._report.mismatched_ids.append(chapter.get("_id"))
             self._report.mismatched[chapter_label(chapter)] = describe_difference(
                 expected, actual
             )
 
-    def _find_orphans(self, keys: Set[ChapterId]) -> List[str]:
+    def _find_orphans(self, keys: Set[MatchKey]) -> List[str]:
         groups = self._lines.aggregate(
             [
                 {
@@ -113,7 +117,11 @@ class Verification:
         )
         orphans = []
         for group in groups:
-            if chapter_key(group_document(group["_id"])) not in keys:
+            values = {
+                field: group["_id"].get(group_field(field))
+                for field in CHAPTER_ID_FIELDS
+            }
+            if match_key(values) not in keys:
                 orphans.append(
                     " ".join(
                         str(group["_id"].get(group_field(field)))

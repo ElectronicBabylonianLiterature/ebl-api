@@ -12,7 +12,10 @@ from ebl.tests.io.chapter_lines.support import (
     find_line_documents,
     insert_chapter,
 )
-from ebl.transliteration.infrastructure.collections import CHAPTER_LINES_COLLECTION
+from ebl.transliteration.infrastructure.collections import (
+    CHAPTER_LINES_COLLECTION,
+    CHAPTERS_COLLECTION,
+)
 
 
 def run_backfill(database: Database, apply: bool) -> BackfillReport:
@@ -62,6 +65,58 @@ def test_apply_resumes_after_progress(transactional_database: Database) -> None:
     assert [line["name"] for line in find_line_documents(transactional_database)] == [
         "II"
     ]
+
+
+def test_apply_leaves_the_chapter_unchanged(
+    transactional_database: Database,
+) -> None:
+    chapter = build_chapter_document("I", 2)
+    chapter_id = insert_chapter(transactional_database, chapter)
+
+    run_backfill(transactional_database, True)
+
+    assert transactional_database[CHAPTERS_COLLECTION].find_one(
+        {"_id": chapter_id}
+    ) == {**chapter, "_id": chapter_id}
+
+
+def test_edit_during_replace_is_not_overwritten(
+    transactional_database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chapter = build_chapter_document("I", 2)
+    chapter_id = insert_chapter(transactional_database, chapter)
+    edited = {**chapter, "lines": chapter["lines"][:1]}
+    read_documents = Backfill._documents
+    edits: List[Any] = []
+
+    def documents_then_edit(self: Backfill, read: Any) -> Any:
+        documents = read_documents(self, read)
+        if not edits:
+            edits.append(
+                transactional_database[CHAPTERS_COLLECTION].update_one(
+                    {"_id": chapter_id}, {"$set": {"lines": edited["lines"]}}
+                )
+            )
+        return documents
+
+    monkeypatch.setattr(Backfill, "_documents", documents_then_edit)
+    report = run_backfill(transactional_database, True)
+
+    assert (report.replaced, report.lines) == (1, 1)
+    assert find_line_documents(transactional_database) == expected_line_documents(
+        edited
+    )
+
+
+def test_forget(transactional_database: Database) -> None:
+    progress = transactional_database[PROGRESS_COLLECTION]
+    progress.insert_many([{"_id": 1}, {"_id": 2}])
+    backfill = Backfill(transactional_database, BackfillReport())
+
+    backfill.forget([])
+    backfill.forget([1])
+
+    assert list(progress.find()) == [{"_id": 2}]
 
 
 def test_clear_progress(transactional_database: Database) -> None:

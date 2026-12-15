@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,7 @@ class VerificationReport:
     chapters: int = 0
     matching: int = 0
     mismatched: Dict[str, str] = field(default_factory=dict)
+    mismatched_ids: List[Any] = field(default_factory=list)
     unreadable: Dict[str, str] = field(default_factory=dict)
     orphans: List[str] = field(default_factory=list)
     interrupted: Optional[str] = None
