@@ -164,7 +164,7 @@ class MediaImportSource:
     )
 
 
-def _scopes_of(value: object) -> tuple:
+def _scopes_of(value: object) -> tuple[Scope, ...]:
     if not isinstance(value, (list, tuple)):
         raise TypeError(
             f"authorized_scopes must be a list or tuple of scopes, got {value!r}"

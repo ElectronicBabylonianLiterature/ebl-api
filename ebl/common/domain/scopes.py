@@ -1,6 +1,6 @@
 from enum import Enum
 import re
-from typing import Type, TypeVar
+from typing import Iterable, Type, TypeVar
 
 OPEN = True
 RESTRICTED = False
@@ -101,3 +101,12 @@ class Scope(ScopeItem):
     READ_MESZL_KAP2 = ("read:meszl-kap2", RESTRICTED)
     READ_TEXTS = ("read:texts", OPEN)
     WRITE_WORDS = ("write:words", RESTRICTED)
+
+
+def fragment_read_scopes(scopes: Iterable[Scope]) -> list[Scope]:
+    checked = list(scopes)
+    if invalid := [scope for scope in checked if not scope.is_fragment_read_scope]:
+        raise ValueError(
+            "Not a fragment read scope: " + ", ".join(str(scope) for scope in invalid)
+        )
+    return checked
