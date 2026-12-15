@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import os
 from typing import Iterator, Optional
 
-from bson import json_util
+from bson import BSON, json_util
 from pymongo import MongoClient, ReadPreference, UpdateOne
 from pymongo.client_session import ClientSession
 from pymongo.collection import Collection
@@ -141,15 +141,30 @@ def backfill(
         yield flush()
 
 
-def set_guard(collection: Collection, ready: bool) -> None:
+def _guard_options(collection: Collection) -> dict:
     if collection.read_preference != ReadPreference.PRIMARY:
         raise ValueError("Canonical maintenance requires primary reads.")
     options = collection.options()
     if options.get("collation", {}).get("locale", "simple") != "simple":
         raise ValueError("The fragments collection must use simple default collation.")
     existing = options.get("validator")
-    if existing and existing not in (write_validator(False), write_validator(True)):
+    if existing and BSON.encode(existing) not in (
+        BSON.encode(write_validator(False)),
+        BSON.encode(write_validator(True)),
+    ):
         raise ValueError("Refusing to replace an unrelated collection validator.")
+    return options
+
+
+def remove_guard(collection: Collection) -> None:
+    if _guard_options(collection).get("validator"):
+        collection.database.command(
+            "collMod", collection.name, validator={}, writeConcern={"w": "majority"}
+        )
+
+
+def set_guard(collection: Collection, ready: bool) -> None:
+    options = _guard_options(collection)
     if ready and not (
         has_write_guard(options, True) or has_write_guard(options, False)
     ):
@@ -192,7 +207,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("inspect", "backfill", "create-index", "prepare", "reconcile"),
+        choices=(
+            "inspect",
+            "backfill",
+            "create-index",
+            "prepare",
+            "reconcile",
+            "remove-guard",
+        ),
     )
     parser.add_argument("--batch-size", type=int, default=100)
     parser.add_argument(
@@ -216,6 +238,8 @@ def main() -> None:
                 print(json_util.dumps(progress), flush=True)
         elif arguments.action == "create-index":
             print(collection.create_index(CODES, name=INDEX, collation=QUERY_COLLATION))
+        elif arguments.action == "remove-guard":
+            remove_guard(collection)
         else:
             set_guard(collection, ready=arguments.action == "reconcile")
 

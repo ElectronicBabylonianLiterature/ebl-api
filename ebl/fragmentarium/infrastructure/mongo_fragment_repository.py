@@ -1,8 +1,9 @@
 from typing import Sequence, cast
 
 import pymongo
-from ebl.fragmentarium.infrastructure.canonical_signs import canonical_fields
+
 from ebl.fragmentarium.domain.fragment import Fragment
+from ebl.fragmentarium.infrastructure.canonical_signs import canonical_fields
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository_create import (
     MongoFragmentRepositoryCreate,
 )

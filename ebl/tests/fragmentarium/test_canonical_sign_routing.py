@@ -85,7 +85,7 @@ def test_unreachable_metadata_fails_without_starting_search_aggregation(
     operation: str,
     failure: type[ConnectionFailure],
 ) -> None:
-    collection = fragment_repository._fragment_collection
+    collection = fragment_repository._raw_fragments
     monkeypatch.setattr(
         collection, "options", Mock(return_value={"validator": write_validator(True)})
     )

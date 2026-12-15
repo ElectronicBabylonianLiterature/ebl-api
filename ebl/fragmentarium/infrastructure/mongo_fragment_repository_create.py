@@ -1,9 +1,9 @@
 from typing import Sequence, cast
 
-from ebl.fragmentarium.infrastructure.canonical_signs import stored_with_signs
+from ebl.fragmentarium.application.joins_schema import JoinSchema
 from ebl.fragmentarium.domain.fragment import Fragment
 from ebl.fragmentarium.domain.joins import Join
-from ebl.fragmentarium.application.joins_schema import JoinSchema
+from ebl.fragmentarium.infrastructure.canonical_signs import stored_with_signs
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository_base import (
     MongoFragmentRepositoryBase,
 )

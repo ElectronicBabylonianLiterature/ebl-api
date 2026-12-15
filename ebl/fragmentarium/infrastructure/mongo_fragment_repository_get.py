@@ -1,12 +1,6 @@
 from typing import Optional, Sequence, Union, cast
 
 from marshmallow import EXCLUDE
-from ebl.fragmentarium.infrastructure.canonical_signs import (
-    FIELD,
-    REVISION,
-    QUERY_COLLATION as FRAGMENT_QUERY_COLLATION,
-    candidate_stages,
-)
 
 from ebl.common.domain.scopes import Scope
 from ebl.common.query.query_result import QueryResult, AfORegisterToFragmentQueryResult
@@ -17,6 +11,12 @@ from ebl.errors import NotFoundError
 from ebl.fragmentarium.domain.archaeology import ExcavationNumber
 from ebl.fragmentarium.domain.fragment import Fragment
 from ebl.fragmentarium.domain.fragment_query_summary import FragmentQueryResult
+from ebl.fragmentarium.infrastructure.canonical_signs import (
+    FIELD,
+    REVISION,
+    QUERY_COLLATION as FRAGMENT_QUERY_COLLATION,
+    candidate_stages,
+)
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository_get_summary import (
     MongoFragmentRepositoryGetSummary,
     load_museum_number,
@@ -136,7 +136,7 @@ class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
             self._fragments.aggregate(
                 [
                     *candidate_stages(
-                        self._fragment_collection, query.get("transliteration", ())
+                        self._raw_fragments, query.get("transliteration", ())
                     ),
                     *PatternMatcher(
                         query, self._provenance_service, user_scopes

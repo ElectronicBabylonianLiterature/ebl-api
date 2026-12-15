@@ -16,12 +16,14 @@ from ebl.fragmentarium.infrastructure.canonical_signs import (
     QUERY_COLLATION,
     canonical_fields,
     has_write_guard,
+    write_validator,
 )
 from ebl.io.fragments import canonical_index
 from ebl.io.fragments.canonical_index import (
     ScanOptions,
     backfill,
     publication,
+    remove_guard,
     set_guard,
 )
 
@@ -66,6 +68,26 @@ def test_maintenance_cli_reconciles_using_requested_database_and_checkpoint(
     assert has_write_guard(collection.options(), ready=False)
     run("reconcile")
     assert has_write_guard(collection.options(), ready=True)
+    run("remove-guard")
+    assert not collection.options().get("validator")
+    result = collection.update_one({"_id": "a"}, {"$set": {"signs": "ABZ7"}})
+    assert result.matched_count == 1
+    run("remove-guard")
+
+
+def test_rollback_removes_only_owned_validators(database: Database) -> None:
+    collection = database.create_collection("fragments")
+    set_guard(collection, ready=False)
+    remove_guard(collection)
+    assert not collection.options().get("validator")
+
+    similar = write_validator(True)
+    similar["$expr"]["$and"][1]["$literal"] = 1
+    for validator in ({"unrelated": {"$exists": True}}, similar):
+        database.command("collMod", collection.name, validator=validator)
+        with pytest.raises(ValueError, match="unrelated"):
+            remove_guard(collection)
+        assert collection.options()["validator"] == validator
 
 
 def test_maintenance_rejects_invalid_batch_size_and_unprepared_collections(
