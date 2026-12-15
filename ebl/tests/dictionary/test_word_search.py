@@ -1,3 +1,5 @@
+import falcon
+
 from ebl.dictionary.web.word_search import WordSearch
 
 
@@ -237,7 +239,7 @@ class TestOnGet:
         word_search = WordSearch(dictionary)
         when(dictionary).find_many(...).thenReturn([])
         mock_req = type("Request", (), {"params": {"lemmas": "lem1,lem2"}})()
-        mock_resp = type("Response", (), {"media": None})()
+        mock_resp = falcon.Response()
 
         word_search.on_get(mock_req, mock_resp)
 

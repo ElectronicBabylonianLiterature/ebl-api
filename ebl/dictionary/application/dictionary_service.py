@@ -1,6 +1,7 @@
 from typing import Sequence, Any
 from urllib.parse import parse_qsl
-from ebl.changelog import Changelog
+from unicodedata import normalize
+from ebl.errors import ConflictError, DataError
 from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
 from ebl.users.domain.user import User
@@ -8,6 +9,12 @@ from ebl.common.query.query_collation import make_query_params
 
 
 COLLECTION = "words"
+SPELLING_REVISION = "spellingRevision"
+SPELLING_FIELDS = ("lemma", "legacyLemma", "homonym", "guideWord", "forms")
+
+
+def _is_personal_name(word: dict) -> bool:
+    return any("PN" in (word.get(field) or []) for field in ("namedEntityTags", "pos"))
 
 
 def _parse_vowel_class_value(value: str) -> tuple[str, ...]:
@@ -67,21 +74,28 @@ def get_search_params(query: str) -> dict[str, Any]:
 
 
 class Dictionary:
-    def __init__(self, repository: WordRepository, changelog: Changelog):
+    def __init__(self, repository: WordRepository):
         self._repository = repository
-        self._changelog = changelog
 
     def create(self, word) -> WordId:
         return self._repository.create(word)
 
     def create_proper_noun(self, lemma: str, named_entity_tags: list[str]) -> WordId:
+        lemma = normalize("NFC", lemma.strip())
+        if not lemma:
+            raise DataError("A proper noun lemma must not be blank.")
         return self._repository.create_proper_noun(lemma, named_entity_tags)
 
     def find(self, id_):
         return self._repository.query_by_id(id_)
 
     def find_many(self, lemmas: Sequence[str]) -> Sequence:
-        return self._repository.query_by_ids(lemmas)
+        ids = list(dict.fromkeys(lemmas))
+        return [
+            word
+            for offset in range(0, len(ids), 200)
+            for word in self._repository.query_by_ids(ids[offset : offset + 200])
+        ]
 
     def search(self, query: str) -> Sequence:
         params = get_search_params(query)
@@ -99,7 +113,51 @@ class Dictionary:
     def list_all_words(self) -> Sequence[str]:
         return self._repository.list_all_words()
 
-    def update(self, word, user: User) -> None:
+    def update(self, word: dict, user: User) -> dict:
         old_word = self.find(word["_id"])
-        self._changelog.create(COLLECTION, user.profile, old_word, word)
-        self._repository.update(word)
+        if word.get(SPELLING_REVISION) != old_word.get(SPELLING_REVISION):
+            raise ConflictError(
+                "The dictionary spelling changed. Reload the entry before editing it."
+            )
+        updated_word = {**old_word, **word}
+        if updated_word.get("lemma") != old_word.get("lemma"):
+            updated_word["lemma"] = [
+                normalize("NFC", part) for part in updated_word["lemma"]
+            ]
+        for field in ("legacyLemma", "guideWord"):
+            if updated_word.get(field) != old_word.get(field):
+                updated_word[field] = normalize("NFC", updated_word[field])
+        if any(
+            updated_word.get(field) != old_word.get(field) for field in SPELLING_FIELDS
+        ):
+            updated_word[SPELLING_REVISION] = old_word.get(SPELLING_REVISION, 0) + 1
+        return self._repository.save_word(old_word, updated_word, user.profile)
+
+    def correct_proper_noun(
+        self, word_id: str, expected_lemma: str, lemma: str, user: User
+    ) -> dict:
+        old_word = self.find(word_id)
+        if not _is_personal_name(old_word):
+            raise DataError(
+                "Only personal-name dictionary entries can be corrected here."
+            )
+        old_lemma = old_word.get("lemma")
+        if old_lemma != [expected_lemma]:
+            raise ConflictError(
+                "The dictionary entry changed. Reload it before correcting it."
+            )
+        lemma = normalize("NFC", lemma.strip())
+        if not lemma:
+            raise DataError("A personal name must not be blank.")
+        if old_lemma == [lemma]:
+            return old_word
+        changes: dict[str, Any] = {
+            "lemma": [lemma],
+            SPELLING_REVISION: old_word.get(SPELLING_REVISION, 0) + 1,
+        }
+        if old_word.get("guideWord") == expected_lemma:
+            changes["guideWord"] = lemma
+        updated_word = {**old_word, **changes}
+        return self._repository.save_word(
+            old_word, updated_word, user.profile, correction=True
+        )
