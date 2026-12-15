@@ -1,6 +1,4 @@
 import json
-from collections import defaultdict
-from itertools import zip_longest
 from typing import Optional, Sequence, cast
 import falcon
 from falcon_caching import Cache
@@ -62,13 +60,11 @@ class ChaptersDisplayResource:
 
     def _create_line_variant_map(
         self, lines: Sequence[int], variants: Sequence[int]
-    ) -> dict:
-        line_variants = defaultdict(set)
+    ) -> dict[int, set[int]]:
+        line_variants: dict[int, set[int]] = {line: set() for line in lines}
 
-        for line, variant in zip_longest(lines, variants):
-            if line is None or variant is None:
-                continue
-            line_variants[line].add(variant)
+        for index in range(min(len(lines), len(variants))):
+            line_variants[lines[index]].add(variants[index])
 
         return line_variants
 
@@ -81,17 +77,21 @@ class ChaptersDisplayResource:
         if lines and variants:
             line_variants_map = self._create_line_variant_map(lines, variants)
 
-            def get_matching_variants(variants: Sequence, line_index) -> Sequence:
-                return [variants[i] for i in line_variants_map[line_index]]
-
-            chapter["lines"] = [
+            selected = [
                 {
                     **line,
-                    "variants": get_matching_variants(line["variants"], line_index),
+                    "variants": [
+                        variant
+                        for variant_index, variant in enumerate(line["variants"])
+                        if variant_index in line_variants_map[line_index]
+                        or variant_index - len(line["variants"])
+                        in line_variants_map[line_index]
+                    ],
                 }
                 for line_index, line in enumerate(chapter["lines"])
-                if line_index in lines
+                if line_index in line_variants_map
             ]
+            return {**chapter, "lines": selected}
 
         return chapter
 
@@ -186,6 +186,7 @@ class CorpusQueryResource:
         self._transliteration_query_factory = transliteration_query_factory
 
     def on_get(self, req: falcon.Request, resp: falcon.Response) -> None:
+        resp.cache_control = ["private", "no-store"]
         parse = flow(
             parse_lemmas,
             parse_transliteration(self._transliteration_query_factory),

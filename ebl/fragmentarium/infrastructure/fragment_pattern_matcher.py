@@ -168,17 +168,18 @@ class PatternMatcher:
         ]
 
     def _merge_pipelines(self) -> List[Dict]:
+        branches = {
+            "transliteration": self._sign_matcher.build_pipeline(False),
+            "lemmas": self._lemma_matcher.build_pipeline(False),
+        }
+        parent_matches = [
+            stages.pop(0)
+            for stages in branches.values()
+            if stages and "$match" in stages[0]
+        ]
         return [
-            {
-                "$facet": {
-                    "transliteration": self._sign_matcher.build_pipeline(
-                        count_matches_per_item=False
-                    ),
-                    "lemmas": self._lemma_matcher.build_pipeline(
-                        count_matches_per_item=False
-                    ),
-                }
-            },
+            *parent_matches,
+            {"$facet": branches},
             {
                 "$project": {
                     "combined": {"$concatArrays": ["$transliteration", "$lemmas"]}

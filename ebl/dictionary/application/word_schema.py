@@ -1,5 +1,5 @@
 from marshmallow import fields, Schema, pre_dump, post_load
-from marshmallow.validate import Length, OneOf
+from marshmallow.validate import Length, OneOf, Range
 
 from ebl.schemas import ValueEnumField
 from ebl.dictionary.domain.word import WordOrigin
@@ -34,7 +34,6 @@ class FormSchema(Schema):
     lemma = lemma()
     notes = notes()
     attested = attested()
-    # sources of the spelling (missing: CDA); kept as strings, as stored
     origin = fields.List(
         fields.String(validate=OneOf([origin.value for origin in WordOrigin]))
     )
@@ -105,6 +104,7 @@ class DalRecordSchema(Schema):
 
 
 class DerivedPatternSchema(Schema):
+    group = fields.Integer(required=True, validate=Range(min=0))
     pattern = fields.String(required=True, validate=Length(1))
     ending = fields.String()
     checked = fields.Boolean()
@@ -141,6 +141,7 @@ class WordSchema(Schema):
     homonym = homonym()
     attested = attested()
     legacyLemma = fields.String(required=True)
+    spellingRevision = fields.Integer(strict=True, validate=Range(min=1))
     forms = fields.Nested(FormSchema, required=True, many=True)
     meaning = meaning()
     logograms = fields.Nested(LogogramSchema, required=True, many=True)
@@ -167,7 +168,7 @@ class WordSchema(Schema):
     dal = fields.Nested(DalRecordSchema, many=True)
     sadLabel = fields.String()
     isGhostWord = fields.Boolean()
-    derivedPatterns = fields.List(fields.Nested(DerivedPatternSchema, allow_none=True))
+    derivedPatterns = fields.List(fields.Nested(DerivedPatternSchema))
     corpusLinks = fields.Nested(CorpusLinksSchema)
 
     @pre_dump

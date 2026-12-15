@@ -21,15 +21,12 @@ class PronunciationRepository(ABC):
 
     @abstractmethod
     def find(self, word_id: str, engine: str) -> Optional[File]:
-        """Find the audio of the word rendered with the engine."""
         raise NotImplementedError
 
     @abstractmethod
     def replace(self, metadata: PronunciationMetadata, audio: bytes) -> None:
-        """Store the audio and delete all other audio of the same word."""
         raise NotImplementedError
 
     @abstractmethod
     def delete(self, word_id: str) -> None:
-        """Delete all audio of the word."""
         raise NotImplementedError

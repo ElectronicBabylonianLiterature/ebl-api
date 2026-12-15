@@ -5,6 +5,10 @@ from ebl.dictionary.application.dictionary_service import Dictionary
 from ebl.dictionary.application.pronunciation_service import PronunciationService
 from ebl.dictionary.web.pronunciation import WordPronunciationResource
 from ebl.dictionary.web.word_search import WordSearch
+from ebl.dictionary.web.word_batch import (
+    WordBatchResource,
+    ProperNounCorrectionResource,
+)
 from ebl.dictionary.web.words import (
     WordsResource,
     WordsListResource,
@@ -15,7 +19,6 @@ from ebl.dictionary.web.words import (
 def create_dictionary_routes(api: falcon.App, context: Context):
     dictionary = Dictionary(
         context.word_repository,
-        context.changelog,
         context.pronunciation_repository,
         context.bibliography_repository,
     )
@@ -31,6 +34,10 @@ def create_dictionary_routes(api: falcon.App, context: Context):
         )
     )
     api.add_route("/words/create-proper-noun", proper_noun_creation)
+    api.add_route("/words/batch", WordBatchResource(dictionary))
+    api.add_route(
+        "/words/correct-proper-noun", ProperNounCorrectionResource(dictionary)
+    )
     api.add_route("/words", word_search)
     api.add_route("/words/{object_id}", words)
     api.add_route("/words/{object_id}/pronunciation", pronunciation)

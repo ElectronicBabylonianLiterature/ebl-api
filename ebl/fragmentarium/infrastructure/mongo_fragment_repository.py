@@ -1,7 +1,9 @@
 from typing import Sequence, cast
 
 import pymongo
+
 from ebl.fragmentarium.domain.fragment import Fragment
+from ebl.fragmentarium.infrastructure.canonical_signs import canonical_fields
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository_create import (
     MongoFragmentRepositoryCreate,
 )
@@ -147,5 +149,7 @@ class MongoFragmentRepository(
                     dict, self._schema(only=fields_to_update[field]).dump(fragment)
                 )
             query.update(serialized or {field: None})
+        if "signs" in query:
+            query.update(canonical_fields(query["signs"]))
         if query:
             self._fragments.update_one(fragment_is(fragment), {"$set": query})

@@ -103,7 +103,7 @@ FULL_ENTRY = {
     ],
     "sadLabel": "SAD 1: B, P (2018) 74f.",
     "isGhostWord": False,
-    "derivedPatterns": [{"pattern": "purrus"}, None],
+    "derivedPatterns": [{"group": 0, "pattern": "purrus"}],
     "corpusLinks": {
         "dapca": True,
         "archibab": [{"lemma": "pašârum", "meaning": "défaire"}],

@@ -2,8 +2,6 @@ import falcon
 
 from ebl.dictionary.application.pronunciation_service import PronunciationService
 
-# Clients may add query parameters (the frontend adds the word's IPA) so that the
-# URL changes with the pronunciation; they do not affect the response.
 CACHE_CONTROL = "public, max-age=604800"
 
 

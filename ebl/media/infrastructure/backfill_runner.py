@@ -89,7 +89,12 @@ class LegacyPhotoMigration:
                 self.sources.spool_directory,
             ) as content:
                 current = inspect_candidate(
-                    document, content, self.sources, self.policy
+                    document,
+                    content,
+                    self.sources,
+                    self.policy,
+                    keep_preview_deferral=expected.reason
+                    == "preview-deferred-pixel-limit",
                 )
                 if attr.evolve(expected, outcome="candidate") != current:
                     raise SourceRejected("conflicting", "source-changed-since-plan")
@@ -132,7 +137,7 @@ class LegacyPhotoMigration:
         previews = PreviewWriter(self.store, on_staged)
         try:
             stored = (
-                previews.create(media, original, content)
+                previews.create(media, original, content, self.policy.max_pixels)
                 if self.policy.generate_previews
                 and candidate.reason != "preview-deferred-pixel-limit"
                 else StoredMedia(media, StoredMediaRepresentations(original))

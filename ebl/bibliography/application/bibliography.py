@@ -59,12 +59,6 @@ class Bibliography:
         return find_bibliography_entry(id_, self._repository)
 
     def find_documents(self, ids: Iterable[str]) -> Dict[str, dict]:
-        """Resolve each ID exactly like `find`, in one query for plain IDs.
-
-        IDs that are not stored IDs of current entries (citation keys,
-        aliases, deprecated entries) fall back to `find`, which raises the
-        same errors.
-        """
         unique_ids = list(dict.fromkeys(ids))
         if not unique_ids:
             return {}

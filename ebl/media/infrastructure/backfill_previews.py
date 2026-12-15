@@ -4,6 +4,7 @@ from typing import BinaryIO, Callable
 import attr
 
 from ebl.media.application.media_store import MediaRepresentationStore
+from ebl.media.application.backfill_plan import SourceRejected
 from ebl.media.application.media_stored import (
     DisplayRepresentationWriteRequest,
     StoredMedia,
@@ -20,7 +21,16 @@ from ebl.media.domain import (
     ThumbnailSize,
 )
 from ebl.media.infrastructure.backfill_images import checksum, preview_bytes
+from ebl.media.infrastructure.institutional_photo_previews import scaled_jpeg_display
 from PIL import Image
+
+
+def display_bytes(
+    content: BinaryIO, original: MediaRepresentation, max_pixels: int
+) -> bytes | None:
+    if original.width * original.height > max_pixels:
+        return scaled_jpeg_display(content, original, 2560, max_pixels)
+    return preview_bytes(content, 2560)
 
 
 def preview_representation(content: bytes) -> MediaRepresentation:
@@ -50,24 +60,36 @@ class PreviewWriter:
             self.on_staged(handle)
 
     def create(
-        self, media: Media, original: StoredRepresentationHandle, content: BinaryIO
+        self,
+        media: Media,
+        original: StoredRepresentationHandle,
+        content: BinaryIO,
+        max_pixels: int,
     ) -> StoredMedia:
-        display_bytes = preview_bytes(content, 2560)
-        display_representation = preview_representation(display_bytes)
+        display_content = display_bytes(content, original.representation, max_pixels)
+        if display_content is None:
+            raise SourceRejected("review", "preview-deferred-pixel-limit")
+        display_representation = preview_representation(display_content)
         display = self.store.write_display(
             DisplayRepresentationWriteRequest(
-                media.id, io.BytesIO(display_bytes), display_representation
+                media.id, io.BytesIO(display_content), display_representation
             )
         )
         self._record(display)
         thumbnail_representations = []
         thumbnails = []
+        thumbnail_source = (
+            io.BytesIO(display_content)
+            if original.representation.width * original.representation.height
+            > max_pixels
+            else content
+        )
         for size, pixels in (
             (ThumbnailSize.SMALL, 240),
             (ThumbnailSize.MEDIUM, 480),
             (ThumbnailSize.LARGE, 720),
         ):
-            thumbnail_bytes = preview_bytes(content, pixels)
+            thumbnail_bytes = preview_bytes(thumbnail_source, pixels)
             representation = preview_representation(thumbnail_bytes)
             handle = self.store.write_thumbnail(
                 ThumbnailRepresentationWriteRequest(

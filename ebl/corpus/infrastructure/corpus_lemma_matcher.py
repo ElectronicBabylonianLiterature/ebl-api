@@ -1,6 +1,7 @@
-from typing import List, Dict, Optional
+from typing import List, Dict
 from ebl.common.query.query_result import LemmaQueryType
-from ebl.common.query.util import filter_array, ngrams, drop_duplicates, flatten_field
+from ebl.common.query.util import drop_duplicates, flatten_field
+from ebl.corpus.infrastructure.corpus_phrase_matcher import phrase_matches_variant
 from ebl.corpus.infrastructure.queries import (
     MANUSCRIPT_LINE_LEMMA_PATH,
     RECONSTRUCTION_LEMMA_PATH,
@@ -10,8 +11,6 @@ from ebl.corpus.infrastructure.queries import (
 class CorpusLemmaMatcher:
     reconstruction_lemma_path = RECONSTRUCTION_LEMMA_PATH
     manuscriptlines_lemma_path = MANUSCRIPT_LINE_LEMMA_PATH
-    reconstruction_path = "reconstruction"
-    vocabulary_path = "vocabulary"
 
     def __init__(
         self,
@@ -161,7 +160,6 @@ class CorpusLemmaMatcher:
         chapter_query: Dict,
         line_query: Dict,
         count_matches_per_item=True,
-        pre_join_steps: Optional[List[Dict]] = None,
     ) -> List[Dict]:
         return [
             {"$match": self._create_chapter_prefilter()},
@@ -180,13 +178,8 @@ class CorpusLemmaMatcher:
             *self._unwind_variants(),
             *self._unwind_manuscripts(),
             {"$match": line_query},
-            *(pre_join_steps or []),
             *self._rejoin_lines(count_matches_per_item),
         ]
-
-    @property
-    def _lemma_paths(self) -> List[str]:
-        return [self.reconstruction_lemma_path, self.manuscriptlines_lemma_path]
 
     @property
     def _flat_lemma_paths(self) -> List[str]:
@@ -205,24 +198,22 @@ class CorpusLemmaMatcher:
             ]
         }
 
-    def _lemma_path_combinations(self, flat=False) -> List[dict]:
+    def _lemma_path_combinations(self) -> List[dict]:
         return [
-            {path: lemma}
-            for lemma in self.pattern
-            for path in (self._flat_lemma_paths if flat else self._lemma_paths)
+            {path: lemma} for lemma in self.pattern for path in self._flat_lemma_paths
         ]
 
     def _and(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
             {"fullVocabulary": {"$all": self.pattern}},
-            {"$or": self._lemma_path_combinations(flat=True)},
+            {"$or": self._lemma_path_combinations()},
             count_matches_per_item,
         )
 
     def _or(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
             {"$or": [{"fullVocabulary": lemma} for lemma in self.pattern]},
-            {"$or": self._lemma_path_combinations(flat=True)},
+            {"$or": self._lemma_path_combinations()},
             count_matches_per_item,
         )
 
@@ -238,44 +229,14 @@ class CorpusLemmaMatcher:
             count_matches_per_item,
         )
 
-    def _phrase(self, count_matches_per_item=True) -> List[Dict]:
-        aggregate_phrase = [
-            {
-                "$addFields": {
-                    "reconstructionNgrams": filter_array(
-                        drop_duplicates(
-                            ngrams(f"${self.reconstruction_path}", n=len(self.pattern))
-                        ),
-                        "ngram",
-                        {
-                            "$and": [
-                                {"$in": [lemma, {"$arrayElemAt": ["$$ngram", i]}]}
-                                for i, lemma in enumerate(self.pattern)
-                            ]
-                        },
-                    ),
-                    "manuscriptLineNgrams": filter_array(
-                        drop_duplicates(ngrams("$manuscriptLine", n=len(self.pattern))),
-                        "ngram",
-                        {
-                            "$and": [
-                                {"$in": [lemma, {"$arrayElemAt": ["$$ngram", i]}]}
-                                for i, lemma in enumerate(self.pattern)
-                            ]
-                        },
-                    ),
-                }
-            },
-        ]
+    def _phrase(self, count_matches_per_item: bool = True) -> List[Dict]:
+        if not self.pattern:
+            return [{"$match": {"$expr": False}}]
 
-        return self._create_match_pipeline(
-            {"fullVocabulary": {"$all": self.pattern}},
-            {
-                "$or": [
-                    {"flatReconstruction": {"$all": self.pattern}},
-                    {"flatManuscriptLine": {"$all": self.pattern}},
-                ]
-            },
-            count_matches_per_item,
-            pre_join_steps=aggregate_phrase,
-        )
+        return [
+            {"$match": self._create_chapter_prefilter()},
+            *self._unwind_lines(),
+            {"$unwind": {"path": "$variants", "includeArrayIndex": "variantIndex"}},
+            {"$match": {"$expr": phrase_matches_variant(self.pattern)}},
+            *self._rejoin_lines(count_matches_per_item),
+        ]

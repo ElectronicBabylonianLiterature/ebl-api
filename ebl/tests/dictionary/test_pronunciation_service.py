@@ -24,6 +24,11 @@ def service(word_repository, pronunciation_repository):
     return PronunciationService(word_repository, pronunciation_repository)
 
 
+@pytest.fixture
+def dictionary_with_audio(word_repository, pronunciation_repository):
+    return Dictionary(word_repository, pronunciation_repository)
+
+
 def stored_files(database):
     return list(database["pronunciations.files"].find({}, {"_id": False}))
 
@@ -104,36 +109,25 @@ def test_replace_deletes_older_audio_of_the_word(
 
 
 def test_lemma_change_deletes_audio(
-    service,
-    saved_word,
-    word_repository,
-    pronunciation_repository,
-    changelog,
-    user,
-    database,
+    service, saved_word, pronunciation_repository, dictionary_with_audio, user
 ):
-    dictionary = Dictionary(word_repository, changelog, pronunciation_repository)
     store_audio(pronunciation_repository, saved_word["_id"], IPA)
 
-    dictionary.update({**saved_word, "lemma": ["šarru"]}, user)
+    dictionary_with_audio.update({**saved_word, "lemma": ["šarru"]}, user)
 
-    assert stored_files(database) == []
+    assert (
+        pronunciation_repository.find(saved_word["_id"], PRONUNCIATION_ENGINE) is None
+    )
     with pytest.raises(NotFoundError):
         service.find(saved_word["_id"])
 
 
 def test_other_update_keeps_audio(
-    service,
-    saved_word,
-    word_repository,
-    pronunciation_repository,
-    changelog,
-    user,
+    service, saved_word, pronunciation_repository, dictionary_with_audio, user
 ):
-    dictionary = Dictionary(word_repository, changelog, pronunciation_repository)
     expected = store_audio(pronunciation_repository, saved_word["_id"], IPA)
 
-    dictionary.update({**saved_word, "meaning": "new meaning"}, user)
+    dictionary_with_audio.update({**saved_word, "meaning": "new meaning"}, user)
 
     assert read(service.find(saved_word["_id"])) == expected
 

@@ -1,12 +1,12 @@
-from typing import Optional, Sequence, Any
+from typing import Any, Optional, Sequence
 from urllib.parse import parse_qsl
+from unicodedata import normalize
 from ebl.bibliography.application.bibliography_repository import BibliographyRepository
 from ebl.bibliography.application.reference_documents import (
     bibliography_documents_by_lookup,
     hydrate_reference_documents,
 )
-from ebl.changelog import Changelog
-from ebl.errors import DataError
+from ebl.errors import ConflictError, DataError
 from ebl.dictionary.application.pronunciation_repository import (
     PronunciationRepository,
 )
@@ -15,7 +15,22 @@ from ebl.dictionary.domain.word import WordId
 from ebl.users.domain.user import User
 from ebl.common.query.query_collation import make_query_params
 
+
 COLLECTION = "words"
+SPELLING_REVISION = "spellingRevision"
+SPELLING_FIELDS = ("lemma", "legacyLemma", "homonym", "guideWord", "forms")
+
+
+FIND_MANY_BATCH_SIZE = 200
+
+
+def _batch(ids: list[str], offset: int) -> list[str]:
+    end = offset + FIND_MANY_BATCH_SIZE
+    return ids[offset:end]
+
+
+def _is_personal_name(word: dict) -> bool:
+    return any("PN" in (word.get(field) or []) for field in ("namedEntityTags", "pos"))
 
 
 def _parse_vowel_class_value(value: str) -> tuple[str, ...]:
@@ -78,17 +93,14 @@ class Dictionary:
     def __init__(
         self,
         repository: WordRepository,
-        changelog: Changelog,
         pronunciations: Optional[PronunciationRepository] = None,
         bibliography: Optional[BibliographyRepository] = None,
     ):
         self._repository = repository
-        self._changelog = changelog
         self._pronunciations = pronunciations
         self._bibliography = bibliography
 
     def _with_reference_documents(self, word):
-        """Adds the bibliography entry of each reference (as fragments and corpus do)."""
         if self._bibliography is not None and word.get("references"):
             word = {
                 **word,
@@ -98,8 +110,6 @@ class Dictionary:
         return word
 
     def _canonical_references(self, references: Sequence[dict]) -> list[dict]:
-        """Stores each reference under its canonical bibliography id, without the document;
-        unknown ids are refused."""
         stripped = [
             {key: value for key, value in reference.items() if key != "document"}
             for reference in references
@@ -117,17 +127,31 @@ class Dictionary:
             for reference in stripped
         ]
 
+    def _forget_pronunciation_if_renamed(self, old_word: dict, new_word: dict) -> None:
+        if self._pronunciations is not None and old_word.get("lemma") != new_word.get(
+            "lemma"
+        ):
+            self._pronunciations.delete(old_word["_id"])
+
     def create(self, word) -> WordId:
         return self._repository.create(word)
 
     def create_proper_noun(self, lemma: str, named_entity_tags: list[str]) -> WordId:
+        lemma = normalize("NFC", lemma.strip())
+        if not lemma:
+            raise DataError("A proper noun lemma must not be blank.")
         return self._repository.create_proper_noun(lemma, named_entity_tags)
 
     def find(self, id_):
         return self._with_reference_documents(self._repository.query_by_id(id_))
 
     def find_many(self, lemmas: Sequence[str]) -> Sequence:
-        return self._repository.query_by_ids(lemmas)
+        ids = list(dict.fromkeys(lemmas))
+        return [
+            word
+            for offset in range(0, len(ids), FIND_MANY_BATCH_SIZE)
+            for word in self._repository.query_by_ids(_batch(ids, offset))
+        ]
 
     def search(self, query: str) -> Sequence:
         params = get_search_params(query)
@@ -145,15 +169,60 @@ class Dictionary:
     def list_all_words(self) -> Sequence[str]:
         return self._repository.list_all_words()
 
-    def update(self, word, user: User) -> None:
+    def update(self, word: dict, user: User) -> dict:
         if "references" in word:
             word = {
                 **word,
                 "references": self._canonical_references(word["references"]),
             }
         old_word = self._repository.query_by_id(word["_id"])
-        self._changelog.create(COLLECTION, user.profile, old_word, word)
-        self._repository.update(word)
-        lemma_changed = old_word.get("lemma") != word.get("lemma")
-        if lemma_changed and self._pronunciations is not None:
-            self._pronunciations.delete(word["_id"])
+        if word.get(SPELLING_REVISION) != old_word.get(SPELLING_REVISION):
+            raise ConflictError(
+                "The dictionary spelling changed. Reload the entry before editing it."
+            )
+        updated_word = {**old_word, **word}
+        if updated_word.get("lemma") != old_word.get("lemma"):
+            updated_word["lemma"] = [
+                normalize("NFC", part) for part in updated_word["lemma"]
+            ]
+        for field in ("legacyLemma", "guideWord"):
+            if updated_word.get(field) != old_word.get(field):
+                updated_word[field] = normalize("NFC", updated_word[field])
+        if any(
+            updated_word.get(field) != old_word.get(field) for field in SPELLING_FIELDS
+        ):
+            updated_word[SPELLING_REVISION] = old_word.get(SPELLING_REVISION, 0) + 1
+        saved = self._repository.save_word(old_word, updated_word, user.profile)
+        self._forget_pronunciation_if_renamed(old_word, saved)
+        return self._with_reference_documents(saved)
+
+    def correct_proper_noun(
+        self, word_id: str, expected_lemma: str, lemma: str, user: User
+    ) -> dict:
+        old_word = self._repository.query_by_id(WordId(word_id))
+        if not _is_personal_name(old_word):
+            raise DataError(
+                "Only personal-name dictionary entries can be corrected here."
+            )
+        old_lemma = old_word.get("lemma")
+        if old_lemma != [expected_lemma]:
+            raise ConflictError(
+                "The dictionary entry changed. Reload it before correcting it."
+            )
+        lemma = normalize("NFC", lemma.strip())
+        if not lemma:
+            raise DataError("A personal name must not be blank.")
+        if old_lemma == [lemma]:
+            return old_word
+        changes: dict[str, Any] = {
+            "lemma": [lemma],
+            SPELLING_REVISION: old_word.get(SPELLING_REVISION, 0) + 1,
+        }
+        if old_word.get("guideWord") == expected_lemma:
+            changes["guideWord"] = lemma
+        updated_word = {**old_word, **changes}
+        saved = self._repository.save_word(
+            old_word, updated_word, user.profile, correction=True
+        )
+        self._forget_pronunciation_if_renamed(old_word, saved)
+        return self._with_reference_documents(saved)

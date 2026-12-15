@@ -89,11 +89,6 @@ def _genre_pipeline(lemma: str, genre: Genre) -> List[Dict]:
 
 
 def lemma_search_pipeline(lemma: str, genre: Optional[Genre] = None) -> List[Dict]:
-    """Up to LEMMA_SEARCH_LIMIT_PER_GENRE lines for the genre, or for each genre.
-
-    Each genre is a separate indexed, limited branch, so the search stops
-    reading chapters as soon as a genre has enough lines.
-    """
     if genre is not None:
         return _genre_pipeline(lemma, genre)
     first, *others = list(Genre)

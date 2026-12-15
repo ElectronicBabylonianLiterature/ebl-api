@@ -1,15 +1,24 @@
 import hashlib
 import warnings
+from enum import Enum, auto
 from tempfile import SpooledTemporaryFile
 from typing import BinaryIO, cast
 
 from PIL import Image
 
 from ebl.media.domain import MediaRepresentation
+from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg
+from ebl.media.infrastructure.large_jpeg_validation import validate_large_jpeg
 from ebl.media.infrastructure.media_webp import webp_dimensions
 
 READ_CHUNK_SIZE = 65536
 MAX_RASTER_PIXELS = 40_000_000
+
+
+class RasterValidation(Enum):
+    DECODE = auto()
+    OWNED_ORIGINAL = auto()
+    BORROWED_ORIGINAL = auto()
 
 
 def raster_mime_type(header: bytes) -> str:
@@ -27,7 +36,7 @@ def verified_content(
     representation: MediaRepresentation,
     max_file_size: int,
     *,
-    inspect_image: bool = True,
+    validation: RasterValidation = RasterValidation.DECODE,
 ) -> BinaryIO:
     if representation.file_size > max_file_size:
         raise ValueError("Media representation exceeds the file size limit.")
@@ -50,7 +59,18 @@ def verified_content(
         if raster_mime_type(temporary.read(12)) != representation.mime_type:
             raise ValueError("Media representation MIME type does not match its bytes.")
         temporary.seek(0)
-        if inspect_image:
+        if (
+            validation is RasterValidation.OWNED_ORIGINAL
+            and representation.mime_type == "image/jpeg"
+            and representation.width * representation.height > MAX_RASTER_PIXELS
+        ):
+            width, height, _ = inspect_jpeg(temporary, count)
+            if (width, height) != (representation.width, representation.height):
+                raise ValueError(
+                    "Media representation dimensions do not match its bytes."
+                )
+            validate_large_jpeg(temporary)
+        elif validation is not RasterValidation.BORROWED_ORIGINAL:
             _verify_dimensions(temporary, representation)
         temporary.seek(0)
         return temporary

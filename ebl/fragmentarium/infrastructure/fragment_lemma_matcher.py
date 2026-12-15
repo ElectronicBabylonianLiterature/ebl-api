@@ -122,7 +122,6 @@ class LemmaMatcher:
                     "_scriptSortKey": True,
                 }
             },
-            {"$addFields": {"ngram": {"$setUnion": ["$ngram", []]}}},
             {"$unwind": "$ngram"},
             {
                 "$match": {

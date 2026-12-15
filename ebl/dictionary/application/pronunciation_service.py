@@ -20,12 +20,6 @@ class PronunciationService:
         self._engine = engine
 
     def find(self, word_id: str) -> File:
-        """Return the stored audio of the word.
-
-        The audio is rendered in advance (see ebl.dictionary.domain.pronunciation);
-        a word without audio, e.g. a new word or one whose lemma changed since the
-        last batch, is not found.
-        """
         self._words.query_by_id(WordId(word_id))
         audio = self._repository.find(word_id, self._engine)
         if audio is None:
