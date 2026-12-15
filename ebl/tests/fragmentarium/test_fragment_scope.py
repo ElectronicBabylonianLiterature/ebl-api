@@ -2,8 +2,13 @@ import json
 
 import falcon
 import pytest
+from falcon import testing
 
-from ebl.common.domain.scopes import Scope
+from ebl.common.domain.scopes import Scope, fragment_read_scopes
+from ebl.fragmentarium.application.fragmentarium import Fragmentarium
+from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
+    MongoFragmentRepository,
+)
 from ebl.schemas import ScopeField
 from ebl.fragmentarium.web.dtos import create_response_dto
 from ebl.tests.factories.fragment import FragmentFactory
@@ -71,8 +76,10 @@ def test_update_scopes_invalid_scope(client, fragmentarium):
 
 
 def test_update_scopes_rejects_non_fragment_scope(
-    client, fragmentarium, fragment_repository
-):
+    client: testing.TestClient,
+    fragmentarium: Fragmentarium,
+    fragment_repository: MongoFragmentRepository,
+) -> None:
     fragment = FragmentFactory.build(authorized_scopes=[Scope.READ_CAIC_FRAGMENTS])
     fragment_number = fragmentarium.create(fragment)
     before = client.simulate_get(f"/fragments/{fragment_number}").json
@@ -92,12 +99,17 @@ def test_update_scopes_rejects_non_fragment_scope(
     "scope",
     [Scope.READ_ARNAUD_MEDIA, Scope.READ_WGL_FOLIOS, Scope.TRANSLITERATE_FRAGMENTS],
 )
-def test_set_scopes_rejects_non_fragment_read_scopes(scope):
+def test_set_scopes_rejects_non_fragment_read_scopes(scope: Scope) -> None:
     with pytest.raises(ValueError, match="Not a fragment read scope"):
         FragmentFactory.build().set_scopes([Scope.READ_CAIC_FRAGMENTS, scope])
 
 
-def test_fragment_read_scopes():
+def test_fragment_read_scopes() -> None:
     assert Scope.READ_CAIC_FRAGMENTS.is_fragment_read_scope
     assert not Scope.READ_ARNAUD_MEDIA.is_fragment_read_scope
     assert not Scope.TRANSLITERATE_FRAGMENTS.is_fragment_read_scope
+
+
+def test_fragment_read_scopes_returns_a_list_of_valid_scopes() -> None:
+    scopes = (scope for scope in [Scope.READ_CAIC_FRAGMENTS])
+    assert fragment_read_scopes(scopes) == [Scope.READ_CAIC_FRAGMENTS]

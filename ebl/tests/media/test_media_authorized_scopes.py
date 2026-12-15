@@ -25,7 +25,7 @@ def test_authorized_scopes_are_scopes() -> None:
 
 
 @pytest.mark.parametrize("value", [None, False, "", {}, "read:ARNAUD-media"])
-def test_invalid_authorized_scopes_are_rejected(value) -> None:
+def test_invalid_authorized_scopes_are_rejected(value: object) -> None:
     with pytest.raises(TypeError):
         attr.evolve(photo_media(), authorized_scopes=value)
 
@@ -74,3 +74,17 @@ def test_authorized_scopes_are_keyword_only() -> None:
     fields = {field.name: field for field in attr.fields(type(photo_media()))}
     assert fields["authorized_scopes"].kw_only is True
     assert list(fields)[-1] == "authorized_scopes"
+
+
+@pytest.mark.parametrize("value", [None, False, "", {}, "read:ARNAUD-media"])
+def test_stored_documents_with_malformed_scopes_are_rejected(value: object) -> None:
+    document = stored_document(stored_media(copy_media()))
+    document["authorizedScopes"] = value
+    with pytest.raises(ValueError, match="authorizedScopes must be a list"):
+        load_stored(document)
+
+
+def test_stored_documents_with_an_empty_scope_list_load_as_unrestricted() -> None:
+    document = stored_document(stored_media(copy_media()))
+    document["authorizedScopes"] = []
+    assert load_stored(document).media.authorized_scopes == ()

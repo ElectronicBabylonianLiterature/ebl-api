@@ -132,6 +132,13 @@ def _load_source(document: dict) -> Optional[MediaImportSource]:
     )
 
 
+def _load_scopes(document: dict) -> tuple[Scope, ...]:
+    stored = document.get("authorizedScopes", [])
+    if not isinstance(stored, list):
+        raise ValueError(f"authorizedScopes must be a list, got {stored!r}")
+    return tuple(Scope.from_string(scope) for scope in stored)
+
+
 def load_stored(document: dict) -> StoredMedia:
     representations = document["representations"]
     original = load_handle(representations["original"])
@@ -166,9 +173,7 @@ def load_stored(document: dict) -> StoredMedia:
         references=tuple(
             MediaReference(reference) for reference in document["references"]
         ),
-        authorized_scopes=tuple(
-            Scope.from_string(scope) for scope in document.get("authorizedScopes", [])
-        ),
+        authorized_scopes=_load_scopes(document),
         caption=document["caption"],
         attribution=document["attribution"],
         import_source=_load_source(document),
