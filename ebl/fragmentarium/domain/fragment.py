@@ -6,7 +6,7 @@ from ebl.fragmentarium.domain.museum import Museum
 from ebl.bibliography.domain.reference import Reference
 from ebl.common.domain.accession import Accession
 from ebl.common.domain.period import Period, PeriodModifier
-from ebl.common.domain.scopes import Scope
+from ebl.common.domain.scopes import Scope, fragment_read_scopes
 from ebl.fragmentarium.application.matches.create_line_to_vec import create_line_to_vec
 from ebl.fragmentarium.domain.archaeology import Archaeology
 from ebl.fragmentarium.domain.folios import Folios
@@ -185,14 +185,7 @@ class Fragment(FragmentExternalNumbers):
         return attr.evolve(self, genres=tuple(genres_new))
 
     def set_scopes(self, scopes_new: Sequence[Scope]) -> "Fragment":
-        if invalid := [
-            scope for scope in scopes_new if not scope.is_fragment_read_scope
-        ]:
-            raise ValueError(
-                "Not a fragment read scope: "
-                + ", ".join(str(scope) for scope in invalid)
-            )
-        return attr.evolve(self, authorized_scopes=list(scopes_new))
+        return attr.evolve(self, authorized_scopes=fragment_read_scopes(scopes_new))
 
     def set_date(self, date_new: Optional[Date]) -> "Fragment":
         return attr.evolve(self, date=date_new)
@@ -253,7 +246,4 @@ class Fragment(FragmentExternalNumbers):
         raise ValueError(f"Word with id {word_id} not found in fragment.")
 
     def set_token_ids(self) -> "Fragment":
-        return attr.evolve(
-            self,
-            text=self.text.set_token_ids(),
-        )
+        return attr.evolve(self, text=self.text.set_token_ids())
