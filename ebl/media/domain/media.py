@@ -158,6 +158,14 @@ class MediaImportSource:
     )
 
 
+def _scopes_of(value: object) -> tuple:
+    if not isinstance(value, (list, tuple)):
+        raise TypeError(
+            f"authorized_scopes must be a list or tuple of scopes, got {value!r}"
+        )
+    return tuple(value)
+
+
 @attr.s(auto_attribs=True, frozen=True)
 class Media:
     id: MediaId = attr.ib(converter=_media_id_of)
@@ -189,7 +197,7 @@ class Media:
     authorized_scopes: Sequence[Scope] = attr.ib(
         factory=tuple,
         kw_only=True,
-        converter=tuple,
+        converter=_scopes_of,
         validator=items_instance_of(Scope),
     )
 

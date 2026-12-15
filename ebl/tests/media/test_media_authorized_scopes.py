@@ -24,7 +24,7 @@ def test_authorized_scopes_are_scopes() -> None:
         attr.evolve(photo_media(), authorized_scopes=("read:ARNAUD-media",))
 
 
-@pytest.mark.parametrize("value", [None, False])
+@pytest.mark.parametrize("value", [None, False, "", {}, "read:ARNAUD-media"])
 def test_invalid_authorized_scopes_are_rejected(value) -> None:
     with pytest.raises(TypeError):
         attr.evolve(photo_media(), authorized_scopes=value)

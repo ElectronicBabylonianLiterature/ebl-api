@@ -68,3 +68,36 @@ def test_update_scopes_invalid_scope(client, fragmentarium):
     )
 
     assert post_result.status == falcon.HTTP_UNPROCESSABLE_ENTITY
+
+
+def test_update_scopes_rejects_non_fragment_scope(
+    client, fragmentarium, fragment_repository
+):
+    fragment = FragmentFactory.build(authorized_scopes=[Scope.READ_CAIC_FRAGMENTS])
+    fragment_number = fragmentarium.create(fragment)
+    before = client.simulate_get(f"/fragments/{fragment_number}").json
+
+    post_result = client.simulate_post(
+        f"/fragments/{fragment_number}/scopes",
+        body=json.dumps({"authorized_scopes": ["read:ARNAUD-media"]}),
+    )
+
+    assert post_result.status == falcon.HTTP_UNPROCESSABLE_ENTITY
+    assert client.simulate_get(f"/fragments/{fragment_number}").json == before
+    stored = fragment_repository.query_by_museum_number(fragment.number)
+    assert stored.authorized_scopes == [Scope.READ_CAIC_FRAGMENTS]
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [Scope.READ_ARNAUD_MEDIA, Scope.READ_WGL_FOLIOS, Scope.TRANSLITERATE_FRAGMENTS],
+)
+def test_set_scopes_rejects_non_fragment_read_scopes(scope):
+    with pytest.raises(ValueError, match="Not a fragment read scope"):
+        FragmentFactory.build().set_scopes([Scope.READ_CAIC_FRAGMENTS, scope])
+
+
+def test_fragment_read_scopes():
+    assert Scope.READ_CAIC_FRAGMENTS.is_fragment_read_scope
+    assert not Scope.READ_ARNAUD_MEDIA.is_fragment_read_scope
+    assert not Scope.TRANSLITERATE_FRAGMENTS.is_fragment_read_scope

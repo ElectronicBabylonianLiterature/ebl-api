@@ -40,6 +40,10 @@ class ScopeItem(Enum):
             raise ValueError(f"Unexpected scope format: {scope_string!r}")
 
     @property
+    def is_fragment_read_scope(self) -> bool:
+        return self.prefix == "read" and self.suffix == "fragments"
+
+    @property
     def is_restricted(self) -> bool:
         return not self.is_open
 
