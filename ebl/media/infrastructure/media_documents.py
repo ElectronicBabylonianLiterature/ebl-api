@@ -64,7 +64,7 @@ def load_references(document: Mapping[str, object]) -> tuple[MediaReference, ...
         MediaReference(
             bibliography_id, pages=detail.get("pages"), notes=detail.get("notes")
         )
-        for bibliography_id, detail in zip(ids, details, strict=True)
+        for bibliography_id, detail in zip(ids, details)  # noqa: B905 (length checked)
     )
 
 
