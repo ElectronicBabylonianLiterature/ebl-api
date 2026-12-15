@@ -75,6 +75,12 @@ def test_update_scopes_invalid_scope(client, fragmentarium):
     assert post_result.status == falcon.HTTP_UNPROCESSABLE_ENTITY
 
 
+def _fragment_json(client: testing.TestClient, fragment_number: str) -> object:
+    result = client.simulate_get(f"/fragments/{fragment_number}")
+    assert isinstance(result, testing.Result)
+    return result.json
+
+
 def test_update_scopes_rejects_non_fragment_scope(
     client: testing.TestClient,
     fragmentarium: Fragmentarium,
@@ -82,7 +88,7 @@ def test_update_scopes_rejects_non_fragment_scope(
 ) -> None:
     fragment = FragmentFactory.build(authorized_scopes=[Scope.READ_CAIC_FRAGMENTS])
     fragment_number = fragmentarium.create(fragment)
-    before = client.simulate_get(f"/fragments/{fragment_number}").json
+    before = _fragment_json(client, fragment_number)
 
     post_result = client.simulate_post(
         f"/fragments/{fragment_number}/scopes",
@@ -90,7 +96,7 @@ def test_update_scopes_rejects_non_fragment_scope(
     )
 
     assert post_result.status == falcon.HTTP_UNPROCESSABLE_ENTITY
-    assert client.simulate_get(f"/fragments/{fragment_number}").json == before
+    assert _fragment_json(client, fragment_number) == before
     stored = fragment_repository.query_by_museum_number(fragment.number)
     assert stored.authorized_scopes == [Scope.READ_CAIC_FRAGMENTS]
 
