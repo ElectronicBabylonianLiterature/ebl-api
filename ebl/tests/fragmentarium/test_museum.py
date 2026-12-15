@@ -14,6 +14,27 @@ from ebl.fragmentarium.domain.museum import Museum
             "https://www.birminghammuseums.org.uk/",
         ),
         (
+            "INSTITUTE_OF_ORIENTAL_MANUSCRIPTS",
+            "Institute of Oriental Manuscripts of the Russian Academy of Sciences",
+            "Saint Petersburg",
+            "RU",
+            "https://www.orientalstudies.ru/",
+        ),
+        (
+            "NATIONAL_MUSEUM_OF_ALEPPO",
+            "National Museum of Aleppo",
+            "Aleppo",
+            "SY",
+            "https://dgam.gov.sy/?page_id=10483&lang=en",
+        ),
+        (
+            "NATIONAL_MUSEUM_OF_DAMASCUS",
+            "National Museum of Damascus",
+            "Damascus",
+            "SY",
+            "https://dgam.gov.sy/?page_id=10483&lang=en",
+        ),
+        (
             "WORLD_MUSEUM_LIVERPOOL",
             "World Museum",
             "Liverpool",

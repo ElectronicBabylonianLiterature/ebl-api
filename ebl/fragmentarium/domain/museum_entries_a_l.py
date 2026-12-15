@@ -167,6 +167,12 @@ HILPRECHT_COLLECTION: MuseumEntry = (
     "fruehgeschichtliche-archaeologie/altorientalistik/hilprecht-sammlung",
 )
 HYPERURANION: MuseumEntryNameOnly = ("HYPERURANION",)
+INSTITUTE_OF_ORIENTAL_MANUSCRIPTS: MuseumEntry = (
+    "Institute of Oriental Manuscripts of the Russian Academy of Sciences",
+    "Saint Petersburg",
+    "RU",
+    "https://www.orientalstudies.ru/",
+)
 ISTANBUL_ARKEOLOJI_MUSEUM: MuseumEntry = (
     "İstanbul Arkeoloji Müzeleri",
     "Istanbul",
