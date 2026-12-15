@@ -44,56 +44,56 @@ jobs:
             coverage: true
             mongodb_tmpfs: true
             shard: 1
-            shard_count: 4
+            shard_count: 5
             profile: "cp311.json"
           - python-version: "3.11"
             check_name: "3.11"
             coverage: true
             mongodb_tmpfs: true
             shard: 2
-            shard_count: 4
+            shard_count: 5
             profile: "cp311.json"
           - python-version: "3.11"
             check_name: "3.11"
             coverage: true
             mongodb_tmpfs: true
             shard: 3
-            shard_count: 4
+            shard_count: 5
             profile: "cp311.json"
           - python-version: "3.11"
             check_name: "3.11"
             coverage: true
             mongodb_tmpfs: true
             shard: 4
-            shard_count: 4
+            shard_count: 5
+            profile: "cp311.json"
+          - python-version: "3.11"
+            check_name: "3.11"
+            coverage: true
+            mongodb_tmpfs: true
+            shard: 5
+            shard_count: 5
             profile: "cp311.json"
           - python-version: "3.12"
             check_name: "3.12"
             coverage: false
             mongodb_tmpfs: true
             shard: 1
-            shard_count: 4
+            shard_count: 3
             profile: "cp312.json"
           - python-version: "3.12"
             check_name: "3.12"
             coverage: false
             mongodb_tmpfs: true
             shard: 2
-            shard_count: 4
+            shard_count: 3
             profile: "cp312.json"
           - python-version: "3.12"
             check_name: "3.12"
             coverage: false
             mongodb_tmpfs: true
             shard: 3
-            shard_count: 4
-            profile: "cp312.json"
-          - python-version: "3.12"
-            check_name: "3.12"
-            coverage: false
-            mongodb_tmpfs: true
-            shard: 4
-            shard_count: 4
+            shard_count: 3
             profile: "cp312.json"
           # PyPy 7.3.23 uses pp73 wheels. PyPy 8 requires pp80. See https://github.com/ElectronicBabylonianLiterature/ebl-api/issues/772
           - python-version: &pypy "pypy3.11-v7.3.23"
@@ -101,22 +101,36 @@ jobs:
             coverage: false
             mongodb_tmpfs: false
             shard: 1
-            shard_count: 3
-            profile: "cp312.json"
+            shard_count: 5
+            profile: "pypy311.json"
           - python-version: *pypy
             check_name: "pypy-3.11"
             coverage: false
             mongodb_tmpfs: false
             shard: 2
-            shard_count: 3
-            profile: "cp312.json"
+            shard_count: 5
+            profile: "pypy311.json"
           - python-version: *pypy
             check_name: "pypy-3.11"
             coverage: false
             mongodb_tmpfs: false
             shard: 3
-            shard_count: 3
-            profile: "cp312.json"
+            shard_count: 5
+            profile: "pypy311.json"
+          - python-version: *pypy
+            check_name: "pypy-3.11"
+            coverage: false
+            mongodb_tmpfs: false
+            shard: 4
+            shard_count: 5
+            profile: "pypy311.json"
+          - python-version: *pypy
+            check_name: "pypy-3.11"
+            coverage: false
+            mongodb_tmpfs: false
+            shard: 5
+            shard_count: 5
+            profile: "pypy311.json"
     name: Test shard ${{ matrix.check_name }} ${{ matrix.shard }}/${{ matrix.shard_count }}
 
     steps:
@@ -339,13 +353,13 @@ jobs:
       matrix:
         include:
           - check_name: "3.11"
-            shard_count: 4
+            shard_count: 5
             coverage: true
           - check_name: "3.12"
-            shard_count: 4
+            shard_count: 3
             coverage: false
           - check_name: "pypy-3.11"
-            shard_count: 3
+            shard_count: 5
             coverage: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -374,7 +388,7 @@ jobs:
             python3 -m pip install "coverage==$version"
             coverage_options=(--coverage-output coverage.xml)
           fi
-          # To refresh a timing profile from downloaded lane artifacts, append --profile-output scripts/ci_profiles/cp311.json (or cp312.json).
+          # To refresh a timing profile from downloaded lane artifacts, append --profile-output scripts/ci_profiles/cp311.json, cp312.json or pypy311.json.
           python3 -m scripts.verify_ci_shards "$ARTIFACT_ROOT" "$LANE" "$SHARD_COUNT" "$GITHUB_SHA" \
             --workers "$PYTEST_WORKERS" "${coverage_options[@]}"
 
