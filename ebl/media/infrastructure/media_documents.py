@@ -1,5 +1,5 @@
 import json
-from typing import Mapping, Optional, Union
+from typing import Mapping, Optional, Sequence, Union, cast
 
 from ebl.common.domain.project import ResearchProject
 from ebl.common.domain.scopes import Scope
@@ -26,23 +26,45 @@ from ebl.media.domain import (
 )
 
 
-def reference_document(reference: MediaReference) -> Union[str, dict]:
-    """A reference without pages or notes stays a plain id, as before."""
-    if reference.pages is None and reference.notes is None:
-        return reference.bibliography_id
-    document: dict = {"id": reference.bibliography_id}
+ReferenceDetails = dict[str, str]
+
+
+def reference_details_document(reference: MediaReference) -> ReferenceDetails:
+    details: ReferenceDetails = {}
     if reference.pages is not None:
-        document["pages"] = reference.pages
+        details["pages"] = reference.pages
     if reference.notes is not None:
-        document["notes"] = reference.notes
+        details["notes"] = reference.notes
+    return details
+
+
+def references_document(
+    references: Sequence[MediaReference],
+) -> dict[str, Union[list[str], list[ReferenceDetails]]]:
+    """Ids stay in `references` (readable by older servers); pages and notes go
+    to the parallel `referenceDetails`, written only when any reference has them.
+    """
+    details = [reference_details_document(reference) for reference in references]
+    document: dict[str, Union[list[str], list[ReferenceDetails]]] = {
+        "references": [reference.bibliography_id for reference in references]
+    }
+    if any(details):
+        document["referenceDetails"] = details
     return document
 
 
-def load_reference(document: Union[str, Mapping]) -> MediaReference:
-    if isinstance(document, str):
-        return MediaReference(document)
-    return MediaReference(
-        document["id"], pages=document.get("pages"), notes=document.get("notes")
+def load_references(document: Mapping[str, object]) -> tuple[MediaReference, ...]:
+    ids = cast(list[str], document["references"])
+    details = cast(
+        list[ReferenceDetails], document.get("referenceDetails") or [{}] * len(ids)
+    )
+    if len(details) != len(ids):
+        raise ValueError("referenceDetails must match references one to one.")
+    return tuple(
+        MediaReference(
+            bibliography_id, pages=detail.get("pages"), notes=detail.get("notes")
+        )
+        for bibliography_id, detail in zip(ids, details, strict=True)
     )
 
 
@@ -121,7 +143,7 @@ def stored_document(stored: StoredMedia) -> dict:
             for association in media.associations
         ],
         "projects": [project.name for project in media.projects],
-        "references": [reference_document(reference) for reference in media.references],
+        **references_document(media.references),
         "authorizedScopes": [str(scope) for scope in media.authorized_scopes],
         "caption": media.caption,
         "attribution": media.attribution,
@@ -183,9 +205,7 @@ def load_stored(document: dict) -> StoredMedia:
             for association in document["associations"]
         ),
         projects=tuple(ResearchProject[project] for project in document["projects"]),
-        references=tuple(
-            load_reference(reference) for reference in document["references"]
-        ),
+        references=load_references(document),
         authorized_scopes=tuple(
             Scope.from_string(scope) for scope in document.get("authorizedScopes", [])
         ),
