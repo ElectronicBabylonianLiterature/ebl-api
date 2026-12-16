@@ -20,9 +20,9 @@ from scripts.maps.map_artifact_types import (
 )
 from scripts.maps.map_curated_mappings import (
     CuratedMappingRecord,
-    load_curated_mappings,
     merge_verified_and_curated,
 )
+from scripts.maps.map_curation_sources import CurationMode, load_site_curation
 from scripts.maps.map_findspot_grouping import (
     group_findspots,
 )
@@ -44,6 +44,10 @@ from scripts.maps.map_source_loader import (
 
 DEFAULT_OUTPUT_DIR = MAP_DATA_DIR
 
+# Generation is single-writer: run one generation per site and output
+# directory at a time, or give concurrent runs their own output directories.
+# The publication lock only orders the final file swap, not generation.
+
 
 def build_site_artifacts(
     config: MapSiteConfig,
@@ -51,6 +55,7 @@ def build_site_artifacts(
     curated_records_path: Path | None = None,
     sources: SiteSources | None = None,
     additional_authoritative_findspot_ids: Collection[int] = (),
+    curation_mode: CurationMode = CurationMode.SUPPLEMENT,
 ) -> SiteArtifacts:
     revision = source_revision.strip()
     if not revision:
@@ -85,9 +90,10 @@ def build_site_artifacts(
         raise ValueError(
             "Additional findspot IDs lack authoritative membership evidence."
         )
-    curated = load_curated_mappings(
-        curated_records_path or config.curated_path,
-        config.site_id,
+    curated = load_site_curation(
+        config,
+        curated_records_path,
+        curation_mode,
         known_polygon_ids,
         authoritative_findspot_ids,
     )
@@ -177,6 +183,7 @@ def write_site_artifacts(
     source_revision: str,
     curated_records_path: Path | None = None,
     additional_authoritative_findspot_ids: Collection[int] = (),
+    curation_mode: CurationMode = CurationMode.SUPPLEMENT,
 ) -> SiteArtifacts:
     prefix = config.site_id.lower()
     if curated_records_path is not None:
@@ -202,6 +209,7 @@ def write_site_artifacts(
         source_revision,
         curated_records_path,
         additional_authoritative_findspot_ids=additional_authoritative_findspot_ids,
+        curation_mode=curation_mode,
     )
     serialized = {
         f"{prefix}_polygon_inventory.json": _serialize_json(artifacts["inventory"]),

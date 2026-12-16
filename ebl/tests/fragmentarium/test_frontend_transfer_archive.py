@@ -82,8 +82,12 @@ def test_build_archive_is_deterministic_normalized_and_documents_geometry(
     assert "geometryIncluded: false" in manifest
     assert "geometryContractVersion: ebl-excavation-polygons/1" in manifest
     assert (
-        "geometryRequiredFiles: assur.geojson, emar.geojson, kalhu.geojson" in manifest
+        "geometryRequiredFiles: assur.geojson, emar.geojson, kalhu.geojson, "
+        "nippur.geojson, uruk.geojson\n" in manifest
     )
+    emar = manifest.split("- EMAR (Emar)\n", 1)[1].split("\n- ", 1)[0]
+    assert "    mappingCount: 37\n" in emar
+    assert "    polygonCount: 27\n" in emar
     assert "mappingCount: 315" in manifest
     assert "mappingCount: 129" in manifest
     assert "mappingCount: 7" in manifest

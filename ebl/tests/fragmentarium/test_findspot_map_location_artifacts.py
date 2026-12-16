@@ -55,6 +55,26 @@ def test_preview_matches_published_site_artifacts(
     }
 
 
+def test_preview_serializes_a_multi_polygon_emar_mapping(context: Context) -> None:
+    mappings = json.loads(
+        read_validated_artifact(
+            MAP_DATA_DIR, "emar", "emar_findspot_polygon_mappings.json"
+        )
+    )
+    mapping = next(record for record in mappings if record["findspotId"] == 5104)
+    assert len(mapping["polygonIds"]) > 1
+    site = context.provenance_service.find_by_id("EMAR")
+    assert site is not None
+    context.findspot_repository.create(Findspot(5104, site=site))
+
+    result = preview_location(preview_client(context, MAP_DATA_DIR), 5104)
+
+    assert result.status == falcon.HTTP_OK
+    assert result.json["polygonIds"] == mapping["polygonIds"]
+    assert result.json["siteId"] == "EMAR"
+    assert result.json["matchMethod"] == "curated"
+
+
 @pytest.mark.parametrize(
     "problem",
     [
