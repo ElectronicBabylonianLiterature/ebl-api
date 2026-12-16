@@ -1,7 +1,7 @@
 import io
 import json
 from pathlib import Path
-from typing import Sequence, cast
+from typing import Optional, Sequence, cast
 
 import pytest
 from pymongo import ReadPreference
@@ -198,10 +198,18 @@ def test_an_unconfirmable_commit_reports_its_handles(
     seed(media_database)
     manifest = write_manifest(tmp_path)
 
+    find_stored_by_id = MongoMediaRepository.find_stored_by_id
+    attempted: list[MediaId] = []
+
     def lost(self: MongoMediaRepository, media: StoredMedia) -> MediaId:
+        attempted.append(media.media.id)
         raise AutoReconnect("connection lost")
 
-    def unreachable(self: MongoMediaRepository, media_id: MediaId) -> None:
+    def unreachable(
+        self: MongoMediaRepository, media_id: MediaId
+    ) -> Optional[StoredMedia]:
+        if not attempted:
+            return find_stored_by_id(self, media_id)
         raise AutoReconnect("server unreachable")
 
     monkeypatch.setattr(MongoMediaRepository, "create", lost)
