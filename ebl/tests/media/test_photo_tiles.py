@@ -13,6 +13,7 @@ from ebl.media.domain import MediaChecksum, MediaRepresentation, MediaRepresenta
 from ebl.media.infrastructure.photo_tiles import build_tiles
 from ebl.media.web.bootstrap import create_media_routes
 from ebl.tests.media.factories import photo_media, stored_media
+from ebl.tests.media.web.helpers import body, get
 
 
 @pytest.mark.parametrize("orientation", range(1, 9))
@@ -21,7 +22,8 @@ def test_native_tiles_reassemble_the_oriented_jpeg(orientation: int) -> None:
     exif[274] = orientation
     data = io.BytesIO()
     with Image.new("RGB", (603, 529), "navy") as source:
-        source.paste("red", (1, 23, 222, 518))
+        with Image.new("RGB", (221, 495), "red") as patch:
+            source.paste(patch, (1, 23))
         source.save(data, "JPEG", exif=exif, icc_profile=b"test")
     content = data.getvalue()
     rep = MediaRepresentation(
@@ -83,8 +85,8 @@ def test_detail_routes_require_fragment_access_and_association() -> None:
     tiles.overview.return_value = b"display"
     create_media_routes(app, Mock(), MediaRuntime(service, Mock(), tiles))
     client = testing.TestClient(app)
-    result = client.simulate_get("/media?fragment=K.1")
-    representations = result.json["media"][0]["representations"]
+    result = get(client, "/media?fragment=K.1")
+    representations = body(result)["media"][0]["representations"]
     assert representations["tiles"] == {
         "width": 6513,
         "height": 17568,
@@ -92,16 +94,16 @@ def test_detail_routes_require_fragment_access_and_association() -> None:
         "tileSize": 512,
     }
     assert representations["display"]["height"] == 5120
-    assert client.simulate_get(representations["display"]["url"]).content == b"display"
+    assert get(client, representations["display"]["url"]).content == b"display"
     url = f"/media/{media.id}/tiles/1/1/0?fragment=K.1"
-    result = client.simulate_get(url)
+    result = get(client, url)
     assert result.content == b"tile"
     assert result.headers["cache-control"] == "private, no-store"
     assert result.headers["content-type"] == "image/png"
     assert result.headers["vary"] == "Authorization"
-    assert client.simulate_get(url.replace("/1/1/", "/1/-1/")).status_code == 404
+    assert get(client, url.replace("/1/1/", "/1/-1/")).status_code == 404
     tiles.tile.return_value = None
-    assert client.simulate_get(url).status_code == 404
+    assert get(client, url).status_code == 404
     service.get_fragment_media.return_value = None
     # Use the same missing-association response as the other media endpoints.
     from ebl.media.application.media_errors import MediaNotFoundError
@@ -113,9 +115,9 @@ def test_detail_routes_require_fragment_access_and_association() -> None:
 
     app.add_error_handler(MediaNotFoundError, missing)
     tiles.tile.reset_mock()
-    assert client.simulate_get(url.replace("K.1", "K.2")).status_code == 404
+    assert get(client, url.replace("K.1", "K.2")).status_code == 404
     tiles.tile.assert_not_called()
     service.get_fragment_media.reset_mock()
     user.can_read_fragment.return_value = False
-    assert client.simulate_get(url).status_code == 403
+    assert get(client, url).status_code == 403
     service.get_fragment_media.assert_not_called()

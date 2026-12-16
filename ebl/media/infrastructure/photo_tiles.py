@@ -5,7 +5,7 @@ import io
 import subprocess
 from collections.abc import Callable
 from tempfile import TemporaryFile
-from typing import BinaryIO
+from typing import IO, BinaryIO, Literal, cast
 
 from PIL import Image
 
@@ -19,14 +19,14 @@ TILE_SIZE = 512
 MAX_BYTES = 512 * 1024 * 1024
 MAX_PIXELS = 512_000_000
 TileSink = Callable[[int, int, int, bytes], None]
-_TRANSPOSE = {
-    2: Image.Transpose.FLIP_LEFT_RIGHT,
-    3: Image.Transpose.ROTATE_180,
-    4: Image.Transpose.FLIP_TOP_BOTTOM,
-    5: Image.Transpose.TRANSPOSE,
-    6: Image.Transpose.ROTATE_270,
-    7: Image.Transpose.TRANSVERSE,
-    8: Image.Transpose.ROTATE_90,
+_TRANSPOSE: dict[int, Literal[0, 1, 2, 3, 4, 5, 6]] = {
+    2: Image.FLIP_LEFT_RIGHT,
+    3: Image.ROTATE_180,
+    4: Image.FLIP_TOP_BOTTOM,
+    5: Image.TRANSPOSE,
+    6: Image.ROTATE_270,
+    7: Image.TRANSVERSE,
+    8: Image.ROTATE_90,
 }
 
 
@@ -59,7 +59,7 @@ def _oriented(image: Image.Image, orientation: int) -> Image.Image:
 
 
 def _strips(
-    raw: BinaryIO,
+    raw: IO[bytes],
     width: int,
     height: int,
     orientation: int,
@@ -89,7 +89,7 @@ def _strips(
 
 
 def _decode(
-    source: BinaryIO, raw: BinaryIO, divisor: int, width: int, height: int
+    source: BinaryIO, raw: IO[bytes], divisor: int, width: int, height: int
 ) -> None:
     source.seek(0, 2)
     source.seek(0)
@@ -126,7 +126,7 @@ def _decode(
 
 
 def _overview(
-    raw: BinaryIO, width: int, height: int, orientation: int, profile: bytes | None
+    raw: IO[bytes], width: int, height: int, orientation: int, profile: bytes | None
 ) -> tuple[bytes, int, int]:
     if width * height > MAX_RASTER_PIXELS:
         raise ValueError("Preview decode budget exceeded")
@@ -134,7 +134,7 @@ def _overview(
         "RGB", (width, height), raw.read(width * height * 3)
     ) as decoded:
         with _oriented(decoded, orientation) as view:
-            view.thumbnail((5120, 5120), Image.Resampling.LANCZOS)
+            view.thumbnail((5120, 5120), Image.LANCZOS)
             with io.BytesIO() as data:
                 view.save(data, "JPEG", quality=92, subsampling=0, icc_profile=profile)
                 if data.tell() > 14 * 1024 * 1024:
@@ -142,24 +142,38 @@ def _overview(
                 return data.getvalue(), view.width, view.height
 
 
+def _prepare_overview(
+    source: BinaryIO, rep: MediaRepresentation, orientation: int, profile: bytes | None
+) -> tuple[bytes, int, int]:
+    for divisor in (2, 4, 8):
+        w, h = ((v + divisor - 1) // divisor for v in (rep.width, rep.height))
+        if w * h <= MAX_RASTER_PIXELS:
+            with TemporaryFile() as raw:
+                _decode(source, raw, divisor, w, h)
+                return _overview(raw, w, h, orientation, profile)
+    raise ValueError("No bounded overview")
+
+
 def build_tiles(
     original: BinaryIO, rep: MediaRepresentation, emit: TileSink
 ) -> tuple[TileSet, bytes]:
+    checksum = rep.checksum
     if (
-        not rep.checksum
+        checksum is None
         or rep.mime_type != "image/jpeg"
         or rep.file_size > MAX_BYTES
         or rep.width * rep.height > MAX_PIXELS
     ):
         raise ValueError("Expected bounded JPEG with SHA-256")
-    with TemporaryFile() as source:
+    with TemporaryFile() as temp:
+        source = cast(BinaryIO, temp)
         digest = hashlib.sha256()
         while chunk := original.read(1024 * 1024):
             if source.tell() + len(chunk) > rep.file_size:
                 raise ValueError("Original exceeds declared length")
             source.write(chunk)
             digest.update(chunk)
-        if source.tell() != rep.file_size or digest.hexdigest() != rep.checksum.value:
+        if source.tell() != rep.file_size or digest.hexdigest() != checksum.value:
             raise ValueError("Original checksum mismatch")
         header = inspect_jpeg_structure(source, rep.file_size)
         if (header.width, header.height) != (
@@ -168,15 +182,7 @@ def build_tiles(
         ) or header.frames != 1:
             raise ValueError("Unexpected JPEG geometry")
         orientation, profile = _metadata(source, rep.file_size)
-        for divisor in (2, 4, 8):
-            w, h = ((v + divisor - 1) // divisor for v in (rep.width, rep.height))
-            if w * h <= MAX_RASTER_PIXELS:
-                with TemporaryFile() as raw:
-                    _decode(source, raw, divisor, w, h)
-                    overview, dw, dh = _overview(raw, w, h, orientation, profile)
-                break
-        else:
-            raise ValueError("No bounded overview")
+        overview, dw, dh = _prepare_overview(source, rep, orientation, profile)
         width, height = (
             (rep.height, rep.width) if orientation >= 5 else (rep.width, rep.height)
         )
