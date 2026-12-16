@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from pymongo.database import Database
 from pymongo import ReadPreference
 
-from ebl.media.application.media_tiles import TileSet
+from ebl.media.application.media_tiles import TileReader, TileSet
 from ebl.media.domain import Media, MediaId, MediaRepresentation, MediaType
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
 
@@ -28,7 +28,7 @@ def original_key(identifier: MediaId, original: MediaRepresentation) -> str | No
     return None
 
 
-class MongoMediaTiles:
+class MongoMediaTiles(TileReader):
     def __init__(self, database: Database) -> None:
         self.collection = database.get_collection(
             COLLECTION, read_preference=ReadPreference.PRIMARY

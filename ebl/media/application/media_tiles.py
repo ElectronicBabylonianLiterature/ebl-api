@@ -1,7 +1,7 @@
 """Optional precomputed detail images. Never decode originals on the request path."""
 
+from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
-from typing import Protocol
 
 import attr
 
@@ -27,9 +27,18 @@ class TileSet:
         )
 
 
-class TileReader(Protocol):
-    def available(self, items: Sequence[Media]) -> Mapping[str, TileSet]: ...
+class TileReader(ABC):
+    @abstractmethod
+    def available(self, items: Sequence[Media]) -> Mapping[str, TileSet]:
+        """Return published sets matching each current original, keyed by media ID."""
+        raise NotImplementedError
 
-    def overview(self, media: Media) -> bytes | None: ...
+    @abstractmethod
+    def overview(self, media: Media) -> bytes | None:
+        """Return the published JPEG overview, or None to use the stored display."""
+        raise NotImplementedError
 
-    def tile(self, media: Media, divisor: int, x: int, y: int) -> bytes | None: ...
+    @abstractmethod
+    def tile(self, media: Media, divisor: int, x: int, y: int) -> bytes | None:
+        """Return the requested PNG, or None for absent or out-of-range tiles."""
+        raise NotImplementedError

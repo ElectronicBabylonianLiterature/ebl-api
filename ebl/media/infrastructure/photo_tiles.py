@@ -19,7 +19,7 @@ TILE_SIZE = 512
 MAX_BYTES = 512 * 1024 * 1024
 MAX_PIXELS = 512_000_000
 TileSink = Callable[[int, int, int, bytes], None]
-_TRANSPOSE: dict[int, Literal[0, 1, 2, 3, 4, 5, 6]] = {
+_TRANSPOSE = {
     2: Image.FLIP_LEFT_RIGHT,
     3: Image.ROTATE_180,
     4: Image.FLIP_TOP_BOTTOM,
@@ -55,7 +55,11 @@ def _metadata(content: BinaryIO, size: int) -> tuple[int, bytes | None]:
 
 
 def _oriented(image: Image.Image, orientation: int) -> Image.Image:
-    return image.transpose(_TRANSPOSE[orientation]) if orientation != 1 else image
+    if orientation == 1:
+        return image
+    # Pillow's bundled type stubs describe its transpose modes as literals.
+    method = cast(Literal[0, 1, 2, 3, 4, 5, 6], _TRANSPOSE[orientation])
+    return image.transpose(method)
 
 
 def _strips(
