@@ -30,6 +30,19 @@ class ChapterListing:
 
 
 @attr.s(auto_attribs=True, frozen=True)
+class ArchivalVersion:
+    """A numbered PDF of the whole edition as it stood on *date* (ISO 8601).
+
+    *url* is where the PDF is deposited, *doi* its DOI if one is registered.
+    """
+
+    version: int
+    date: str
+    url: str
+    doi: str = ""
+
+
+@attr.s(auto_attribs=True, frozen=True)
 class Text:
     genre: Genre
     category: int
@@ -42,6 +55,7 @@ class Text:
     chapters: Sequence[ChapterListing] = ()
     references: Sequence[Reference] = ()
     projects: Sequence[str] = ()
+    archival_versions: Sequence[ArchivalVersion] = ()
 
     @property
     def id(self) -> TextId:

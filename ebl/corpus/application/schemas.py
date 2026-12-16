@@ -21,7 +21,12 @@ from ebl.corpus.domain.chapter import Chapter, Classification
 from ebl.corpus.domain.chapter_query import ChapterQueryColophonLinesSchema
 from ebl.corpus.domain.manuscript_attestation import ManuscriptAttestation
 from ebl.corpus.domain.record import Record
-from ebl.corpus.domain.text import ChapterListing, Text, UncertainFragment
+from ebl.corpus.domain.text import (
+    ArchivalVersion,
+    ChapterListing,
+    Text,
+    UncertainFragment,
+)
 from ebl.corpus.domain.uncertain_fragment_attestation import (
     UncertainFragmentAttestation,
 )
@@ -133,6 +138,19 @@ class ChapterListingSchema(Schema):
         )
 
 
+class ArchivalVersionSchema(Schema):
+    version = fields.Integer(required=True, validate=validate.Range(min=1))
+    date = fields.String(required=True, validate=validate.Length(min=1))
+    url = fields.Url(required=True)
+    doi = fields.String(load_default="")
+
+    @post_load
+    def make_archival_version(
+        self, data: dict[str, Any], **kwargs: object
+    ) -> ArchivalVersion:
+        return ArchivalVersion(data["version"], data["date"], data["url"], data["doi"])
+
+
 class TextSchema(Schema):
     genre = ValueEnumField(Genre, load_default=Genre.LITERATURE)
     category = fields.Integer(required=True, validate=validate.Range(min=0))
@@ -147,6 +165,9 @@ class TextSchema(Schema):
     chapters = fields.Nested(ChapterListingSchema, many=True, required=True)
     references = fields.Nested(ReferenceSchema, many=True, load_default=())
     projects = fields.List(ResearchProjectField(), load_default=())
+    archival_versions = fields.Nested(
+        ArchivalVersionSchema, many=True, load_default=(), data_key="archivalVersions"
+    )
 
     @post_load
     def make_text(self, data: dict[str, Any], **kwargs: object) -> Text:
@@ -162,6 +183,7 @@ class TextSchema(Schema):
             tuple(data["chapters"]),
             tuple(data["references"]),
             tuple(data["projects"]),
+            tuple(data["archival_versions"]),
         )
 
 

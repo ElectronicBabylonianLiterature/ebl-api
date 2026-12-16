@@ -23,7 +23,7 @@ from ebl.corpus.domain.manuscript import (
 from ebl.common.domain.manuscript_type import ManuscriptType
 from ebl.tests.factories.provenance import DEFAULT_NON_STANDARD_PROVENANCES
 from ebl.corpus.domain.record import Author, AuthorRole, Record, Translator
-from ebl.corpus.domain.text import ChapterListing, Text
+from ebl.corpus.domain.text import ArchivalVersion, ChapterListing, Text
 from ebl.fragmentarium.domain.joins import Joins
 from ebl.tests.factories.bibliography import ReferenceFactory
 from ebl.tests.factories.collections import TUPLE_FACTORY
@@ -172,6 +172,9 @@ class TextFactory(Factory):
     chapters = List([SubFactory(ChapterListingFactory)], TUPLE_FACTORY)
     references = List([SubFactory(ReferenceFactory, with_document=True)], TUPLE_FACTORY)
     projects = (ResearchProject.CAIC,)
+    archival_versions = (
+        ArchivalVersion(1, "2026-12-15", "https://example.org/v1.pdf", "10.5282/x/v1"),
+    )
 
 
 class ManuscriptAttestationFactory(Factory):
