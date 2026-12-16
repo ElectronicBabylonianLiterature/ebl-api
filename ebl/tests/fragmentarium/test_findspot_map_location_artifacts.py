@@ -26,7 +26,7 @@ from ebl.tests.fragmentarium.map_location_test_helpers import (
 )
 
 
-@pytest.mark.parametrize("site_id", ["ASSUR", "KALHU", "NIPPUR", "URUK"])
+@pytest.mark.parametrize("site_id", ["ASSUR", "KALHU", "NIPPUR", "URUK", "EMAR"])
 def test_preview_matches_published_site_artifacts(
     context: Context, site_id: str
 ) -> None:

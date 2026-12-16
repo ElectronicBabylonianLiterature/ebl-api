@@ -86,7 +86,7 @@ def build_site_artifacts(
             "Additional findspot IDs lack authoritative membership evidence."
         )
     curated = load_curated_mappings(
-        curated_records_path,
+        curated_records_path or config.curated_path,
         config.site_id,
         known_polygon_ids,
         authoritative_findspot_ids,

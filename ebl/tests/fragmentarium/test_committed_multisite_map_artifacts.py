@@ -11,11 +11,20 @@ from scripts.maps.map_membership import load_membership_evidence
 from ebl.fragmentarium.application.map_artifact_storage import read_validated_artifact
 
 
-@pytest.mark.parametrize("site_id", ["ASSUR", "URUK", "KALHU", "NIPPUR"])
+REVISIONS = {
+    "ASSUR": "2026-07-27",
+    "URUK": "2026-08-05",
+    "KALHU": "2026-08-05",
+    "NIPPUR": "2026-08-05",
+    "EMAR": "2026-12-16",
+}
+
+
+@pytest.mark.parametrize("site_id", list(REVISIONS))
 def test_committed_multisite_artifacts_match_generator_output(
     tmp_path: Path, site_id: str
 ) -> None:
-    revision = "2026-07-27" if site_id == "ASSUR" else "2026-08-05"
+    revision = REVISIONS[site_id]
     write_site_artifacts(SITE_CONFIGS[site_id], tmp_path, revision)
     prefix = site_id.lower()
     generated = sorted(tmp_path.glob(f"{prefix}_*"))
@@ -29,14 +38,13 @@ def test_committed_multisite_artifacts_match_generator_output(
     assert mismatched == []
 
 
-def test_committed_four_site_identity_membership_and_uncertainty_are_consistent() -> (
-    None
-):
+def test_committed_site_identity_membership_and_uncertainty_are_consistent() -> None:
     expected = {
         "ASSUR": (134, 315, 31),
         "KALHU": (12, 7, 11),
         "NIPPUR": (20, 18, 10),
         "URUK": (128, 129, 14),
+        "EMAR": (27, 37, 2),
     }
     evidence = load_membership_evidence()
     all_polygon_ids: set[str] = set()
@@ -89,6 +97,6 @@ def test_committed_four_site_identity_membership_and_uncertainty_are_consistent(
         )
         all_polygon_ids.update(polygon_ids)
         all_findspot_ids.update(findspot_ids)
-    assert len(all_polygon_ids) == 294
-    assert len(all_findspot_ids) == 469
+    assert len(all_polygon_ids) == 321
+    assert len(all_findspot_ids) == 506
     assert unverified == {1, 2}

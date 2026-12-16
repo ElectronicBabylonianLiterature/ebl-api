@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "https://www.ebl.lmu.de/api/findspots",
-  "sourceRevision": "sha256:9f3812b818c0f3a1a234b13b7394f058acc53c2bc89cc1e743fc5deab3d88799",
-  "fetchedAt": "2026-11-06T06:09:41.686Z",
+  "sourceRevision": "sha256:84a809f4568656850a72d2b62d5f8df72598506ba8da1c88b8de3825c719bbb9",
+  "fetchedAt": "2026-12-16T10:16:31.894Z",
   "etag": null,
   "findspots": [
     {
@@ -16128,6 +16128,162 @@
     {
       "findspotId": 5094,
       "siteName": "Nineveh"
+    },
+    {
+      "findspotId": 5095,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5096,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5097,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5098,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5099,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5100,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5101,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5102,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5103,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5104,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5105,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5106,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5107,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5108,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5109,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5110,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5111,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5112,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5113,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5114,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5115,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5116,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5117,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5118,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5119,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5120,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5121,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5122,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5123,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5124,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5125,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5126,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5127,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5128,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5129,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5130,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5131,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5132,
+      "siteName": "Emar"
+    },
+    {
+      "findspotId": 5133,
+      "siteName": "Emar"
     }
   ]
 }

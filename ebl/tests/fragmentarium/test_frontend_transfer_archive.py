@@ -24,6 +24,8 @@ EXPECTED_MEMBERS = (
     "kalhu_findspot_polygon_mappings.json",
     "nippur_polygon_inventory.json",
     "nippur_findspot_polygon_mappings.json",
+    "emar_polygon_inventory.json",
+    "emar_findspot_polygon_mappings.json",
 )
 
 
@@ -79,7 +81,9 @@ def test_build_archive_is_deterministic_normalized_and_documents_geometry(
     assert "dirtyWorktree: false" in manifest
     assert "geometryIncluded: false" in manifest
     assert "geometryContractVersion: ebl-excavation-polygons/1" in manifest
-    assert "geometryRequiredFiles: assur.geojson, kalhu.geojson" in manifest
+    assert (
+        "geometryRequiredFiles: assur.geojson, emar.geojson, kalhu.geojson" in manifest
+    )
     assert "mappingCount: 315" in manifest
     assert "mappingCount: 129" in manifest
     assert "mappingCount: 7" in manifest

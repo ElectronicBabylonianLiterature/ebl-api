@@ -52,8 +52,8 @@ def test_contract_is_content_addressed_and_independent_of_frontend_commits() -> 
         == "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
     )
     assert "frontendGeneratorCommit" not in first
-    assert set(first["sites"]) == {"ASSUR", "KALHU", "NIPPUR", "URUK"}
-    assert sum(site["polygonCount"] for site in first["sites"].values()) == 294
+    assert set(first["sites"]) == {"ASSUR", "EMAR", "KALHU", "NIPPUR", "URUK"}
+    assert sum(site["polygonCount"] for site in first["sites"].values()) == 321
 
 
 @pytest.mark.parametrize(
@@ -87,7 +87,7 @@ def test_archive_includes_verifiable_machine_contract(
         manifest = archive.extractfile("ARTIFACT_MANIFEST.json")
         assert manifest is not None
         payload = json.loads(manifest.read())
-        assert len(archive.getmembers()) == 10
+        assert len(archive.getmembers()) == 12
         assert not any(name.endswith(".geojson") for name in archive.getnames())
         for name, checksum in payload["fileChecksums"].items():
             member = archive.extractfile(name)
@@ -124,7 +124,13 @@ def test_text_and_json_share_one_git_snapshot(
 
 @pytest.mark.parametrize(
     "site,unresolved,conflicts",
-    [("ASSUR", 31, 0), ("KALHU", 10, 1), ("NIPPUR", 7, 3), ("URUK", 13, 1)],
+    [
+        ("ASSUR", 31, 0),
+        ("KALHU", 10, 1),
+        ("NIPPUR", 7, 3),
+        ("URUK", 13, 1),
+        ("EMAR", 2, 0),
+    ],
 )
 def test_contract_distinguishes_unresolved_groups_from_conflicts(
     site: str, unresolved: int, conflicts: int
