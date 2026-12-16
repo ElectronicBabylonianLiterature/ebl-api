@@ -211,8 +211,6 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
             record["ownership"] != "borrowed" or record["bucket"] not in LEGACY_BUCKETS
         ):
             raise StoredRepresentationMissingError(handle)
-        if handle.role == StoredRepresentationRole.ORIGINAL:
-            MongoMediaTiles(self._database).discard(
-                handle.media_id, handle.representation
-            )
         self._registry.update_one(record, {"$set": {"deleted": True}})
+        if handle.role == StoredRepresentationRole.ORIGINAL:
+            MongoMediaTiles(self._database).discard(handle)

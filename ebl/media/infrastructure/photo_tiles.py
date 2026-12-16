@@ -57,7 +57,6 @@ def _metadata(content: BinaryIO, size: int) -> tuple[int, bytes | None]:
 def _oriented(image: Image.Image, orientation: int) -> Image.Image:
     if orientation == 1:
         return image
-    # Pillow's bundled type stubs describe its transpose modes as literals.
     method = cast(Literal[0, 1, 2, 3, 4, 5, 6], _TRANSPOSE[orientation])
     return image.transpose(method)
 
@@ -71,7 +70,6 @@ def _strips(
     divisor: int,
     emit: TileSink,
 ) -> None:
-    # Align the short edge with the right/bottom of the *oriented* image.
     reverse = orientation in (3, 4, 6, 7)
     vertical = orientation >= 5
     offset = 0
@@ -147,56 +145,84 @@ def _overview(
 
 
 def _prepare_overview(
-    source: BinaryIO, rep: MediaRepresentation, orientation: int, profile: bytes | None
+    source: BinaryIO,
+    representation: MediaRepresentation,
+    orientation: int,
+    profile: bytes | None,
 ) -> tuple[bytes, int, int]:
     for divisor in (2, 4, 8):
-        w, h = ((v + divisor - 1) // divisor for v in (rep.width, rep.height))
-        if w * h <= MAX_RASTER_PIXELS:
+        scaled_width, scaled_height = (
+            (v + divisor - 1) // divisor
+            for v in (representation.width, representation.height)
+        )
+        if scaled_width * scaled_height <= MAX_RASTER_PIXELS:
             with TemporaryFile() as raw:
-                _decode(source, raw, divisor, w, h)
-                return _overview(raw, w, h, orientation, profile)
+                _decode(source, raw, divisor, scaled_width, scaled_height)
+                return _overview(raw, scaled_width, scaled_height, orientation, profile)
     raise ValueError("No bounded overview")
 
 
 def build_tiles(
-    original: BinaryIO, rep: MediaRepresentation, emit: TileSink
+    original: BinaryIO, representation: MediaRepresentation, emit: TileSink
 ) -> tuple[TileSet, bytes]:
-    checksum = rep.checksum
+    checksum = representation.checksum
     if (
         checksum is None
-        or rep.mime_type != "image/jpeg"
-        or rep.file_size > MAX_BYTES
-        or rep.width * rep.height > MAX_PIXELS
+        or representation.mime_type != "image/jpeg"
+        or representation.file_size > MAX_BYTES
+        or representation.width * representation.height > MAX_PIXELS
     ):
         raise ValueError("Expected bounded JPEG with SHA-256")
     with TemporaryFile() as temp:
         source = cast(BinaryIO, temp)
         digest = hashlib.sha256()
         while chunk := original.read(1024 * 1024):
-            if source.tell() + len(chunk) > rep.file_size:
+            if source.tell() + len(chunk) > representation.file_size:
                 raise ValueError("Original exceeds declared length")
             source.write(chunk)
             digest.update(chunk)
-        if source.tell() != rep.file_size or digest.hexdigest() != checksum.value:
+        if (
+            source.tell() != representation.file_size
+            or digest.hexdigest() != checksum.value
+        ):
             raise ValueError("Original checksum mismatch")
-        header = inspect_jpeg_structure(source, rep.file_size)
+        header = inspect_jpeg_structure(source, representation.file_size)
         if (header.width, header.height) != (
-            rep.width,
-            rep.height,
+            representation.width,
+            representation.height,
         ) or header.frames != 1:
             raise ValueError("Unexpected JPEG geometry")
-        orientation, profile = _metadata(source, rep.file_size)
-        overview, dw, dh = _prepare_overview(source, rep, orientation, profile)
+        orientation, profile = _metadata(source, representation.file_size)
+        overview, display_width, display_height = _prepare_overview(
+            source, representation, orientation, profile
+        )
         width, height = (
-            (rep.height, rep.width) if orientation >= 5 else (rep.width, rep.height)
+            (representation.height, representation.width)
+            if orientation >= 5
+            else (representation.width, representation.height)
         )
         maximum = 1
         for divisor in (1, 2, 4, 8):
-            w, h = ((v + divisor - 1) // divisor for v in (rep.width, rep.height))
-            if divisor > 1 and max(w, h) <= max(dw, dh):
+            scaled_width, scaled_height = (
+                (v + divisor - 1) // divisor
+                for v in (representation.width, representation.height)
+            )
+            if divisor > 1 and max(scaled_width, scaled_height) <= max(
+                display_width, display_height
+            ):
                 break
             with TemporaryFile() as raw:
-                _decode(source, raw, divisor, w, h)
-                _strips(raw, w, h, orientation, profile, divisor, emit)
+                _decode(source, raw, divisor, scaled_width, scaled_height)
+                _strips(
+                    raw,
+                    scaled_width,
+                    scaled_height,
+                    orientation,
+                    profile,
+                    divisor,
+                    emit,
+                )
             maximum = divisor
-        return TileSet(width, height, maximum, dw, dh, TILE_SIZE), overview
+        return TileSet(
+            width, height, maximum, display_width, display_height, TILE_SIZE
+        ), overview

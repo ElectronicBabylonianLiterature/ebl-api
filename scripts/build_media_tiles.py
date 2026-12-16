@@ -29,7 +29,7 @@ def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> 
     if not key:
         raise ValueError("Expected large JPEG photo with checksum")
     cache = MongoMediaTiles(database)
-    if cache.available([stored.media]):
+    if cache.published([stored.media]):
         return "already published"
     count = 0
     size = 0
@@ -44,14 +44,18 @@ def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> 
             )
 
     handle = stored.representations.original
+
+    def verify_current() -> None:
+        current = repository.find_stored_by_id(identifier)
+        if not current or current.representations.original != handle:
+            cache.discard(handle)
+            raise ValueError("Original changed during preparation")
+
     opened = GridFsMediaRepresentationStore(database).open_representation(handle)
     with closing(opened.content):
         info, overview = build_tiles(opened.content, handle.representation, emit)
     if apply:
-        # Publish last. Failed work stays invisible and can be replayed.
-        current = repository.find_stored_by_id(identifier)
-        if not current or current.representations.original != handle:
-            raise ValueError("Original changed during preparation")
+        verify_current()
         cache.collection.replace_one(
             {"_id": f"{key}:display"}, {"image": overview}, upsert=True
         )
@@ -60,6 +64,7 @@ def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> 
             {"$setOnInsert": {"info": attr.asdict(info)}},
             upsert=True,
         )
+        verify_current()
     return f"{'published' if apply else 'dry run'} {count} tiles and {info.display_width}x{info.display_height} display, {size + len(overview)} bytes"
 
 
@@ -79,7 +84,6 @@ def candidates(database: Database, args: argparse.Namespace) -> Iterator[MediaId
             ]
         },
     }
-    # Page by id so long native decodes cannot expire an open database cursor.
     while True:
         page = list(database["media"].find(query, {"_id": 1}).sort("_id", 1).limit(64))
         if not page:
@@ -114,7 +118,8 @@ def main() -> int:
                 result = prepare(database, identifier, apply=args.apply)
             except Exception as error:
                 failures += 1
-                result = f"failed ({type(error).__name__})"
+                reason = " ".join(str(error).split())[:240]
+                result = f"failed ({type(error).__name__}) {reason}"
             print(identifier, result, flush=True)
     return int(bool(failures))
 

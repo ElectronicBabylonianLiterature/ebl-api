@@ -97,6 +97,7 @@ def test_detail_routes_require_fragment_access_and_association() -> None:
     assert get(client, representations["display"]["url"]).content == b"display"
     url = f"/media/{media.id}/tiles/1/1/0?fragment=K.1"
     result = get(client, url)
+    tiles.tile.assert_called_once_with(media, 1, 1, 0)
     assert result.content == b"tile"
     assert result.headers["cache-control"] == "private, no-store"
     assert result.headers["content-type"] == "image/png"

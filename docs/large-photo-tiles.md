@@ -40,8 +40,12 @@ only visible PNG tiles via
 Coordinates start at zero. Divisor 1 contains the native decoded pixels.
 Coarser levels use powers of two up to the advertised maximum. Each request
 checks the fragment's read access and the current media association. The cache
-is keyed by media ID and original SHA-256. Deleting the original invalidates
-the set and removes the derived files.
+is keyed by media ID and original SHA-256. The worker rechecks the active
+original before and after publication. Deleting the original invalidates
+the set and removes its derived files. If cache cleanup fails, the server
+logs the media ID for follow-up and completes the original deletion.
+Listing and display requests fall back to the stored representations if
+the cache is unavailable.
 
 Review skipped or failed originals individually. The generator requires
 a recorded SHA-256 and a single JPEG frame, limits input to 512 MiB and 512 MP,
