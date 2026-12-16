@@ -165,6 +165,7 @@ def test_reconcile_reads_from_the_primary(
         return find_orphans(database, manifest)
 
     monkeypatch.setattr(import_manifest, "find_orphans", recording)
+    capsys.readouterr()
     secondary = media_database.with_options(
         read_preference=ReadPreference.SECONDARY_PREFERRED
     )
