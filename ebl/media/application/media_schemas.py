@@ -30,11 +30,19 @@ class MediaReferenceDtoSchema(Schema):
     id = fields.String(required=True)
 
 
+class TileSetSchema(Schema):
+    width = fields.Integer(required=True)
+    height = fields.Integer(required=True)
+    max_divisor = fields.Integer(required=True, data_key="maxDivisor")
+    tile_size = fields.Integer(required=True, data_key="tileSize")
+
+
 class MediaRepresentationsDtoSchema(OmitEmptyMixin, Schema):
     preserve_empty_collections: FrozenSet[str] = frozenset({"thumbnails"})
 
     original = fields.Nested(MediaRepresentationDtoSchema, required=True)
     display = fields.Nested(MediaRepresentationDtoSchema)
+    tiles = fields.Nested(TileSetSchema)
     thumbnails = fields.Dict(
         keys=fields.String(),
         values=fields.Nested(MediaRepresentationDtoSchema),

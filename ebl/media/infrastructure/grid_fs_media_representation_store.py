@@ -29,6 +29,7 @@ from ebl.media.infrastructure.media_binary_validation import (
     verified_content,
 )
 from ebl.media.infrastructure.media_documents import handle_document
+from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles
 from ebl.media.infrastructure.media_indexes import (
     MEDIA_STORE_INDEXES,
     create_media_indexes,
@@ -210,4 +211,8 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
             record["ownership"] != "borrowed" or record["bucket"] not in LEGACY_BUCKETS
         ):
             raise StoredRepresentationMissingError(handle)
+        if handle.role == StoredRepresentationRole.ORIGINAL:
+            MongoMediaTiles(self._database).discard(
+                handle.media_id, handle.representation
+            )
         self._registry.update_one(record, {"$set": {"deleted": True}})

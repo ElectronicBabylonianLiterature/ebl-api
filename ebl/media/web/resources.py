@@ -73,8 +73,9 @@ class MediaResource:
         _private_response(resp)
         number = self._authorized_fragment(req)
         media = self._runtime.service.list_fragment_media(number)
+        tiles = self._runtime.tiles.available(media) if self._runtime.tiles else {}
         resp.media = FragmentMediaResponseDtoSchema().dump(
-            FragmentMediaResponseDto.of(number, media)
+            FragmentMediaResponseDto.of(number, media, tiles)
         )
 
     def on_get_binary(
@@ -93,6 +94,12 @@ class MediaResource:
         stored = self._runtime.service.get_stored_fragment_media(number, identifier)
         if stored is None:
             raise MediaNotFoundError(identifier)
+        if representation == "display" and self._runtime.tiles:
+            overview = self._runtime.tiles.overview(stored.media)
+            if overview:
+                resp.content_type = "image/jpeg"
+                resp.data = overview
+                return
         handle = _representation_handle(stored, representation, size)
         opened = self._runtime.store.open_representation(handle)
         if (
@@ -116,3 +123,30 @@ class MediaResource:
         size: str,
     ) -> None:
         self.on_get_binary(req, resp, media_id, "thumbnail", size)
+
+    def on_get_tile(
+        self,
+        req: falcon.Request,
+        resp: falcon.Response,
+        media_id: str,
+        divisor: str,
+        x: str,
+        y: str,
+    ) -> None:
+        _private_response(resp)
+        number = self._authorized_fragment(req)
+        identifier = _media_id(media_id)
+        tiles = self._runtime.tiles
+        if not tiles or not all(
+            0 < len(value) <= 3 and value.isascii() and value.isdecimal()
+            for value in (divisor, x, y)
+        ):
+            raise falcon.HTTPNotFound()
+        media = self._runtime.service.get_fragment_media(number, identifier)
+        if media is None:
+            raise MediaNotFoundError(identifier)
+        content = tiles.tile(media, int(divisor), int(x), int(y))
+        if not content:
+            raise falcon.HTTPNotFound()
+        resp.content_type = "image/png"
+        resp.data = content
