@@ -2,14 +2,14 @@ import io
 from pathlib import Path
 from typing import Optional
 
-import attr
 import pytest
 from PIL import Image
 
 from ebl.media.application import StoredMedia
 from ebl.media.domain import MediaId
 from ebl.media.infrastructure import manifest_images, media_binary_validation
-from ebl.media.infrastructure.manifest_import import ManifestImport
+from ebl.media.infrastructure.manifest_import import ManifestChecks, ManifestImport
+from ebl.media.infrastructure.manifest_writer import ManifestWriter
 from ebl.media.infrastructure.manifest_outcomes import (
     ManifestBlocked,
     UncertainCommit,
@@ -61,10 +61,12 @@ def importer(
         repository or InMemoryMediaRepository(),
         store or InMemoryRepresentationStore(),
         images,
-        missing_fragments=lambda numbers: set(),
-        missing_references=lambda ids: set(),
-        pending_deletion=lambda media_id, source: False,
-        max_file_size=max_file_size,
+        ManifestChecks(
+            lambda numbers: set(),
+            lambda ids: set(),
+            lambda media_id, source: False,
+            max_file_size,
+        ),
     )
 
 
@@ -103,15 +105,19 @@ class FailingBeforeCommit(InMemoryMediaRepository):
 
 
 class CommittedByAnotherWriter(InMemoryMediaRepository):
+    def __init__(self, store: InMemoryRepresentationStore, content: bytes) -> None:
+        super().__init__()
+        self.store = store
+        self.content = content
+        self.racing = False
+        self.winner: Optional[StoredMedia] = None
+
     def create(self, media: StoredMedia) -> MediaId:
-        other = attr.evolve(
-            media,
-            representations=attr.evolve(
-                media.representations,
-                original=attr.evolve(media.representations.original, value="other"),
-            ),
-        )
-        super().create(other)
+        if self.racing:
+            self.winner = media
+            return super().create(media)
+        self.racing = True
+        ManifestWriter(self, self.store).create(media.media, self.content)
         raise ConnectionError("duplicate key")
 
 
@@ -150,11 +156,18 @@ def test_failed_create_removes_staged_representations(tmp_path: Path) -> None:
 def test_a_record_from_another_writer_is_not_taken_as_ours(tmp_path: Path) -> None:
     write_image(tmp_path / "Msk.7222_p23.jpg")
     store = InMemoryRepresentationStore()
+    repository = CommittedByAnotherWriter(
+        store, (tmp_path / "Msk.7222_p23.jpg").read_bytes()
+    )
     with pytest.raises(ConnectionError):
-        importer(tmp_path, CommittedByAnotherWriter(), store).run(
-            manifest(), dry_run=False
-        )
+        importer(tmp_path, repository, store).run(manifest(), dry_run=False)
+    winner = repository.winner
+    assert winner is not None
+    winning = set(winner.representations.handles)
     assert len(store.deleted_handles) == 5
+    assert winning.isdisjoint(store.deleted_handles)
+    assert all(store.contains(handle) for handle in winning)
+    assert repository.find_stored_by_id(winner.media.id) == winner
 
 
 def test_an_unconfirmable_commit_keeps_and_reports_the_handles(tmp_path: Path) -> None:
@@ -223,3 +236,27 @@ def test_unsupported_or_oversized_images_are_blocked(
     outcomes = importer(tmp_path).run(manifest("image.bin"))
     assert outcomes[0].outcome == "blocked"
     assert reason in outcomes[0].reason
+
+
+def test_oversized_webp_is_rejected_before_it_is_opened(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_animation(tmp_path / "large.webp", frames=1)
+    monkeypatch.setattr(manifest_images, "MAX_PIXELS", 1_000)
+
+    def never_opened(*args: object, **kwargs: object) -> Image.Image:
+        raise AssertionError("opened with Pillow")
+
+    monkeypatch.setattr(manifest_images.Image, "open", never_opened)
+    outcomes = importer(tmp_path).run(manifest("large.webp"))
+    assert outcomes[0].outcome == "blocked"
+    assert "exceeds the pixel limit" in outcomes[0].reason
+
+
+def test_malformed_webp_headers_are_blocked(tmp_path: Path) -> None:
+    (tmp_path / "broken.webp").write_bytes(
+        b"RIFF\xff\xff\x00\x00WEBPVP8 " + b"\x00" * 20
+    )
+    outcomes = importer(tmp_path).run(manifest("broken.webp"))
+    assert outcomes[0].outcome == "blocked"
+    assert "unreadable image" in outcomes[0].reason

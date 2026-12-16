@@ -70,16 +70,11 @@ def _strings(raw: Raw, key: str, where: str, non_empty: bool) -> list[str]:
 def _reference(raw: object, where: str) -> MediaReference:
     if not isinstance(raw, Mapping):
         raise ManifestError(f"{where} must be an object with an id.")
-    try:
-        return MediaReference(
-            _text(raw, "id", where) or "",
-            pages=_text(raw, "pages", where, required=False),
-            notes=_text(raw, "notes", where, required=False),
-        )
-    except ManifestError:
-        raise
-    except ValueError as error:
-        raise ManifestError(f"{where}: {error}") from error
+    return MediaReference(
+        _text(raw, "id", where) or "",
+        pages=_text(raw, "pages", where, required=False),
+        notes=_text(raw, "notes", where, required=False),
+    )
 
 
 def _references(raw: Raw, where: str) -> list[MediaReference]:

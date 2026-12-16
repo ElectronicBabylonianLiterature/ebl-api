@@ -2,7 +2,7 @@ from pathlib import Path
 
 from ebl.media.domain import MediaReference
 from ebl.media.infrastructure.manifest_parsing import media_id_for, parse_manifest
-from ebl.tests.media.test_manifest_import import SYSTEM, importer, item, write_image
+from ebl.tests.media.manifest_import_helpers import SYSTEM, importer, item, write_image
 
 
 def test_references_with_pages_and_notes(tmp_path: Path) -> None:

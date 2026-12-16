@@ -30,7 +30,7 @@ class OrphanedRepresentations:
         }
 
 
-def _referenced(document: dict) -> set[str]:
+def _referenced(document: dict[str, object]) -> set[str]:
     stored = load_stored(document)
     return {handle.value for handle in stored.representations.handles}
 

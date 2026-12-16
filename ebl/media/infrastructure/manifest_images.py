@@ -1,5 +1,6 @@
 import io
 import warnings
+from pathlib import Path
 
 from PIL import Image
 
@@ -10,6 +11,7 @@ from ebl.media.infrastructure.media_binary_validation import (
     RasterValidation,
     verified_content,
 )
+from ebl.media.infrastructure.media_webp import webp_dimensions
 
 MAX_PIXELS = 40_000_000
 SUPPORTED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
@@ -21,7 +23,25 @@ IMAGE_ERRORS = (
 )
 
 
+def read_bounded(path: Path, max_file_size: int) -> bytes:
+    with path.open("rb") as file:
+        content = file.read(max_file_size + 1)
+    if len(content) > max_file_size:
+        raise ManifestError(f"file {path.name} exceeds the file size limit")
+    return content
+
+
+def _check_webp_geometry(content: bytes) -> None:
+    try:
+        dimensions = webp_dimensions(io.BytesIO(content))
+    except ValueError as error:
+        raise ManifestError(f"unreadable image: {error}") from error
+    if dimensions and dimensions[0] * dimensions[1] > MAX_PIXELS:
+        raise ManifestError("image exceeds the pixel limit")
+
+
 def _first_frame(content: bytes) -> tuple[str, int, int]:
+    _check_webp_geometry(content)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)

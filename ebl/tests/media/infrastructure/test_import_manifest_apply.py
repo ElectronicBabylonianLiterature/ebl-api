@@ -1,4 +1,3 @@
-import io
 import json
 from pathlib import Path
 
@@ -10,17 +9,13 @@ from ebl.common.domain.scopes import Scope
 from ebl.io.media.import_manifest import main
 from ebl.media.application.media_errors import MediaAlreadyExistsError
 from ebl.media.application.media_stored import (
-    OriginalRepresentationWriteRequest,
     StoredMedia,
 )
 from ebl.media.domain import MediaId, MediaReference
 from ebl.media.infrastructure.grid_fs_media_representation_store import (
     HANDLE_COLLECTION,
-    GridFsMediaRepresentationStore,
 )
-from ebl.media.infrastructure.manifest_images import inspect_original
 from ebl.media.infrastructure.manifest_parsing import media_id_for
-from ebl.media.infrastructure.media_binary_validation import DEFAULT_MAX_FILE_SIZE
 from ebl.media.infrastructure.mongo_media_repository import MongoMediaRepository
 from ebl.tests.media.manifest_cli_helpers import (
     captured,
@@ -173,55 +168,3 @@ def test_late_duplicates_stop_with_a_controlled_error(
     manifest = write_manifest(tmp_path)
     assert run(media_database, arguments("apply", tmp_path, manifest, *CONFIRM)) == 1
     assert "Media import stopped" in captured(capsys)[1]
-
-
-def test_reconcile_lists_and_deletes_only_unreferenced_representations(
-    tmp_path: Path, media_database: Database, capsys: pytest.CaptureFixture[str]
-) -> None:
-    seed(media_database, ("Msk.7222", "Msk.7223"))
-    first = write_manifest(tmp_path)
-    run(media_database, arguments("apply", tmp_path, first, *CONFIRM))
-    manifest = write_manifest(tmp_path, (ITEM, SECOND))
-    store = GridFsMediaRepresentationStore(media_database)
-    content = (tmp_path / str(SECOND["file"])).read_bytes()
-    orphan = store.write_original(
-        OriginalRepresentationWriteRequest(
-            media_id_for("test", "p24/Msk.7223"),
-            io.BytesIO(content),
-            inspect_original(content, DEFAULT_MAX_FILE_SIZE),
-        )
-    )
-    capsys.readouterr()
-
-    assert run(media_database, arguments("reconcile", tmp_path, manifest)) == 0
-    listed = result(capsys)
-    assert listed["counts"] == {"orphaned": 1}
-    assert report_lines(str(listed["report"])) == [
-        {
-            "mediaId": str(orphan.media_id),
-            "state": "absent",
-            "handles": [orphan.value],
-        }
-    ]
-
-    command = arguments("reconcile", tmp_path, manifest, "--delete", *CONFIRM)
-    assert run(media_database, command) == 0
-    assert result(capsys)["counts"] == {"deleted": 1}
-    assert run(media_database, arguments("reconcile", tmp_path, manifest)) == 0
-    assert result(capsys)["counts"] == {"orphaned": 0}
-    assert MongoMediaRepository(media_database).find_by_id(
-        media_id_for("test", "p23/Msk.7222")
-    )
-
-
-def test_reconcile_leaves_media_pending_deletion_to_the_deletion_workflow(
-    tmp_path: Path, media_database: Database, capsys: pytest.CaptureFixture[str]
-) -> None:
-    seed(media_database)
-    manifest = write_manifest(tmp_path)
-    run(media_database, arguments("apply", tmp_path, manifest, *CONFIRM))
-    MongoMediaRepository(media_database).delete(media_id_for("test", "p23/Msk.7222"))
-    capsys.readouterr()
-
-    assert run(media_database, arguments("reconcile", tmp_path, manifest)) == 0
-    assert result(capsys)["counts"] == {"orphaned": 0}

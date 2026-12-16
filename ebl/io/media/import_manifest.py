@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional, Protocol, TextIO, cast
 
-from pymongo import MongoClient
+from pymongo import MongoClient, ReadPreference
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
 
@@ -15,7 +15,7 @@ from ebl.errors import DuplicateError
 from ebl.media.infrastructure.grid_fs_media_representation_store import (
     GridFsMediaRepresentationStore,
 )
-from ebl.media.infrastructure.manifest_import import ManifestImport
+from ebl.media.infrastructure.manifest_import import ManifestChecks, ManifestImport
 from ebl.media.infrastructure.manifest_outcomes import (
     ItemOutcome,
     ManifestBlocked,
@@ -96,11 +96,11 @@ def parser() -> argparse.ArgumentParser:
         command_parser.add_argument("--uri-env", required=True)
         command_parser.add_argument("--report", type=Path)
         command_parser.add_argument("--confirm-database")
+        command_parser.add_argument("--allow-unrestricted", action="store_true")
         if command == "reconcile":
             command_parser.add_argument("--delete", action="store_true")
         else:
             command_parser.add_argument("--images", required=True, type=Path)
-            command_parser.add_argument("--allow-unrestricted", action="store_true")
     return argument_parser
 
 
@@ -144,9 +144,11 @@ def run_import(
         repository,
         store,
         arguments.images,
-        missing_fragments=missing_fragments(database),
-        missing_references=missing_references(database),
-        pending_deletion=pending_deletion(database),
+        ManifestChecks(
+            missing_fragments(database),
+            missing_references(database),
+            pending_deletion(database),
+        ),
     )
     outcomes: list[ItemOutcome] = []
 
@@ -191,10 +193,12 @@ def execute(
     uri, report = check_arguments(arguments)
     manifest = parse_manifest(
         json.loads(arguments.manifest.read_text("utf-8")),
-        allow_unrestricted=getattr(arguments, "allow_unrestricted", False),
+        allow_unrestricted=arguments.allow_unrestricted,
     )
     with client_factory(uri) as client, report.open("x", encoding="utf-8") as stream:
-        database = client[arguments.database]
+        database = client[arguments.database].with_options(
+            read_preference=ReadPreference.PRIMARY
+        )
         counts = (
             run_reconcile(arguments, database, manifest, stream)
             if arguments.command == "reconcile"

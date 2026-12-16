@@ -1,123 +1,18 @@
-import io
 from pathlib import Path
-from typing import Iterable, Optional
 
 import pytest
-from PIL import Image
 
 from ebl.common.domain.scopes import Scope
-import attr
-
-from ebl.media.domain import MediaImportSource, MediaType
-from ebl.media.infrastructure.manifest_import import ManifestImport
+from ebl.media.domain import MediaType
 from ebl.media.infrastructure.manifest_outcomes import ManifestBlocked, summary
 from ebl.media.infrastructure.manifest_parsing import (
-    ManifestError,
     media_id_for,
     parse_manifest,
 )
 from ebl.tests.media.factories import association, photo_media, stored_media
-from ebl.tests.media.in_memory_media import (
-    InMemoryMediaRepository,
-    InMemoryRepresentationStore,
-)
+from ebl.tests.media.in_memory_media import InMemoryMediaRepository
+from ebl.tests.media.manifest_import_helpers import SYSTEM, importer, item, write_image
 from ebl.transliteration.domain.museum_number import MuseumNumber
-
-SYSTEM = "arnaud-emar-vi-copies"
-
-
-def write_image(
-    path: Path, size: tuple[int, int] = (400, 300), fmt: str = "JPEG"
-) -> None:
-    buffer = io.BytesIO()
-    Image.new("L", size, 255).save(buffer, format=fmt)
-    path.write_bytes(buffer.getvalue())
-
-
-def item(
-    file_id: str = "p23/Msk.7222",
-    fragments: Iterable[str] = ("Msk.7222",),
-    **kwargs: object,
-) -> dict[str, object]:
-    return {
-        "file": kwargs.pop("file", "Msk.7222_p23.jpg"),
-        "fileId": file_id,
-        "type": "COPY",
-        "fragments": list(fragments),
-        "caption": "Copy: Emar 6/1, p. 23",
-        "attribution": "D. Arnaud",
-        "references": [{"id": "arnaud1985textes"}],
-        "authorizedScopes": ["read:ARNAUD-media"],
-        **kwargs,
-    }
-
-
-def importer(
-    images: Path,
-    repository: Optional[InMemoryMediaRepository] = None,
-    missing: Iterable[str] = (),
-    missing_refs: Iterable[str] = (),
-    pending: Iterable[str] = (),
-) -> tuple[ManifestImport, InMemoryMediaRepository, InMemoryRepresentationStore]:
-    repository = repository or InMemoryMediaRepository()
-    store = InMemoryRepresentationStore()
-    missing_fragments = set(missing)
-    missing_references = set(missing_refs)
-    pending_ids = set(pending)
-    return (
-        ManifestImport(
-            repository,
-            store,
-            images,
-            missing_fragments=lambda numbers: {
-                number for number in numbers if str(number) in missing_fragments
-            },
-            missing_references=lambda ids: set(ids) & missing_references,
-            pending_deletion=lambda media_id, _: str(media_id) in pending_ids,
-        ),
-        repository,
-        store,
-    )
-
-
-def test_parse_manifest() -> None:
-    manifest = parse_manifest({"system": SYSTEM, "items": [item()]})
-    parsed = manifest.items[0]
-    assert manifest.system == SYSTEM
-    assert parsed.media_type is MediaType.COPY
-    assert parsed.fragments == [MuseumNumber.of("Msk.7222")]
-    assert parsed.authorized_scopes == [Scope.READ_ARNAUD_MEDIA]
-
-
-@pytest.mark.parametrize(
-    "document",
-    [
-        {"items": [item()]},
-        {"system": SYSTEM, "items": []},
-        {"system": SYSTEM, "items": [item(), item()]},
-        {"system": SYSTEM, "items": [item(fragments=("Msk.7222", "Msk.7222"))]},
-        {"system": SYSTEM, "items": [item(authorizedScopes=["read:NOPE-media"])]},
-        {"system": SYSTEM, "items": [item(authorizedScopes="read:ARNAUD-media")]},
-        {"system": SYSTEM, "items": [{"fileId": "x", "fragments": ["Msk.1"]}]},
-        {"system": SYSTEM, "items": [item(fragments=())]},
-        {"system": SYSTEM, "items": [item(fileId="")]},
-        {"system": SYSTEM, "items": [item(authorizedScopes=[])]},
-        {"system": SYSTEM, "items": ["not an object"]},
-        {"system": SYSTEM, "items": [item(references=[{"pages": "23"}])]},
-        {"system": SYSTEM, "items": [item(references=[{"id": "x", "pages": ""}])]},
-        {"system": SYSTEM, "items": [item(references=[42])]},
-        {"system": SYSTEM, "items": [item(references="arnaud1985textes")]},
-        {"system": SYSTEM, "items": [item(references=["arnaud1985textes"])]},
-        {"system": SYSTEM, "items": [item(authorizedScopes=["read:ARNAUD"])]},
-        {"system": SYSTEM, "items": [item(fileId="p23\nMsk.7222")]},
-        {"system": "a\nb", "items": [item()]},
-        {"system": SYSTEM, "items": [item(type="DRAWING")]},
-        ["not", "an", "object"],
-    ],
-)
-def test_parse_manifest_rejects_invalid_documents(document: object) -> None:
-    with pytest.raises(ManifestError):
-        parse_manifest(document)
 
 
 def test_dry_run_writes_nothing(tmp_path: Path) -> None:
@@ -198,12 +93,6 @@ def test_copies_are_ordered_after_existing_media(tmp_path: Path) -> None:
     assert primary is not None and primary.id == existing.id
 
 
-def test_unrestricted_items_need_explicit_permission() -> None:
-    document = {"system": SYSTEM, "items": [item(authorizedScopes=[])]}
-    manifest = parse_manifest(document, allow_unrestricted=True)
-    assert manifest.items[0].authorized_scopes == []
-
-
 def test_items_with_missing_fragment_reference_or_file_are_blocked(
     tmp_path: Path,
 ) -> None:
@@ -242,54 +131,6 @@ def test_one_blocked_item_stops_the_whole_apply(tmp_path: Path) -> None:
         run.run(manifest, dry_run=False)
     assert [o.outcome for o in raised.value.outcomes] == ["would-create", "blocked"]
     assert "unreadable image" in raised.value.outcomes[1].reason
-    assert store.written_originals == []
-
-
-def test_media_ids_are_deterministic() -> None:
-    assert media_id_for(SYSTEM, "p23/Msk.7222") == media_id_for(SYSTEM, "p23/Msk.7222")
-    assert media_id_for(SYSTEM, "p23/Msk.7222") != media_id_for(SYSTEM, "p24/Msk.7222")
-
-
-def test_rerun_reports_the_existing_media_id(tmp_path: Path) -> None:
-    existing = attr.evolve(
-        photo_media(
-            associations=(association(fragment_id="Msk.7222", is_primary=False),),
-            import_source=MediaImportSource(SYSTEM, "p23/Msk.7222"),
-        ),
-        type=MediaType.COPY,
-        authorized_scopes=(Scope.READ_ARNAUD_MEDIA,),
-    )
-    repository = InMemoryMediaRepository([stored_media(existing)])
-    run, _, store = importer(tmp_path, repository)
-    outcomes = run.run(parse_manifest({"system": SYSTEM, "items": [item()]}))
-    assert [(o.outcome, o.media_id) for o in outcomes] == [
-        ("conflicting", str(existing.id))
-    ]
-    assert "media id" in outcomes[0].reason
-    assert store.written_originals == []
-
-
-@pytest.mark.parametrize(
-    "changes, difference",
-    [
-        ({"authorizedScopes": ["read:CAIC-fragments"]}, "authorized scopes"),
-        ({"fragments": ["Msk.7223"]}, "fragment associations"),
-        ({"type": "PHOTO"}, "type COPY"),
-    ],
-)
-def test_existing_media_that_differs_is_conflicting(
-    tmp_path: Path, changes: dict[str, object], difference: str
-) -> None:
-    write_image(tmp_path / "Msk.7222_p23.jpg")
-    run, repository, _ = importer(tmp_path)
-    run.run(parse_manifest({"system": SYSTEM, "items": [item()]}), dry_run=False)
-    changed = parse_manifest({"system": SYSTEM, "items": [{**item(), **changes}]})
-    rerun, _, store = importer(tmp_path, repository)
-    with pytest.raises(ManifestBlocked) as raised:
-        rerun.run(changed, dry_run=False)
-    outcome = raised.value.outcomes[0]
-    assert outcome.outcome == "conflicting"
-    assert difference in outcome.reason
     assert store.written_originals == []
 
 

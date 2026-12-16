@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Sequence
 
+import attr
 
 from ebl.media.application.media_repository import MediaRepository
 from ebl.media.application.media_store import MediaRepresentationStore
@@ -12,7 +13,7 @@ from ebl.media.domain import (
     MediaRepresentation,
     MediaRepresentations,
 )
-from ebl.media.infrastructure.manifest_images import inspect_original
+from ebl.media.infrastructure.manifest_images import inspect_original, read_bounded
 from ebl.media.infrastructure.manifest_parsing import (
     Manifest,
     ManifestError,
@@ -32,25 +33,29 @@ from ebl.transliteration.domain.museum_number import MuseumNumber
 Pending = dict[str, tuple[Media, Path]]
 
 
+@attr.s(auto_attribs=True, frozen=True)
+class ManifestChecks:
+    missing_fragments: Callable[[Sequence[MuseumNumber]], set[MuseumNumber]]
+    missing_references: Callable[[Sequence[str]], set[str]]
+    pending_deletion: Callable[[MediaId, MediaImportSource], bool]
+    max_file_size: int = DEFAULT_MAX_FILE_SIZE
+
+
 class ManifestImport:
     def __init__(
         self,
         repository: MediaRepository,
         store: MediaRepresentationStore,
         images: Path,
-        *,
-        missing_fragments: Callable[[Sequence[MuseumNumber]], set[MuseumNumber]],
-        missing_references: Callable[[Sequence[str]], set[str]],
-        pending_deletion: Callable[[MediaId, MediaImportSource], bool],
-        max_file_size: int = DEFAULT_MAX_FILE_SIZE,
+        checks: ManifestChecks,
     ) -> None:
         self.repository = repository
         self.writer = ManifestWriter(repository, store)
         self.images = images.resolve()
-        self.missing_fragments = missing_fragments
-        self.missing_references = missing_references
-        self.pending_deletion = pending_deletion
-        self.max_file_size = max_file_size
+        self.missing_fragments = checks.missing_fragments
+        self.missing_references = checks.missing_references
+        self.pending_deletion = checks.pending_deletion
+        self.max_file_size = checks.max_file_size
         self._next_sort_order: dict[MuseumNumber, int] = {}
 
     def run(
@@ -135,7 +140,8 @@ class ManifestImport:
     ) -> Optional[tuple[Path, MediaRepresentation]]:
         try:
             path = self._image_path(file)
-            return path, inspect_original(path.read_bytes(), self.max_file_size)
+            content = read_bounded(path, self.max_file_size)
+            return path, inspect_original(content, self.max_file_size)
         except (ManifestError, OSError) as error:
             reasons.append(str(error))
             return None
@@ -186,4 +192,4 @@ class ManifestImport:
         )
 
     def _create(self, media: Media, path: Path) -> ItemOutcome:
-        return self.writer.create(media, path.read_bytes())
+        return self.writer.create(media, read_bounded(path, self.max_file_size))
