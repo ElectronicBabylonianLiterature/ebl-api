@@ -3,6 +3,8 @@ from pymongo.collation import Collation
 
 from ebl.common.query.sign_positions import matching_stream
 from ebl.common.query.aggregation_matchers import match_all, text_id_pairs
+from ebl.common.query.position_index import indexed_pattern
+from ebl.corpus.infrastructure.corpus_position_index import corpus_page
 from ebl.common.query.query_result import CorpusQueryResult
 from ebl.common.query.query_schemas import CorpusQueryResultSchema
 from ebl.corpus.domain.chapter import Chapter, ChapterId
@@ -148,6 +150,11 @@ class MongoTextRepositoryQuery(MongoTextRepositoryQueryFragment):
         )
 
     def query(self, query: dict) -> CorpusQueryResult:
+        lines = indexed_pattern(query)
+        if lines and (index := self._positions.current()) is not None:
+            result = corpus_page(index, lines, query)
+            if self._positions.current() is index:
+                return cast(CorpusQueryResult, CorpusQueryResultSchema().load(result))
         if set(query) - {"lemmaOperator"}:
             matcher = CorpusPatternMatcher(query)
             data = next(

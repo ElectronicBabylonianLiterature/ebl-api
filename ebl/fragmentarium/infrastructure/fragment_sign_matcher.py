@@ -8,6 +8,7 @@ from ebl.common.query.sign_positions import (
 from ebl.common.query.util import flatten_field
 from ebl.fragmentarium.infrastructure.canonical_signs import (
     candidate_code,
+    indexable,
     indexed_rows,
 )
 from ebl.transliteration.domain.transliteration_query import LinePattern, as_pattern
@@ -46,6 +47,14 @@ class SignMatcher:
         code = candidate_code(self.pattern)
         if self._indexed and code:
             return indexed_rows(code)
+        if self._indexed and self.pattern:
+            # First-line postings can narrow window starts, but the complete
+            # program must still verify order, gaps and every following line.
+            for term in mandatory_signs(self.pattern[:1]):
+                if indexable(term):
+                    return matching_starts(
+                        self.pattern, "$signs", candidate_rows=indexed_rows(term)
+                    )
         return matching_starts(self.pattern, "$signs")
 
     def _source_lines(self) -> dict:

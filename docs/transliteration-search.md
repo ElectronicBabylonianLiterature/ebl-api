@@ -1,6 +1,6 @@
 # Transliteration search
 
-This release replaces sign matching for Library, Corpus, the chapter list and passage detail in one cutover. It preserves the HTTP fields, the ATF parser and sign standardization. The sign matcher has no regex execution path or rollout switch. The old `EBL_CANONICAL_SIGN_READS` setting can be removed.
+This release replaces sign matching for Library, Corpus, the chapter list and passage detail in one cutover. It preserves the HTTP fields, the ATF parser and sign standardization. The sign matcher uses positional matching in both the MongoDB and in-memory implementations. The old `EBL_CANONICAL_SIGN_READS` setting can be removed.
 
 ## Match rules
 
@@ -10,9 +10,23 @@ This release replaces sign matching for Library, Corpus, the chapter list and pa
 - Library version 2 stores distinct codes and corresponding zero-based sign-line numbers in `_canonicalSigns`. The current text supplies the positions of structural markers. The index narrows candidates using unconditional terms. Single signs use exact stored line numbers after a byte comparison to distinguish equal collation keys. Multi-sign searches check positions within candidates.
 - With no safe term, no compatible index, no verified guard or a secondary read preference, the same sign semantics operate directly on the source stream. This can require a scan. Connection failures still propagate. Corpus uses the positional matcher per manuscript and has no persistent line index in this release.
 
-## Sign lexicon experiment
+## Query preparation and exact results
 
-The API currently resolves literal readings through the normal ATF parser and sign repository. The precompiled lexicon lives in [the opt-in API benchmark](../ebl/tests/transliteration/benchmark_lexicon.py). Its fixed sign snapshot and temporary method replacements run only inside pytest. The lexicon translates unambiguous readings to canonical signs. It does not expand lemmas or change query syntax.
+The Library and Corpus query factories resolve plain lowercase readings and numeric subscripts in one sign-list lookup per request. Only unique, non-splittable readings can bypass ATF parsing. All other literals use the parser, including slash and compound forms. The lookup sees edits and imports on the next request. Changing the standardization of a sign still requires regenerating affected source sign streams.
+
+Library prepares normalized preview lines on first use. Each repository keeps up to 32 MiB of serialized line data in memory, keyed by a SHA-256 digest of the complete source line. A new process starts empty. No preview collection or migration is needed. The current result supplies the location, index, parser version, metadata, photo, matching lines and counts. A line edit produces a new key even when the canonical signs stay the same.
+
+## Optional in-memory positional index
+
+Set `EBL_SEARCH_SNAPSHOTS=1` on an isolated worker to evaluate the additional index. It is off by default. Allow memory per worker for both indexes and the temporary cost of rebuilding them. Verify process RSS, response time under writes and the percentage of requests using a warm index before scaling out. The first eligible request starts a background build and uses MongoDB. Look for `Prepared positional index` in the worker log.
+
+- The worker needs primary reads on a replica set, majority reads, and permission to watch each source collection. The build opens a change stream before scanning. The worker checks primary identity, majority progress and the stream before and after each indexed query. A change discards the affected index. Build errors use a 30-second retry delay. During builds, unsupported deployments and failed validation, requests use the regular pipeline. Frequent writes can keep this optimization cold.
+- Only paginated exact transliteration searches qualify. Guest Library pages recheck access during hydration. Scoped Library searches, combined lemma or metadata filters, complex canonical terms with embedded delimiters and page-only counts continue through MongoDB. The guarded Library pipeline uses first-line postings for eligible multi-sign queries and verifies each complete window.
+- Both paths preserve the API fields and exact total counts. Unset the variable and restart workers to disable the memory indexes independently of the storage migration below.
+
+## Reproducing the original lexicon experiment
+
+The [opt-in benchmark](../ebl/tests/transliteration/benchmark_lexicon.py) compares the original compiler with fixed-snapshot experiments. For the integrated implementation also run `python -m pytest ebl/tests/common/test_position_index.py ebl/tests/fragmentarium/test_search_preparation.py`.
 
 Use the project's isolated pytest MongoDB setup, with no development or production connection. Run the benchmark serially from the repository root.
 
@@ -21,13 +35,6 @@ python -m pytest -q -s ebl/tests/transliteration/benchmark_lexicon.py
 ```
 
 Set `LEXICON_ROUNDS=0` for the correctness pass alone. The default adds five measured rounds after warm-up. Each round runs 31 inputs on both routes with positional matching alone, cached sign lookups, and precompiled readings. Each version must agree on full responses and independently enumerated totals. The fixtures include 1,536 fragments, 81 restricted records and 96 chapters with two manuscripts each. The timing includes API serialization and excludes startup, browser rendering and network latency.
-
-### Work remaining before release
-
-1. Move the safe literal lookup from `TrialLexicon` into the query compiler through an explicit dependency. Share one immutable snapshot per sign-list revision across factories. Check both `Context.get_transliteration_query_factory` and the separate text search construction in `ebl/corpus/web/bootstrap.py`. Keep the parser for complex input, including compound signs. Preserve repository handling of ambiguous readings and missing subscripts. Explicit null and absent fields can resolve differently.
-2. Define how imports publish a new sign-list revision, replace snapshots in all workers and keep the indexed sign streams consistent. Test refresh failures and edits during refresh. Never use a stale snapshot to serve a newer revision.
-3. Replay representative transliterations on an isolated development snapshot, including short common readings, rare signs, alternatives, multiline windows, wildcard-only queries, combined lemma filters and deep pages. Compare permissions, order, matching lines, previews, exact totals and p50/p95 times. Profile broad candidate sets and Corpus manuscript scans separately. Benchmark a persistent Corpus index before deciding its storage and update costs.
-4. Rehearse the migration and rollback below before a single coordinated cutover. The prototype measurements do not establish production latency.
 
 ## One coordinated deployment
 

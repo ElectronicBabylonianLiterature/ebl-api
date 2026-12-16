@@ -2,6 +2,8 @@ from typing import Optional, Sequence, Union, cast
 
 from marshmallow import EXCLUDE
 
+from ebl.common.query.position_index import indexed_pattern
+from ebl.fragmentarium.infrastructure.fragment_position_index import fragment_page
 from ebl.common.domain.scopes import Scope
 from ebl.common.query.query_result import QueryResult, AfORegisterToFragmentQueryResult
 from ebl.common.query.query_schemas import (
@@ -132,6 +134,18 @@ class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
     def query(
         self, query: dict, user_scopes: Sequence[Scope] = ()
     ) -> Union[QueryResult, FragmentQueryResult]:
+        lines = indexed_pattern(query) if not user_scopes else ()
+        if lines and (index := self._positions.current()) is not None:
+            data = fragment_page(index, lines, query)
+            try:
+                result = self._load_fragment_query_result(data, public_only=True)
+            except NotFoundError:
+                # A delete or scope change raced the page read.
+                pass
+            else:
+                if self._positions.current() is index:
+                    return result
+
         candidates = candidate_stages(
             self._raw_fragments, query.get("transliteration", ())
         )

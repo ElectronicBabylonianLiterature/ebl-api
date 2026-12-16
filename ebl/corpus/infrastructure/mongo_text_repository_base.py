@@ -9,6 +9,8 @@ from ebl.corpus.application.text_repository import TextRepository
 from ebl.corpus.domain.chapter import ChapterId
 from ebl.corpus.domain.text import TextId
 from ebl.corpus.domain.chapter_revision import LEGACY_REVISION
+from ebl.common.query.search_snapshot import SearchSnapshot
+from ebl.corpus.infrastructure.corpus_position_index import build_corpus_index
 from ebl.corpus.infrastructure.chapter_lines import ChapterLines
 from ebl.errors import NotFoundError
 from ebl.mongo_collection import MongoCollection
@@ -43,6 +45,9 @@ class MongoTextRepositoryBase(TextRepository):
         self, database: Database, provenance_service: ProvenanceService
     ) -> None:
         self._database = database
+        self._positions = SearchSnapshot(
+            database[CHAPTERS_COLLECTION], build_corpus_index
+        )
         self._texts = MongoCollection(database, TEXTS_COLLECTION)
         self._chapters = MongoCollection(database, CHAPTERS_COLLECTION)
         self._provenance_service = provenance_service

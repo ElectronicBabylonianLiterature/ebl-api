@@ -1,7 +1,7 @@
 """Compile ATF search syntax into a flat program over sign positions."""
 
 from dataclasses import dataclass, field
-from typing import NamedTuple, Sequence
+from typing import Mapping, NamedTuple, Sequence
 
 from ebl.errors import DataError
 from ebl.transliteration.domain.atf_parsers.lark_parser import parse_line
@@ -44,8 +44,19 @@ def _literal(text: str, visitor: SignsCollectingVisitor) -> LinePattern:
 
 
 def _compile_line(
-    text: str, visitor: SignsCollectingVisitor, *, in_choice: bool = False
+    text: str,
+    visitor: SignsCollectingVisitor,
+    *,
+    readings: Mapping[str, Step] | None = None,
+    in_choice: bool = False,
 ) -> LinePattern:
+    def literal(value: str) -> LinePattern:
+        if readings:
+            words = value.strip(" -.\t").split(" ")
+            if all(word in readings for word in words):
+                return tuple(readings[word] for word in words)
+        return _literal(value, visitor)
+
     # Preserve ordinary ATF brackets and compound graphemes for the ATF parser.
     result: list[Step] = []
     start = cursor = 0
@@ -57,12 +68,14 @@ def _compile_line(
             if "|" in inner and not inner.startswith("|"):
                 if in_choice or "[" in inner:
                     raise DataError("Nested sign alternatives are not supported.")
-                result.extend(_literal(text[start:cursor], visitor))
+                result.extend(literal(text[start:cursor]))
                 result.append(Step("begin"))
                 for i, branch in enumerate(inner.split("|")):
                     if i:
                         result.append(Step("or"))
-                    steps = _compile_line(branch, visitor, in_choice=True)
+                    steps = _compile_line(
+                        branch, visitor, readings=readings, in_choice=True
+                    )
                     if not steps:
                         raise DataError("Empty sign alternative.")
                     result.extend(steps)
@@ -70,11 +83,11 @@ def _compile_line(
                 cursor = start = closing + 1
                 continue
         if char in ("?", "*"):
-            result.extend(_literal(text[start:cursor], visitor))
+            result.extend(literal(text[start:cursor]))
             result.append(Step("any" if char == "?" else "plus"))
             start = cursor + 1
         cursor += 1
-    result.extend(_literal(text[start:], visitor))
+    result.extend(literal(text[start:]))
     return tuple(result)
 
 
@@ -117,6 +130,9 @@ def matches_line(program: LinePattern, line: str) -> bool:
 class TransliterationQuery:
     string: str
     visitor: SignsCollectingVisitor = field(compare=False, repr=False)
+    readings: Mapping[str, Step] = field(
+        default_factory=dict, compare=False, repr=False
+    )
     lines: tuple[LinePattern, ...] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -126,7 +142,7 @@ class TransliterationQuery:
             self,
             "lines",
             tuple(
-                _compile_line(line, self.visitor)
+                _compile_line(line, self.visitor, readings=self.readings)
                 for line in text.splitlines()
                 if line.strip()
             ),

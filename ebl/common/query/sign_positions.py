@@ -145,11 +145,28 @@ def sign_stream(value: str) -> dict:
     return {"$cond": [{"$eq": [{"$type": value}, "string"]}, value, ""]}
 
 
-def matching_starts(patterns: Sequence[LinePattern | str], stream: str) -> dict:
+def matching_starts(
+    patterns: Sequence[LinePattern | str],
+    stream: str,
+    *,
+    candidate_rows: dict | None = None,
+) -> dict:
     """Find every matching window start, including overlapping windows."""
     if not patterns:
         return {"$literal": []}
     lines = [as_pattern(p) for p in patterns]
+    stop = {"$subtract": [{"$size": "$$rows"}, len(lines) - 1]}
+    rows = (
+        {
+            "$filter": {
+                "input": candidate_rows,
+                "as": "n",
+                "cond": {"$lt": ["$$n", stop]},
+            }
+        }
+        if candidate_rows is not None
+        else {"$range": [0, stop]}
+    )
     checks = [
         _matches(line, {"$arrayElemAt": ["$$rows", {"$add": ["$$row", i]}]})
         for i, line in enumerate(lines)
@@ -159,12 +176,7 @@ def matching_starts(patterns: Sequence[LinePattern | str], stream: str) -> dict:
             "vars": {"rows": {"$split": [sign_stream(stream), "\n"]}},
             "in": {
                 "$filter": {
-                    "input": {
-                        "$range": [
-                            0,
-                            {"$subtract": [{"$size": "$$rows"}, len(lines) - 1]},
-                        ]
-                    },
+                    "input": rows,
                     "as": "row",
                     "cond": {"$and": checks},
                 }

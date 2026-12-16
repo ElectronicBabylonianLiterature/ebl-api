@@ -71,7 +71,7 @@ def stored_with_signs(document: dict) -> dict:
     return {**document, **canonical_fields(document.get("signs"))}
 
 
-def _indexable(sign: str) -> bool:
+def indexable(sign: str) -> bool:
     # Complex literal readings still use the same token matcher.
     return bool(sign) and not any(char in sign for char in "|/ \n")
 
@@ -79,7 +79,7 @@ def _indexable(sign: str) -> bool:
 def candidate_code(patterns: Sequence[LinePattern | str]) -> Optional[str]:
     if len(patterns) == 1:
         line = as_pattern(patterns[0])
-        if len(line) == 1 and line[0].op == "sign" and _indexable(line[0].text):
+        if len(line) == 1 and line[0].op == "sign" and indexable(line[0].text):
             return line[0].text
     return None
 
@@ -243,7 +243,7 @@ def candidate_stages(
     codes = [
         term
         for term in mandatory_signs([as_pattern(p) for p in patterns])
-        if _indexable(term)
+        if indexable(term)
     ]
     if not codes:
         return []
