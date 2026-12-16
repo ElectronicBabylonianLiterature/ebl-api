@@ -21,7 +21,6 @@ from ebl.transliteration.domain.museum_number import MuseumNumber
 from ebl.users.domain.user import User
 from ebl.media.web.fragment_media_enricher import FragmentMediaEnricher
 
-
 fragment_user_context: contextvars.ContextVar = contextvars.ContextVar(
     "fragment_user", default=None
 )
@@ -91,6 +90,7 @@ class FragmentDtoFactory:
                 resolve_realia_info(fragment, self._realia_repository),
             ),
             fragment.number,
+            user,
         )
 
 

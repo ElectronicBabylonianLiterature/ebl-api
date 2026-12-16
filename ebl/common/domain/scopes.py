@@ -1,6 +1,6 @@
 from enum import Enum
 import re
-from typing import Type, TypeVar
+from typing import Iterable, Type, TypeVar
 
 OPEN = True
 RESTRICTED = False
@@ -40,6 +40,10 @@ class ScopeItem(Enum):
             raise ValueError(f"Unexpected scope format: {scope_string!r}")
 
     @property
+    def is_fragment_read_scope(self) -> bool:
+        return self.prefix == "read" and self.suffix == "fragments"
+
+    @property
     def is_restricted(self) -> bool:
         return not self.is_open
 
@@ -55,6 +59,7 @@ class Scope(ScopeItem):
     READ_SIPPARISTANBUL_FRAGMENTS = ("read:SIPPARISTANBUL-fragments", RESTRICTED)
     READ_COPENHAGEN_FRAGMENTS = ("read:COPENHAGEN-fragments", RESTRICTED)
     READ_URUKLBU_FRAGMENTS = ("read:URUKLBU-fragments", RESTRICTED)
+    READ_ARNAUD_MEDIA = ("read:ARNAUD-media", RESTRICTED)
     READ_ARG_FOLIOS = ("read:ARG-folios", RESTRICTED)
     READ_ARGC_FOLIOS = ("read:ARGC-folios", OPEN)
     READ_EVW_FOLIOS = ("read:EVW-folios", RESTRICTED)
@@ -96,3 +101,12 @@ class Scope(ScopeItem):
     READ_MESZL_KAP2 = ("read:meszl-kap2", RESTRICTED)
     READ_TEXTS = ("read:texts", OPEN)
     WRITE_WORDS = ("write:words", RESTRICTED)
+
+
+def fragment_read_scopes(scopes: Iterable[Scope]) -> list[Scope]:
+    checked = list(scopes)
+    if invalid := [scope for scope in checked if not scope.is_fragment_read_scope]:
+        raise ValueError(
+            "Not a fragment read scope: " + ", ".join(str(scope) for scope in invalid)
+        )
+    return checked

@@ -5,6 +5,7 @@ import falcon
 from ebl.errors import DataError, Defect
 from ebl.fragmentarium.application.fragment_repository import FragmentRepository
 from ebl.fragmentarium.web.dtos import parse_museum_number
+from ebl.media.application.media_access import can_read, readable_media
 from ebl.media.application.media_dtos import FragmentMediaResponseDto
 from ebl.media.application.media_errors import (
     MediaNotFoundError,
@@ -72,7 +73,10 @@ class MediaResource:
     def on_get(self, req: falcon.Request, resp: falcon.Response) -> None:
         _private_response(resp)
         number = self._authorized_fragment(req)
-        media = self._runtime.service.list_fragment_media(number)
+        media = readable_media(
+            cast(User, req.context["user"]),
+            self._runtime.service.list_fragment_media(number),
+        )
         resp.media = FragmentMediaResponseDtoSchema().dump(
             FragmentMediaResponseDto.of(number, media)
         )
@@ -91,7 +95,9 @@ class MediaResource:
         number = self._authorized_fragment(req)
         identifier = _media_id(media_id)
         stored = self._runtime.service.get_stored_fragment_media(number, identifier)
-        if stored is None:
+        if stored is None or not can_read(
+            cast(User, req.context["user"]), stored.media
+        ):
             raise MediaNotFoundError(identifier)
         handle = _representation_handle(stored, representation, size)
         opened = self._runtime.store.open_representation(handle)

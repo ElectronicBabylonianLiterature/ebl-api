@@ -32,6 +32,11 @@ class User(ABC):
             )
         )
 
+    def can_read_media(self, media_scopes: Sequence[Scope]) -> bool:
+        return (not media_scopes) or bool(
+            set(self.get_scopes()).intersection(media_scopes)
+        )
+
     def get_scopes(self, prefix: str = "", suffix: str = "") -> List[Scope]:
         return []
 
