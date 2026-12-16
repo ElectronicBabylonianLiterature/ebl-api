@@ -159,3 +159,15 @@ def test_form_origin_must_be_known(word):
 def test_created_from_source_must_be_an_origin(word):
     errors = WordSchema().validate({**word, "createdFrom": {"source": "NOPE"}})
     assert "createdFrom" in errors
+
+
+def test_reference_type_must_be_known(word):
+    reference = {
+        "id": "RN1",
+        "type": "NOT_A_TYPE",
+        "pages": "1",
+        "notes": "",
+        "linesCited": [],
+    }
+    errors = WordSchema().validate({**word, "references": [reference]})
+    assert "references" in errors

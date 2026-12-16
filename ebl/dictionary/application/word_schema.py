@@ -1,6 +1,7 @@
 from marshmallow import fields, Schema, pre_dump, post_load
 from marshmallow.validate import Length, OneOf, Range
 
+from ebl.bibliography.domain.reference import ReferenceType
 from ebl.schemas import ValueEnumField
 from ebl.dictionary.domain.word import WordOrigin
 
@@ -76,7 +77,10 @@ class OraccWordSchema(Schema):
 
 class WordReferenceSchema(Schema):
     id = fields.String(required=True, validate=Length(1))
-    type = fields.String(required=True)
+    type = fields.String(
+        required=True,
+        validate=OneOf([reference_type.name for reference_type in ReferenceType]),
+    )
     pages = fields.String(required=True)
     notes = fields.String(required=True)
     linesCited = fields.List(fields.String(), required=True)

@@ -116,3 +116,16 @@
   coverage of changed files; full suite 10487 passed, 2 skipped, 1 xfailed;
   service check of audio (200, ETag, 304), rename (new-lemma audio kept,
   old files deleted), references hydrated, unknown reference 422.
+
+## 15. Human review (approved)
+
+- Reference `type` now has to be a `ReferenceType` name; schema and route
+  tests added; on the service an unknown type gives 400, `DISCUSSION` 204.
+  All 23,072 prepared references use `DISCUSSION`.
+- `.env.example` restored to master.
+- The PR description now states the new `/lemmasearch` cap and order; the
+  frontend groups lines by genre itself, so it needs no change.
+- Errors: the container restarted and the local MongoDB was gone; it was
+  started again. Full suite: 10489 passed, 2 skipped, 1 xfailed.
+- The three `TASK-dictionary-entry-*.md` files are removed in the next
+  commit, as both reviews asked.

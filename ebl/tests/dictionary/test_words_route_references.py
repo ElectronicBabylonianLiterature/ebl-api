@@ -47,3 +47,18 @@ def test_update_word_unknown_reference(client, saved_word):
     )
 
     assert post_result.status == falcon.HTTP_UNPROCESSABLE_ENTITY
+
+
+def test_update_word_unknown_reference_type(
+    client, saved_word, bibliography_repository
+):
+    entry = BibliographyEntryFactory.build()
+    bibliography_repository.create(entry)
+    reference = {**_word_reference(entry["id"]), "type": "NOT_A_TYPE"}
+
+    post_result = client.simulate_post(
+        f"/words/{saved_word['_id']}",
+        body=json.dumps({**saved_word, "references": [reference]}),
+    )
+
+    assert post_result.status == falcon.HTTP_BAD_REQUEST
