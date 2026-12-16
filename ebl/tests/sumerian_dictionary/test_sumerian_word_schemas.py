@@ -32,9 +32,9 @@ LIST_FIELDS = (
     "epsd2Senses",
     "attingerForms",
     "epsd2Forms",
-    "signs",
     "attingerKeyRenderings",
     "attingerVariantRenderings",
+    "epsd2BaseRenderings",
     "epsd2FormRenderings",
     "compounds",
     "nameCompounds",
@@ -42,6 +42,7 @@ LIST_FIELDS = (
     "aliases",
     "akkadianEquivalents",
     "citations",
+    "attingerNotes",
 )
 
 MINIMAL_MATCH = {
@@ -182,15 +183,13 @@ def test_unknown_fields_are_excluded_at_every_level() -> None:
         ("akkadianEquivalents", [{"wordId": "a I", "source": "attinger"}]),
         ("emesal", [{"form": "a", "source": "epsd2"}]),
         (
-            "signs",
+            "attingerKeyRenderings",
             [
                 {
-                    "reading": "a",
-                    "name": "A",
-                    "utf8": "",
-                    "ambiguous": False,
-                    "sources": [],
-                    "signList": "x",
+                    "spelling": "a",
+                    "cuneiform": [],
+                    "complete": True,
+                    "signs": [{"reading": "a", "kind": "word"}],
                 }
             ],
         ),
@@ -210,7 +209,9 @@ def test_values_outside_the_vocabulary_are_rejected(field: str, value: object) -
         "match",
         "attingerKeyRenderings",
         "attingerVariantRenderings",
+        "epsd2BaseRenderings",
         "epsd2FormRenderings",
+        "attingerNotes",
     ],
 )
 def test_required_fields_are_enforced(field: str) -> None:

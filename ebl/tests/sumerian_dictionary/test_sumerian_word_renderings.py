@@ -28,8 +28,9 @@ def _dumped_renderings(field: str) -> Sequence[Mapping[str, object]]:
 @pytest.mark.parametrize(
     "field,expected_keys",
     [
-        ("attingerKeyRenderings", RENDERING_KEYS),
-        ("attingerVariantRenderings", {*RENDERING_KEYS, "printed"}),
+        ("attingerKeyRenderings", {*RENDERING_KEYS, "signs"}),
+        ("attingerVariantRenderings", {*RENDERING_KEYS, "signs", "printed"}),
+        ("epsd2BaseRenderings", {*RENDERING_KEYS, "signs", "doubtful"}),
         ("epsd2FormRenderings", RENDERING_KEYS),
     ],
 )
@@ -50,6 +51,7 @@ def test_the_old_mixed_renderings_array_is_rejected() -> None:
     split_fields = (
         "attingerKeyRenderings",
         "attingerVariantRenderings",
+        "epsd2BaseRenderings",
         "epsd2FormRenderings",
     )
     document = {

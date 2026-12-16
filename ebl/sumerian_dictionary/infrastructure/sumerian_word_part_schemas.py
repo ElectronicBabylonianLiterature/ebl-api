@@ -3,25 +3,25 @@ from marshmallow import fields, validate
 from ebl.sumerian_dictionary.domain.sumerian_word import (
     AkkadianEquivalent,
     Attestation,
+    AttestationPeriod,
     AttingerForm,
     AttingerSense,
-    AttingerVariantRendering,
     Citation,
     EmesalForm,
     Epsd2Form,
     Epsd2Sense,
-    Rendering,
-    SignEntry,
-    SignSpelling,
-    UnrenderedToken,
+    FormTag,
+    FormTagCode,
 )
 from ebl.sumerian_dictionary.infrastructure.sumerian_schema_base import (
     ATTINGER_SOURCE,
     BORGER_SOURCE,
-    DICTIONARY_SOURCES,
-    OPTIONAL_SIGN_LISTS,
-    UNRENDERED_REASONS,
+    FORM_PARTS,
     AttrsSchema,
+)
+from ebl.sumerian_dictionary.infrastructure.sumerian_word_mark_schemas import (
+    nested_list,
+    part_note_call_schema,
 )
 
 
@@ -47,6 +47,25 @@ class AttingerFormSchema(AttrsSchema):
     spelling = fields.String(required=True)
     non_standard = fields.Boolean(required=True, data_key="nonStandard")
     attestations = fields.String(load_default="")
+    heading = fields.String(load_default="")
+    form = fields.String(load_default="")
+    note_calls = nested_list(part_note_call_schema(FORM_PARTS), "noteCalls")
+
+
+class FormTagCodeSchema(AttrsSchema):
+    model = FormTagCode
+
+    code = fields.String(required=True)
+    meaning = fields.String(load_default="")
+    label = fields.String(load_default="")
+
+
+class FormTagSchema(AttrsSchema):
+    model = FormTag
+
+    form = fields.String(required=True)
+    count = fields.Integer(required=True)
+    codes = fields.List(fields.Nested(FormTagCodeSchema), required=True)
 
 
 class Epsd2FormSchema(AttrsSchema):
@@ -55,6 +74,7 @@ class Epsd2FormSchema(AttrsSchema):
     spelling = fields.String(required=True)
     count = fields.Integer(required=True)
     percent = fields.Float(required=True)
+    tags = nested_list(FormTagSchema)
 
 
 class EmesalFormSchema(AttrsSchema):
@@ -62,67 +82,6 @@ class EmesalFormSchema(AttrsSchema):
 
     form = fields.String(required=True)
     source = fields.String(required=True, validate=validate.OneOf(ATTINGER_SOURCE))
-
-
-class SignSpellingSchema(AttrsSchema):
-    model = SignSpelling
-
-    source = fields.String(required=True, validate=validate.OneOf(DICTIONARY_SOURCES))
-    spelling = fields.String(required=True)
-
-
-class SignEntrySchema(AttrsSchema):
-    model = SignEntry
-
-    reading = fields.String(required=True)
-    name = fields.String(required=True)
-    utf8 = fields.String(required=True)
-    ambiguous = fields.Boolean(required=True)
-    sources = fields.List(fields.Nested(SignSpellingSchema), required=True)
-    sign_list = fields.String(
-        data_key="signList",
-        load_default="",
-        validate=validate.OneOf(OPTIONAL_SIGN_LISTS),
-    )
-    character_list = fields.String(
-        data_key="characterList",
-        load_default="",
-        validate=validate.OneOf(OPTIONAL_SIGN_LISTS),
-    )
-    known_wrong_character = fields.Boolean(
-        data_key="knownWrongCharacter", load_default=False
-    )
-    determinative = fields.Boolean(load_default=False)
-    unresolved = fields.Boolean(load_default=False)
-    form_of = fields.List(fields.String(), data_key="formOf", load_default=list)
-
-
-class UnrenderedTokenSchema(AttrsSchema):
-    model = UnrenderedToken
-
-    token = fields.String(required=True)
-    reason = fields.String(required=True, validate=validate.OneOf(UNRENDERED_REASONS))
-
-
-class _RenderingFieldsSchema(AttrsSchema):
-    spelling = fields.String(required=True)
-    cuneiform = fields.List(fields.String(), required=True)
-    complete = fields.Boolean(required=True)
-    sign_lists = fields.List(fields.String(), data_key="signLists", load_default=list)
-    unrendered = fields.List(fields.Nested(UnrenderedTokenSchema), load_default=list)
-    known_wrong_characters = fields.List(
-        fields.String(), data_key="knownWrongCharacters", load_default=list
-    )
-
-
-class RenderingSchema(_RenderingFieldsSchema):
-    model = Rendering
-
-
-class AttingerVariantRenderingSchema(_RenderingFieldsSchema):
-    model = AttingerVariantRendering
-
-    printed = fields.String(load_default="")
 
 
 class CitationSchema(AttrsSchema):
@@ -142,8 +101,16 @@ class AkkadianEquivalentSchema(AttrsSchema):
     index_numbers = fields.String(data_key="indexNumbers", load_default="")
 
 
+class AttestationPeriodSchema(AttrsSchema):
+    model = AttestationPeriod
+
+    name = fields.String(required=True)
+    epsd2 = fields.List(fields.String(), required=True)
+    ebl = fields.Boolean(required=True)
+
+
 class AttestationSchema(AttrsSchema):
     model = Attestation
 
     count = fields.Integer(load_default=0)
-    periods = fields.List(fields.String(), load_default=list)
+    periods = nested_list(AttestationPeriodSchema)

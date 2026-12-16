@@ -4,29 +4,37 @@ from factory.helpers import make_factory
 from ebl.sumerian_dictionary.domain.sumerian_word import (
     AkkadianEquivalent,
     Attestation,
-    AttingerForm,
     AttingerHeadword,
     AttingerSense,
     AttingerSource,
-    AttingerVariantRendering,
     Citation,
     EmesalForm,
-    Epsd2Form,
     Epsd2Sense,
     Epsd2Source,
-    HeadwordMark,
     Match,
-    Rendering,
-    SignEntry,
-    SignSpelling,
     Sources,
     SumerianWord,
-    UnrenderedToken,
 )
 from ebl.sumerian_dictionary.domain.sumerian_word_links import (
     Alias,
     CrossReference,
     WordLink,
+)
+from ebl.sumerian_dictionary.domain.sumerian_word_marks import HeadwordMark
+from ebl.sumerian_dictionary.domain.sumerian_word_renderings import Rendering
+from ebl.tests.factories.sumerian_dictionary_entry import (
+    HEADWORD_NOTE_CALLS,
+    NOTE,
+    PERIODS,
+    WORKS,
+    attinger_form,
+    base_rendering,
+    compound_link,
+    key_rendering,
+    meanings,
+    printed_rendering,
+    tagged_form,
+    variant_rendering,
 )
 
 
@@ -70,9 +78,9 @@ SumerianWordFactory = make_factory(
     epsd2_senses=(),
     attinger_forms=(),
     epsd2_forms=(),
-    signs=(),
     attinger_key_renderings=(),
     attinger_variant_renderings=(),
+    epsd2_base_renderings=(),
     epsd2_form_renderings=(),
     head=None,
     compounds=(),
@@ -81,40 +89,13 @@ SumerianWordFactory = make_factory(
     aliases=(),
     akkadian_equivalents=(),
     citations=(),
+    attinger_notes=(),
     attestation=LazyAttribute(lambda _: Attestation()),
     sources=LazyAttribute(lambda _: Sources(attinger=AttingerSourceFactory.build())),
     match=LazyAttribute(
         lambda word: Match("attinger-only", "none", word.citation_form, 0, False)
     ),
 )
-
-
-def _complete_sign() -> SignEntry:
-    return SignEntry(
-        reading="lugal",
-        name="LUGAL",
-        utf8="𒈗",
-        ambiguous=True,
-        sources=(SignSpelling("attinger", "lugal"), SignSpelling("epsd2", "lugal")),
-        sign_list="ogsl",
-        character_list="ogsl",
-        known_wrong_character=True,
-        determinative=True,
-        unresolved=True,
-        form_of=("GAL",),
-    )
-
-
-def _partial_rendering() -> AttingerVariantRendering:
-    return AttingerVariantRendering(
-        spelling="lu₂-ga-al",
-        cuneiform=("𒇽?",),
-        complete=False,
-        printed="˹lu˺-ga-al",
-        sign_lists=("ebl", "ogsl"),
-        unrendered=(UnrenderedToken("ga", "noCharacter"),),
-        known_wrong_characters=("𒇽",),
-    )
 
 
 def build_complete_word() -> SumerianWord:
@@ -130,15 +111,15 @@ def build_complete_word() -> SumerianWord:
         emesal=(EmesalForm("u₃-mu-un", "attinger"),),
         attinger_senses=(AttingerSense("roi", "fr", "att-04420"),),
         epsd2_senses=(Epsd2Sense("1.", "king", "en"),),
-        attinger_forms=(AttingerForm("lu-gal", True, "ELA 12"),),
-        epsd2_forms=(Epsd2Form("lugal", 1200, 98.5),),
-        signs=(_complete_sign(),),
-        attinger_key_renderings=(Rendering("lugal", ("𒈗",), True, ("ebl",)),),
-        attinger_variant_renderings=(_partial_rendering(),),
+        attinger_forms=(attinger_form(),),
+        epsd2_forms=(tagged_form(),),
+        attinger_key_renderings=(key_rendering(),),
+        attinger_variant_renderings=(variant_rendering(),),
+        epsd2_base_renderings=(base_rendering(),),
         epsd2_form_renderings=(Rendering("lugal", ("𒈗",), True, ("ebl",)),),
         head=WordLink("o0000001", "lu₂", "I", "man"),
-        compounds=(WordLink("o0000002", "lugal-ĝu₁₀", "", ""),),
-        name_compounds=(WordLink("o0000003", "Lugal-banda", "", ""),),
+        compounds=(compound_link("o0000002", "lugal-ĝu₁₀"),),
+        name_compounds=(compound_link("o0000003", "Lugal-banda"),),
         cross_references=(
             CrossReference(
                 "compare",
@@ -150,13 +131,33 @@ def build_complete_word() -> SumerianWord:
             ),
         ),
         aliases=(
-            Alias("{ĝeš}lugal", "equals", "att-1", "exact", "attinger", ("x",), True),
+            Alias(
+                "{ĝeš}lugal",
+                "equals",
+                "att-1",
+                "exact",
+                "attinger",
+                ("x",),
+                True,
+                printed_rendering(),
+            ),
         ),
         akkadian_equivalents=(AkkadianEquivalent("šarru I", "borger", "L118"),),
         citations=(Citation("ELA", "12", "1.8.2.3", "c1823"),),
-        attestation=Attestation(1200, ("Ur III", "Old Babylonian")),
-        sources=Sources(AttingerSourceFactory.build(), Epsd2SourceFactory.build()),
+        attinger_notes=(NOTE,),
+        attestation=Attestation(1200, PERIODS),
+        sources=Sources(
+            AttingerSourceFactory.build(
+                headword=AttingerHeadword(
+                    "lugal", "lugal", (HeadwordMark(0, 5, "i"),), HEADWORD_NOTE_CALLS
+                )
+            ),
+            Epsd2SourceFactory.build(),
+        ),
         match=Match(
             "exact", "spelling", "lugal", 1, True, "o0032435", "ok", "held", ("x",)
         ),
+        attinger_verb_class="I",
+        attinger_meanings=meanings(),
+        attinger_works=WORKS,
     )
