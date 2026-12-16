@@ -5,6 +5,7 @@ import falcon
 from ebl.errors import DataError, Defect
 from ebl.fragmentarium.application.fragment_repository import FragmentRepository
 from ebl.fragmentarium.web.dtos import parse_museum_number
+from ebl.media.application.media_access import can_read, readable_media
 from ebl.media.application.media_dtos import FragmentMediaResponseDto
 from ebl.media.application.media_errors import (
     MediaNotFoundError,
@@ -72,7 +73,10 @@ class MediaResource:
     def on_get(self, req: falcon.Request, resp: falcon.Response) -> None:
         _private_response(resp)
         number = self._authorized_fragment(req)
-        media = self._runtime.service.list_fragment_media(number)
+        media = readable_media(
+            cast(User, req.context["user"]),
+            self._runtime.service.list_fragment_media(number),
+        )
         tiles = self._runtime.tiles.available(media) if self._runtime.tiles else {}
         resp.media = FragmentMediaResponseDtoSchema().dump(
             FragmentMediaResponseDto.of(number, media, tiles)
@@ -92,7 +96,9 @@ class MediaResource:
         number = self._authorized_fragment(req)
         identifier = _media_id(media_id)
         stored = self._runtime.service.get_stored_fragment_media(number, identifier)
-        if stored is None:
+        if stored is None or not can_read(
+            cast(User, req.context["user"]), stored.media
+        ):
             raise MediaNotFoundError(identifier)
         if representation == "display" and self._runtime.tiles:
             overview = self._runtime.tiles.overview(stored.media)
@@ -143,7 +149,7 @@ class MediaResource:
         ):
             raise falcon.HTTPNotFound()
         media = self._runtime.service.get_fragment_media(number, identifier)
-        if media is None:
+        if media is None or not can_read(cast(User, req.context["user"]), media):
             raise MediaNotFoundError(identifier)
         content = tiles.tile(media, int(divisor), int(x), int(y))
         if not content:

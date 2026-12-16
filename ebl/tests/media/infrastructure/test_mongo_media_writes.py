@@ -5,7 +5,7 @@ from ebl.media.application.media_errors import (
     MediaAlreadyExistsError,
     MediaNotFoundError,
 )
-from ebl.media.domain import MediaImportSource
+from ebl.media.domain import MediaImportSource, MediaReference
 from ebl.media.infrastructure.mongo_media_repository import MongoMediaRepository
 from ebl.tests.media.factories import association, copy_media, photo_media, stored_media
 from ebl.transliteration.domain.museum_number import MuseumNumber
@@ -173,3 +173,27 @@ def test_finish_delete_ignores_payload_drift(
     deletion_after_completion = mongo_media_repository.delete(original.media.id)
     assert deletion_after_completion is None
     mongo_media_repository.create(stored_media(copy_media(import_source=source)))
+
+
+def test_set_primary_preserves_reference_details(
+    mongo_media_repository: MongoMediaRepository,
+) -> None:
+    fragment = MuseumNumber.of("K.1")
+    references = (
+        MediaReference("arnaud1985textes", pages="23"),
+        MediaReference("plain"),
+        MediaReference("y", notes="obverse only"),
+    )
+    first = stored_media(photo_media())
+    second = stored_media(
+        attr.evolve(
+            copy_media(associations=(association(is_primary=False),)),
+            references=references,
+        )
+    )
+    for item in (first, second):
+        mongo_media_repository.create(item)
+    mongo_media_repository.set_primary(fragment, second.media.id)
+    current = mongo_media_repository.find_by_id(second.media.id)
+    assert current is not None
+    assert current.references == references

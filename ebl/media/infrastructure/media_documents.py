@@ -2,6 +2,7 @@ import json
 from typing import Optional
 
 from ebl.common.domain.project import ResearchProject
+from ebl.common.domain.scopes import Scope
 from ebl.media.application.media_stored import (
     StoredMedia,
     StoredMediaRepresentations,
@@ -11,13 +12,16 @@ from ebl.media.application.media_storage_identity import (
     StoredRepresentationHandle,
     StoredRepresentationRole,
 )
+from ebl.media.infrastructure.media_reference_documents import (
+    load_references,
+    references_document,
+)
 from ebl.media.domain import (
     Media,
     MediaAssociation,
     MediaChecksum,
     MediaId,
     MediaImportSource,
-    MediaReference,
     MediaRepresentation,
     MediaRepresentations,
     MediaType,
@@ -100,7 +104,8 @@ def stored_document(stored: StoredMedia) -> dict:
             for association in media.associations
         ],
         "projects": [project.name for project in media.projects],
-        "references": [reference.bibliography_id for reference in media.references],
+        **references_document(media.references),
+        "authorizedScopes": [str(scope) for scope in media.authorized_scopes],
         "caption": media.caption,
         "attribution": media.attribution,
         "representations": {
@@ -128,6 +133,13 @@ def _load_source(document: dict) -> Optional[MediaImportSource]:
         if source
         else None
     )
+
+
+def _load_scopes(document: dict) -> tuple[Scope, ...]:
+    stored = document.get("authorizedScopes", [])
+    if not isinstance(stored, list):
+        raise ValueError(f"authorizedScopes must be a list, got {stored!r}")
+    return tuple(Scope.from_string(scope) for scope in stored)
 
 
 def load_stored(document: dict) -> StoredMedia:
@@ -161,9 +173,8 @@ def load_stored(document: dict) -> StoredMedia:
             for association in document["associations"]
         ),
         projects=tuple(ResearchProject[project] for project in document["projects"]),
-        references=tuple(
-            MediaReference(reference) for reference in document["references"]
-        ),
+        references=load_references(document),
+        authorized_scopes=_load_scopes(document),
         caption=document["caption"],
         attribution=document["attribution"],
         import_source=_load_source(document),

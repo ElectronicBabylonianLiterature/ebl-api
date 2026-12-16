@@ -39,7 +39,8 @@ only visible PNG tiles via
 `GET /media/{id}/tiles/{divisor}/{x}/{y}?fragment=…`.
 Coordinates start at zero. Divisor 1 contains the native decoded pixels.
 Coarser levels use powers of two up to the advertised maximum. Each request
-checks the fragment's read access and the current media association. The cache
+checks fragment access, the current media association and per-photo read
+scopes before returning image data. The cache
 is keyed by media ID and original SHA-256. The worker rechecks the active
 original before and after publication. Deleting the original invalidates
 the set and removes its derived files. If cache cleanup fails, the server

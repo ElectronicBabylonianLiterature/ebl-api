@@ -26,8 +26,10 @@ class MediaRepresentationDtoSchema(Schema):
     height = fields.Integer(required=True)
 
 
-class MediaReferenceDtoSchema(Schema):
+class MediaReferenceDtoSchema(OmitEmptyMixin, Schema):
     id = fields.String(required=True)
+    pages = fields.String()
+    notes = fields.String()
 
 
 class TileSetSchema(Schema):
