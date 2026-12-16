@@ -2,6 +2,7 @@ from random import Random
 from unittest.mock import Mock
 
 import pytest
+from pymongo.write_concern import WriteConcern
 
 from ebl.common.query.position_index import PositionIndex, indexed_pattern
 from ebl.common.query.search_snapshot import SearchSnapshot
@@ -172,11 +173,14 @@ def test_snapshot_invalidates_on_external_change(database, monkeypatch):
     if not database.command("hello").get("setName"):
         pytest.skip("Change streams require a replica set")
     monkeypatch.setenv("EBL_SEARCH_SNAPSHOTS", "1")
-    source = database.fragments
+    source = database.fragments.with_options(write_concern=WriteConcern("majority"))
     source.insert_one(
         {"_id": "X.1", "signs": "A", "text": {"lines": [{"type": "TextLine"}]}}
     )
     snapshot = SearchSnapshot(source, build_fragment_index)
+    # Isolate change-stream invalidation from the replica lag gate tested
+    # above. All writes here have majority acknowledgement before the check.
+    monkeypatch.setattr(snapshot, "_primary", lambda: ("server", 1))
     monkeypatch.setattr("ebl.common.query.search_snapshot.Thread", Mock())
     for change in (
         lambda: source.update_one({}, {"$set": {"authorizedScopes": ["private"]}}),
@@ -188,3 +192,4 @@ def test_snapshot_invalidates_on_external_change(database, monkeypatch):
         assert snapshot.current() is not None
         change()
         assert snapshot.current() is None
+        assert snapshot._index is None
