@@ -1,9 +1,7 @@
-"""Storage and capability checks for the Library single-sign candidate index."""
+"""Storage and capability checks for the Library sign and line index."""
 
 import hashlib
 import logging
-import os
-import re
 from threading import Lock
 from time import monotonic
 from typing import Any, Mapping, Optional, Sequence
@@ -14,7 +12,10 @@ from pymongo.collation import Collation
 from pymongo.collection import Collection
 from pymongo.errors import ConnectionFailure, PyMongoError
 
-VERSION = 1
+from ebl.transliteration.domain.transliteration_query import LinePattern, as_pattern
+from ebl.common.query.sign_positions import mandatory_signs
+
+VERSION = 2
 FIELD = "_canonicalSigns"
 REVISION = "_signsRevision"
 CODES = f"{FIELD}.codes"
@@ -33,22 +34,35 @@ WARNING_INTERVAL_SECONDS = 60
 _last_warning: dict[str, float] = {}
 _warning_lock = Lock()
 logger = logging.getLogger(__name__)
-CODE = re.compile(r"ABZ[0-9]+[A-Za-z]*")
-PREFIX = r"(?<![^|\s])(\S+\/)*"
-SUFFIX = r"(?![^\s\/])"
+
+
+def _line_postings(stream: str) -> dict[str, list[int]]:
+    """One posting per matching sign line, even for repeated readings."""
+    postings: dict[str, list[int]] = {}
+    for ordinal, line in enumerate(stream.split("\n")):
+        for reading in line.replace(" ", "/").split("/"):
+            code = reading.rsplit("|", 1)[-1]
+            if code:
+                hits = postings.setdefault(code, [])
+                if not hits or hits[-1] != ordinal:
+                    hits.append(ordinal)
+    return postings
 
 
 def canonical_fields(signs: Optional[str]) -> dict:
     if signs is not None and (not isinstance(signs, str) or isinstance(signs, Code)):
         raise ValueError("Canonical signs require a BSON string or null.")
     stream = signs or ""
+    postings = _line_postings(stream)
+    codes = sorted(postings)
     revision = hashlib.sha256(stream.encode("utf-8")).hexdigest()
     return {
         REVISION: revision,
         FIELD: {
             "version": VERSION,
             "fromRevision": revision,
-            "codes": sorted(set(CODE.findall(stream))),
+            "codes": codes,
+            "lineNumbers": [postings[code] for code in codes],
         },
     }
 
@@ -57,41 +71,134 @@ def stored_with_signs(document: dict) -> dict:
     return {**document, **canonical_fields(document.get("signs"))}
 
 
-def candidate_code(patterns: Sequence[str]) -> Optional[str]:
-    if len(patterns) != 1:
-        return None
-    pattern = patterns[0]
-    code = pattern.removeprefix(PREFIX).removesuffix(SUFFIX)
-    return code if CODE.fullmatch(code) and pattern == PREFIX + code + SUFFIX else None
+def _indexable(sign: str) -> bool:
+    # Complex literal readings still use the same token matcher.
+    return bool(sign) and not any(char in sign for char in "|/ \n")
+
+
+def candidate_code(patterns: Sequence[LinePattern | str]) -> Optional[str]:
+    if len(patterns) == 1:
+        line = as_pattern(patterns[0])
+        if len(line) == 1 and line[0].op == "sign" and _indexable(line[0].text):
+            return line[0].text
+    return None
+
+
+def indexed_rows(code: str) -> dict:
+    # Equality in the multikey index is a superset under the display collation.
+    # Check the bytes too, so ABZ01 and ABZ1 cannot share results.
+    codes = "$" + CODES
+    sign = {"$literal": code}
+    matching = {
+        "$filter": {
+            "input": {"$range": [0, {"$size": codes}]},
+            "as": "i",
+            "cond": {
+                "$let": {
+                    "vars": {"key": {"$arrayElemAt": [codes, "$$i"]}},
+                    "in": {
+                        "$and": [
+                            {"$eq": [{"$strLenBytes": "$$key"}, len(code.encode())]},
+                            {"$eq": [{"$indexOfBytes": ["$$key", sign]}, 0]},
+                        ]
+                    },
+                }
+            },
+        }
+    }
+    return {
+        "$let": {
+            "vars": {"indices": matching},
+            "in": {
+                "$cond": [
+                    {"$gt": [{"$size": "$$indices"}, 0]},
+                    {
+                        "$arrayElemAt": [
+                            "$" + FIELD + ".lineNumbers",
+                            {"$first": "$$indices"},
+                        ]
+                    },
+                    [],
+                ]
+            },
+        }
+    }
+
+
+def _row_codes(stream: dict) -> dict:
+    return {
+        "$map": {
+            "input": {"$split": [stream, "\n"]},
+            "as": "line",
+            "in": {
+                "$map": {
+                    "input": {
+                        "$split": [
+                            {
+                                "$replaceAll": {
+                                    "input": "$$line",
+                                    "find": " ",
+                                    "replacement": "/",
+                                }
+                            },
+                            "/",
+                        ]
+                    },
+                    "as": "reading",
+                    "in": {"$last": {"$split": ["$$reading", "|"]}},
+                }
+            },
+        }
+    }
+
+
+def _valid_postings(stream: dict) -> dict:
+    codes = "$" + CODES
+    all_codes = {
+        "$reduce": {
+            "input": "$$rows",
+            "initialValue": [],
+            "in": {"$setUnion": ["$$value", "$$this"]},
+        }
+    }
+    expected = {
+        "$map": {
+            "input": codes,
+            "as": "code",
+            "in": {
+                "$filter": {
+                    "input": {"$range": [0, {"$size": "$$rows"}]},
+                    "as": "i",
+                    "cond": {"$in": ["$$code", {"$arrayElemAt": ["$$rows", "$$i"]}]},
+                }
+            },
+        }
+    }
+    return {
+        "$let": {
+            "vars": {"rows": _row_codes(stream)},
+            "in": {
+                "$and": [
+                    {"$setEquals": [codes, {"$setDifference": [all_codes, [""]]}]},
+                    {"$eq": [{"$size": codes}, {"$size": {"$setUnion": [codes, []]}}]},
+                    {"$eq": ["$" + FIELD + ".lineNumbers", expected]},
+                ]
+            },
+        }
+    }
 
 
 def write_validator(ready: bool) -> dict:
-    """Verify stored candidates on all writes, including direct updates."""
+    """Require the current reading set and exact line ordinals on direct writes."""
     stream_type = {"$type": "$signs"}
-    matches = {
-        "$regexFindAll": {
-            "input": {"$cond": [{"$eq": [stream_type, "string"]}, "$signs", ""]},
-            "regex": CODE.pattern,
-        }
-    }
+    stream = {"$cond": [{"$eq": [stream_type, "string"]}, "$signs", ""]}
     valid = {
         "$and": [
             {"$in": [stream_type, ["string", "null", "missing"]]},
             {"$eq": [{"$type": "$" + REVISION}, "string"]},
             {"$eq": ["$" + REVISION, "$" + FIELD + ".fromRevision"]},
             {"$eq": ["$" + FIELD + ".version", VERSION]},
-            {
-                "$cond": [
-                    {"$isArray": "$" + CODES},
-                    {
-                        "$setEquals": [
-                            "$" + CODES,
-                            {"$map": {"input": matches, "in": "$$this.match"}},
-                        ]
-                    },
-                    False,
-                ]
-            },
+            {"$cond": [{"$isArray": "$" + CODES}, _valid_postings(stream), False]},
         ]
     }
     return (
@@ -130,12 +237,15 @@ def _warn_fallback(reason: str) -> None:
     logger.warning("Canonical sign search is using the full pipeline: %s", reason)
 
 
-def candidate_stages(collection: Collection, patterns: Sequence[str]) -> list[dict]:
-    enabled = os.environ.get("EBL_CANONICAL_SIGN_READS", "")
-    if not enabled:
-        return []
-    code = candidate_code(patterns)
-    if not code or code not in enabled.split(","):
+def candidate_stages(
+    collection: Collection, patterns: Sequence[LinePattern | str]
+) -> list[dict]:
+    codes = [
+        term
+        for term in mandatory_signs([as_pattern(p) for p in patterns])
+        if _indexable(term)
+    ]
+    if not codes:
         return []
     if collection.read_preference != ReadPreference.PRIMARY:
         _warn_fallback("read preference permits secondary reads")
@@ -146,7 +256,9 @@ def candidate_stages(collection: Collection, patterns: Sequence[str]) -> list[di
         elif not has_index(collection):
             _warn_fallback("canonical index is missing or incompatible")
         else:
-            return [{"$match": {CODES: code}}]
+            return [
+                {"$match": {CODES: codes[0] if len(codes) == 1 else {"$all": codes}}}
+            ]
     except ConnectionFailure:
         raise
     except PyMongoError:

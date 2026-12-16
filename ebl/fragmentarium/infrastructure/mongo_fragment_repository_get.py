@@ -132,14 +132,18 @@ class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
     def query(
         self, query: dict, user_scopes: Sequence[Scope] = ()
     ) -> Union[QueryResult, FragmentQueryResult]:
+        candidates = candidate_stages(
+            self._raw_fragments, query.get("transliteration", ())
+        )
         cursor = (
             self._fragments.aggregate(
                 [
-                    *candidate_stages(
-                        self._raw_fragments, query.get("transliteration", ())
-                    ),
+                    *candidates,
                     *PatternMatcher(
-                        query, self._provenance_service, user_scopes
+                        query,
+                        self._provenance_service,
+                        user_scopes,
+                        indexed=bool(candidates),
                     ).build_pipeline(),
                 ],
                 collation=FRAGMENT_QUERY_COLLATION,

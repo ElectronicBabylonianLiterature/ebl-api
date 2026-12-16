@@ -33,6 +33,8 @@ class PatternMatcher:
         query: Dict,
         provenance_service: ProvenanceLookup,
         user_scopes: Sequence[Scope] = (),
+        *,
+        indexed: bool = False,
     ):
         self._query = query
         self._scopes = user_scopes
@@ -48,7 +50,7 @@ class PatternMatcher:
         )
 
         self._sign_matcher = (
-            SignMatcher(query["transliteration"])
+            SignMatcher(query["transliteration"], indexed=indexed)
             if "transliteration" in query
             else EmptyMatcher()
         )

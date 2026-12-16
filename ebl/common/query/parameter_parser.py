@@ -71,14 +71,10 @@ def parse_transliteration(
         if "transliteration" not in parameters:
             return parameters
 
-        return {
-            **parameters,
-            "transliteration": [
-                transliteration_query_factory.create(line).regexp
-                for line in parameters["transliteration"].strip().split("\n")
-                if line
-            ],
-        }
+        query = transliteration_query_factory.create(parameters["transliteration"])
+        if not query.lines or not all(query.lines):
+            raise DataError("Empty transliteration query.")
+        return {**parameters, "transliteration": list(query.lines)}
 
     return _parse
 

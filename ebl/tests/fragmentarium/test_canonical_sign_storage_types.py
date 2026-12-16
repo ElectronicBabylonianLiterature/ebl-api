@@ -9,6 +9,7 @@ from ebl.fragmentarium.infrastructure.canonical_signs import (
     INDEX,
     QUERY_COLLATION,
     REVISION,
+    VERSION,
     has_write_guard,
     stored_with_signs,
 )
@@ -36,7 +37,9 @@ def test_javascript_source_blocks_publication(database: Database) -> None:
     assert has_write_guard(collection.options(), ready=False)
 
 
-@pytest.mark.parametrize("version", [2, 2.0, Decimal128("2.0")])
+@pytest.mark.parametrize(
+    "version", [VERSION + 1, float(VERSION + 1), Decimal128(f"{VERSION + 1}.0")]
+)
 def test_backfill_preserves_newer_numeric_versions(
     database: Database, version: object
 ) -> None:
@@ -80,3 +83,24 @@ def test_empty_partial_update_preserves_unordered_legacy_fragment(
     assert database.fragments.find_one() == before
     pager = fragment_repository.query_next_and_previous_fragment(fragment.number)
     assert pager.previous == pager.next == fragment.number
+
+
+def test_backfill_replaces_version_one_code_sets_with_line_postings(
+    database: Database,
+) -> None:
+    collection = database.fragments
+    collection.insert_one(
+        {
+            "_id": "legacy",
+            "signs": "ABZ366/ABZ14 ABZ366\nABZ14",
+            FIELD: {"version": 1, "codes": ["ABZ14", "ABZ366"]},
+        }
+    )
+    progress = list(backfill(collection, apply=True))[-1]
+    assert progress["published"] == 1
+    updated = collection.find_one({"_id": "legacy"})
+    assert updated is not None
+    assert updated[FIELD]["version"] == VERSION
+    assert updated[FIELD]["codes"] == ["ABZ14", "ABZ366"]
+    assert updated[FIELD]["lineNumbers"] == [[0, 1], [0]]
+    assert list(backfill(collection))[-1]["current"] == 1

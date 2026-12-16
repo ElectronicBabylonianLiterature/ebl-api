@@ -3,6 +3,7 @@ from typing import List, Optional, Sequence, cast
 import pymongo
 from marshmallow import EXCLUDE, fields
 
+from ebl.common.query.sign_positions import has_sign_data
 from ebl.common.domain.scopes import Scope
 from ebl.errors import NotFoundError
 from ebl.fragmentarium.application.fragment_info_schema import FragmentInfoSchema
@@ -173,14 +174,14 @@ class MongoFragmentRepositoryGetExtended(MongoFragmentRepositoryBase):
     def fetch_fragment_signs(self) -> Sequence[dict]:
         return list(
             self._fragments.find_many(
-                {"signs": {"$regex": "."}}, projection={"signs": True}
+                has_sign_data("signs"), projection={"signs": True}
             )
         )
 
     def fetch_fragment_ocred_signs(self) -> Sequence[dict]:
         return list(
             self._fragments.find_many(
-                {"ocredSigns": {"$regex": "."}}, projection={"ocredSigns": True}
+                has_sign_data("ocredSigns"), projection={"ocredSigns": True}
             )
         )
 

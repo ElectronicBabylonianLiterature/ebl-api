@@ -22,7 +22,9 @@ def filter_query_by_transliteration(
 
 def find_manuscript_matches(query: TransliterationQuery, chapter: Mapping) -> List:
     match_indexes = [
-        (query.match(signs), idx) for idx, signs in enumerate(chapter["signs"])
+        (query.match(signs), idx)
+        for idx, signs in enumerate(chapter["signs"])
+        if signs is not None
     ]
     return [
         (

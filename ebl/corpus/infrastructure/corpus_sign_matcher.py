@@ -1,9 +1,11 @@
 from typing import List, Dict
-from ebl.common.query.util import ngrams, flatten_field
+from ebl.common.query.util import flatten_field
+from ebl.common.query.sign_positions import matching_starts
+from ebl.transliteration.domain.transliteration_query import LinePattern
 
 
 class CorpusSignMatcher:
-    def __init__(self, pattern: List[str]):
+    def __init__(self, pattern: List[LinePattern]):
         self.pattern = pattern
         self._pattern_length = len(self.pattern)
         self._is_multiline = self._pattern_length > 1
@@ -30,7 +32,7 @@ class CorpusSignMatcher:
                             "as": "m",
                             "in": {
                                 "manuscriptId": {"$first": "$$m"},
-                                "signs": {"$split": [{"$last": "$$m"}, "\n"]},
+                                "signs": {"$last": "$$m"},
                             },
                         }
                     },
@@ -53,43 +55,6 @@ class CorpusSignMatcher:
                     "manuscriptId": "$manuscriptWithSigns.manuscriptId",
                     "signs": "$manuscriptWithSigns.signs",
                     "lines": True,
-                }
-            },
-        ]
-
-    def _create_sign_line_ngrams(self) -> List[Dict]:
-        return [
-            {
-                "$addFields": {
-                    "ngram": ngrams("$signs", self._pattern_length),
-                }
-            },
-        ]
-
-    def _match_single_line(self) -> List[Dict]:
-        return [
-            {
-                "$unwind": {
-                    "path": "$signs",
-                    "includeArrayIndex": "signLineIndex",
-                }
-            },
-            {"$match": {"signs": {"$regex": self.pattern[0]}}},
-        ]
-
-    def _match_multiline(self) -> List[Dict]:
-        return [
-            *self._create_sign_line_ngrams(),
-            {
-                "$unwind": {
-                    "path": "$ngram",
-                    "includeArrayIndex": "signLineIndex",
-                }
-            },
-            {
-                "$match": {
-                    f"ngram.{i}": {"$regex": line_pattern}
-                    for i, line_pattern in enumerate(self.pattern)
                 }
             },
         ]
@@ -246,11 +211,8 @@ class CorpusSignMatcher:
     def build_pipeline(self, count_matches_per_item=True) -> List[Dict]:
         return [
             *self._merge_manuscripts_and_signs(),
-            *(
-                self._match_multiline()
-                if self._is_multiline
-                else self._match_single_line()
-            ),
+            {"$set": {"signLineIndex": matching_starts(self.pattern, "$signs")}},
+            {"$unwind": "$signLineIndex"},
             *self._merge_manuscripts_to_include(),
             *(
                 [

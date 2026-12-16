@@ -1,6 +1,7 @@
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, cast
 from pymongo.collation import Collation
 
+from ebl.common.query.sign_positions import matching_stream
 from ebl.common.query.aggregation_matchers import match_all, text_id_pairs
 from ebl.common.query.query_result import CorpusQueryResult
 from ebl.common.query.query_schemas import CorpusQueryResultSchema
@@ -45,7 +46,7 @@ class MongoTextRepositoryQuery(MongoTextRepositoryQueryFragment):
         self, query: TransliterationQuery, pagination_index: int
     ) -> Tuple[Sequence[Chapter], int]:
         LIMIT = 30
-        mongo_query = {"signs": {"$regex": query.regexp}}
+        mongo_query = matching_stream(query.lines)
         cursor = self._chapters.aggregate(
             [
                 {"$match": mongo_query},
