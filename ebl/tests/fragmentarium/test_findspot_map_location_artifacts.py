@@ -70,9 +70,15 @@ def test_preview_serializes_a_multi_polygon_emar_mapping(context: Context) -> No
     result = preview_location(preview_client(context, MAP_DATA_DIR), 5104)
 
     assert result.status == falcon.HTTP_OK
-    assert result.json["polygonIds"] == mapping["polygonIds"]
-    assert result.json["siteId"] == "EMAR"
-    assert result.json["matchMethod"] == "curated"
+    assert result.json == {
+        **mapping,
+        "siteId": "EMAR",
+        "siteName": "Emar",
+        "sector": None,
+        "area": None,
+        "building": None,
+        "room": None,
+    }
 
 
 @pytest.mark.parametrize(
