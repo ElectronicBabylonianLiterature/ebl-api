@@ -34,6 +34,8 @@ class MediaRepresentationDto:
 @attr.s(auto_attribs=True, frozen=True)
 class MediaReferenceDto:
     id: str
+    pages: Optional[str] = None
+    notes: Optional[str] = None
 
 
 def _read_only_thumbnails(
@@ -106,7 +108,9 @@ class FragmentMediaItemDto:
             caption=media.caption,
             attribution=media.attribution,
             references=tuple(
-                MediaReferenceDto(reference.bibliography_id)
+                MediaReferenceDto(
+                    reference.bibliography_id, reference.pages, reference.notes
+                )
                 for reference in media.references
             ),
             representations=MediaRepresentationsDto(

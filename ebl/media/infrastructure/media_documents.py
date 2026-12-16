@@ -12,13 +12,16 @@ from ebl.media.application.media_storage_identity import (
     StoredRepresentationHandle,
     StoredRepresentationRole,
 )
+from ebl.media.infrastructure.media_reference_documents import (
+    load_references,
+    references_document,
+)
 from ebl.media.domain import (
     Media,
     MediaAssociation,
     MediaChecksum,
     MediaId,
     MediaImportSource,
-    MediaReference,
     MediaRepresentation,
     MediaRepresentations,
     MediaType,
@@ -101,7 +104,7 @@ def stored_document(stored: StoredMedia) -> dict:
             for association in media.associations
         ],
         "projects": [project.name for project in media.projects],
-        "references": [reference.bibliography_id for reference in media.references],
+        **references_document(media.references),
         "authorizedScopes": [str(scope) for scope in media.authorized_scopes],
         "caption": media.caption,
         "attribution": media.attribution,
@@ -170,9 +173,7 @@ def load_stored(document: dict) -> StoredMedia:
             for association in document["associations"]
         ),
         projects=tuple(ResearchProject[project] for project in document["projects"]),
-        references=tuple(
-            MediaReference(reference) for reference in document["references"]
-        ),
+        references=load_references(document),
         authorized_scopes=_load_scopes(document),
         caption=document["caption"],
         attribution=document["attribution"],

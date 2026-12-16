@@ -141,6 +141,12 @@ class MediaAssociation:
 @attr.s(auto_attribs=True, frozen=True)
 class MediaReference:
     bibliography_id: str = attr.ib(validator=not_blank)
+    pages: Optional[str] = attr.ib(
+        default=None, kw_only=True, validator=attr.validators.optional(not_blank)
+    )
+    notes: Optional[str] = attr.ib(
+        default=None, kw_only=True, validator=attr.validators.optional(not_blank)
+    )
 
 
 @attr.s(auto_attribs=True, frozen=True)
