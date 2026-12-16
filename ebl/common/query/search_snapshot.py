@@ -4,7 +4,7 @@ import logging
 import os
 from threading import Lock, Thread
 from contextlib import suppress
-from time import monotonic
+from time import monotonic, sleep
 from typing import Callable
 
 from pymongo import ReadPreference
@@ -38,10 +38,24 @@ class SearchSnapshot:
         hello = self._source.database.command("hello")
         if not hello.get("isWritablePrimary") or not hello.get("setName"):
             return None
-        write = hello["lastWrite"]
-        if write["opTime"] != write["majorityOpTime"]:
-            return None
-        return hello["topologyVersion"]["processId"], hello["electionId"]
+        identity = hello["topologyVersion"]["processId"], hello["electionId"]
+        # Wait for the write observed at entry, even if unrelated collections
+        # keep advancing the replica's latest timestamp. Never chase a moving
+        # target or consult a stream before that write is majority visible.
+        target = hello["lastWrite"]["opTime"]["ts"]
+        deadline = monotonic() + 0.1
+        while hello["lastWrite"]["majorityOpTime"]["ts"] < target:
+            if monotonic() >= deadline:
+                return None
+            sleep(0.005)
+            hello = self._source.database.command("hello")
+            if (
+                not hello.get("isWritablePrimary")
+                or (hello["topologyVersion"]["processId"], hello["electionId"])
+                != identity
+            ):
+                return None
+        return identity
 
     def _current(self) -> bool:
         # Watch the whole source, including edits that change only permissions
@@ -68,6 +82,9 @@ class SearchSnapshot:
                 return
             source = self._source.with_options(read_concern=ReadConcern("majority"))
             self._changes = source.watch(max_await_time_ms=1)
+            # Include writes immediately before the stream opened in our scan.
+            if self._primary() != self._identity:
+                return
             index = self._build(source)
             with self._lock:
                 if self._current():

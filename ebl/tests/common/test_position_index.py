@@ -144,6 +144,30 @@ def test_exact_pages_and_manuscript_boundaries(database):
                 assert actual == expected
 
 
+def test_majority_check_waits_for_observed_write_only():
+    from pymongo import ReadPreference
+
+    source = Mock(read_preference=ReadPreference.PRIMARY)
+    snapshot = SearchSnapshot(source, build_fragment_index)
+
+    def hello(latest, committed, election=1):
+        return {
+            "isWritablePrimary": True,
+            "setName": "replica",
+            "topologyVersion": {"processId": "server"},
+            "electionId": election,
+            "lastWrite": {
+                "opTime": {"ts": latest},
+                "majorityOpTime": {"ts": committed},
+            },
+        }
+
+    source.database.command.side_effect = [hello(20, 19), hello(21, 20)]
+    assert snapshot._primary() == ("server", 1)
+    source.database.command.side_effect = [hello(20, 19), hello(21, 20, election=2)]
+    assert snapshot._primary() is None
+
+
 def test_snapshot_invalidates_on_external_change(database, monkeypatch):
     if not database.command("hello").get("setName"):
         pytest.skip("Change streams require a replica set")
