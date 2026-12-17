@@ -4,6 +4,7 @@ import pytest
 from pymongo.database import Database
 
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
+from ebl.fragmentarium.application.fragment_fields_schemas import NotesSchema
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
     MongoFragmentRepository,
 )
@@ -17,6 +18,7 @@ from ebl.tests.io.sparse_token_migration_fixtures import (
     full_chapter_document,
     full_fragment_document,
     insert_full_documents,
+    markup_document,
     stored_chapter,
     stored_fragment,
 )
@@ -145,6 +147,27 @@ def test_apply_splits_legacy_names(
     migrate(database, apply=True)
 
     assert stored_fragment(database)["text"] == sparse_tokens(full["text"])
+
+
+def test_apply_splits_legacy_names_in_notes_and_introduction(
+    database: Database,
+    seeded_provenance_service: ProvenanceService,
+    fragment_repository: MongoFragmentRepository,
+) -> None:
+    full = full_fragment_document(FRAGMENT, seeded_provenance_service)
+    markup = markup_document()
+    legacy = legacy_shape(markup)
+    database.fragments.insert_one({**full, "notes": legacy, "introduction": legacy})
+
+    [report] = migrate(database, apply=True)
+
+    stored = stored_fragment(database)
+    assert report.changed == 1
+    assert stored["notes"] == sparse_tokens(markup)
+    assert stored["introduction"] == sparse_tokens(markup)
+    fragment = fragment_repository.query_by_museum_number(FRAGMENT.number)
+    assert fragment.notes == NotesSchema().load(markup)
+    assert fragment.introduction.parts == fragment.notes.parts
 
 
 def test_a_fragment_without_text_is_left_alone(

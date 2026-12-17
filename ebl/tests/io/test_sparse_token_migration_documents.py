@@ -19,6 +19,11 @@ from ebl.io.sparse_tokens.token_keys import (
     is_token,
     needs_sparse_rewrite,
 )
+from ebl.tests.fragmentarium.stored_line_shapes import legacy_shape
+from ebl.tests.io.sparse_token_migration_fixtures import markup_document
+from ebl.transliteration.application.storage_serialization import (
+    storage_serialization,
+)
 from ebl.transliteration.application.text_schema import TextSchema
 from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
 
@@ -204,3 +209,44 @@ def test_a_sparse_document_is_not_loaded() -> None:
 
     assert rewrite_document(token_fields, {"_id": 1, "text": [SPARSE_READING]}) is None
     assert loaded == []
+
+
+def test_legacy_names_in_notes_and_introduction_are_split() -> None:
+    legacy = legacy_shape(markup_document())
+    document = {"_id": "X.9", "notes": legacy, "introduction": legacy}
+
+    rewrite = rewrite_document(fragment_token_fields(), document)
+
+    assert rewrite is not None
+    assert (rewrite.lossless, rewrite.dropped_keys) == (True, frozenset())
+    assert set(rewrite.fields) == {"notes", "introduction"}
+    assert not needs_sparse_rewrite(rewrite.fields)
+
+
+def test_a_fragment_with_only_an_introduction_is_rewritten() -> None:
+    document = {"_id": "X.9", "introduction": legacy_shape(markup_document())}
+
+    rewrite = rewrite_document(fragment_token_fields(), document)
+
+    assert rewrite is not None
+    assert set(rewrite.fields) == {"introduction"}
+
+
+def test_only_the_fields_that_change_are_rewritten() -> None:
+    with storage_serialization():
+        text = TextSchema().dump(parse_atf_lark("1. ku"))
+    document = {"_id": "X.9", "text": text, "notes": legacy_shape(markup_document())}
+
+    rewrite = rewrite_document(fragment_token_fields(), document)
+
+    assert rewrite is not None
+    assert set(rewrite.fields) == {"notes"}
+
+
+def test_sparse_markup_is_not_rewritten() -> None:
+    with storage_serialization():
+        rewritten = fragment_token_fields().dump(
+            fragment_token_fields().load({"notes": markup_document()})
+        )
+
+    assert rewrite_document(fragment_token_fields(), {"_id": 1, **rewritten}) is None
