@@ -57,12 +57,13 @@ def test_an_ambiguous_commit_keeps_representations_of_a_later_visible_record(
     seed(media_database)
     create = MongoMediaRepository.create
     find_stored_by_id = MongoMediaRepository.find_stored_by_id
-    lookups_before_visible = [1]
+    lookups_before_visible: list[int] = []
 
     def commit_then_lose_outcome(
         self: MongoMediaRepository, media: StoredMedia
     ) -> MediaId:
         create(self, media)
+        lookups_before_visible.append(1)
         raise OperationFailure(
             "commit outcome unknown",
             details={"errorLabels": ["UnknownTransactionCommitResult"]},
