@@ -16,6 +16,7 @@ from pymongo.read_concern import ReadConcern
 from ebl.common.query.position_index import PositionIndex
 
 logger = logging.getLogger(__name__)
+MAJORITY_WAIT_SECONDS = 0.1
 
 
 class SearchSnapshot:
@@ -55,7 +56,7 @@ class SearchSnapshot:
         # keep advancing the replica's latest timestamp. Never chase a moving
         # target or consult a stream before that write is majority visible.
         target = hello["lastWrite"]["opTime"]["ts"]
-        deadline = monotonic() + 0.1
+        deadline = monotonic() + MAJORITY_WAIT_SECONDS
         while hello["lastWrite"]["majorityOpTime"]["ts"] < target:
             if monotonic() >= deadline:
                 return None

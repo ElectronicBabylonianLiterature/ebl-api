@@ -4,7 +4,6 @@ from time import monotonic, sleep
 from unittest.mock import Mock
 
 import pytest
-from pymongo.write_concern import WriteConcern
 
 from ebl.common.query.search_snapshot import SearchSnapshot
 from ebl.corpus.infrastructure.corpus_search_aggregations import CorpusPatternMatcher
@@ -33,11 +32,8 @@ def wait_for_index(snapshot):
     raise AssertionError("Background search index did not warm")
 
 
-def test_two_workers_follow_edits_and_visibility_changes(database, monkeypatch):
-    if not database.command("hello").get("setName"):
-        pytest.skip("Change streams require a replica set")
-    monkeypatch.setenv("EBL_SEARCH_SNAPSHOTS", "1")
-    source = database.fragments.with_options(write_concern=WriteConcern("majority"))
+def test_two_workers_follow_edits_and_visibility_changes(replica):
+    source = replica.fragments
     source.insert_many(
         [
             {
@@ -50,7 +46,7 @@ def test_two_workers_follow_edits_and_visibility_changes(database, monkeypatch):
             for i, signs in enumerate(["A", "B", "A"])
         ]
     )
-    workers = [MongoFragmentRepository(database, Mock())._positions for _ in range(2)]
+    workers = [MongoFragmentRepository(replica, Mock())._positions for _ in range(2)]
 
     def page(index):
         return fragment_page(index, PATTERN, {"limit": 1, "offset": 1})

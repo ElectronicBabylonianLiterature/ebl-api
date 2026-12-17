@@ -2,7 +2,6 @@ from random import Random
 from unittest.mock import Mock
 
 import pytest
-from pymongo.write_concern import WriteConcern
 
 from ebl.common.query.position_index import PositionIndex, indexed_pattern
 from ebl.common.query.search_snapshot import SearchSnapshot
@@ -145,7 +144,7 @@ def test_exact_pages_and_manuscript_boundaries(database):
                 assert actual == expected
 
 
-def test_majority_check_waits_for_observed_write_only():
+def test_majority_check_waits_for_observed_write_only(monkeypatch):
     from pymongo import ReadPreference
 
     source = Mock(read_preference=ReadPreference.PRIMARY)
@@ -163,24 +162,25 @@ def test_majority_check_waits_for_observed_write_only():
             },
         }
 
+    clock = Mock(return_value=0)
+    monkeypatch.setattr("ebl.common.query.search_snapshot.monotonic", clock)
+    monkeypatch.setattr("ebl.common.query.search_snapshot.sleep", Mock())
     source.database.command.side_effect = [hello(20, 19), hello(21, 20)]
     assert snapshot._primary() == ("server", 1)
     source.database.command.side_effect = [hello(20, 19), hello(21, 20, election=2)]
     assert snapshot._primary() is None
+    # Stop waiting when replication lags beyond the production request budget.
+    clock.side_effect = [0, 0.1]
+    source.database.command.side_effect = [hello(20, 19)]
+    assert snapshot._primary() is None
 
 
-def test_snapshot_invalidates_on_external_change(database, monkeypatch):
-    if not database.command("hello").get("setName"):
-        pytest.skip("Change streams require a replica set")
-    monkeypatch.setenv("EBL_SEARCH_SNAPSHOTS", "1")
-    source = database.fragments.with_options(write_concern=WriteConcern("majority"))
+def test_snapshot_invalidates_on_external_change(replica, monkeypatch):
+    source = replica.fragments
     source.insert_one(
         {"_id": "X.1", "signs": "A", "text": {"lines": [{"type": "TextLine"}]}}
     )
     snapshot = SearchSnapshot(source, build_fragment_index)
-    # Isolate change-stream invalidation from the replica lag gate tested
-    # above. All writes here have majority acknowledgement before the check.
-    monkeypatch.setattr(snapshot, "_primary", lambda: ("server", 1))
     monkeypatch.setattr("ebl.common.query.search_snapshot.Thread", Mock())
     for change in (
         lambda: source.update_one({}, {"$set": {"authorizedScopes": ["private"]}}),

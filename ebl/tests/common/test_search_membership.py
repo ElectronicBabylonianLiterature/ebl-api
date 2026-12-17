@@ -1,7 +1,6 @@
 from unittest.mock import Mock
 
 import pytest
-from pymongo.write_concern import WriteConcern
 
 import ebl.app
 from ebl.common.query.search_snapshot import SearchSnapshot
@@ -38,14 +37,6 @@ def test_warm_only_in_serving_workers(bootstrap_environment, monkeypatch, enable
             call.kwargs["target"].__self__._source.name
             for call in thread.call_args_list
         } == {"fragments", "chapters"}
-
-
-@pytest.fixture
-def replica(database, monkeypatch):
-    if not database.command("hello").get("setName"):
-        pytest.skip("Change streams require a replica set")
-    monkeypatch.setenv("EBL_SEARCH_SNAPSHOTS", "1")
-    return database.with_options(write_concern=WriteConcern("majority"))
 
 
 def fragment(key, rank, period=1, signs="A", private=False):
