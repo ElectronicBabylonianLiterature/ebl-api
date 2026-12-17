@@ -28,6 +28,7 @@ class TokenFields:
     whole_document: bool
     fields_may_be_missing: bool
     guard_fields: Sequence[str] = ()
+    guard_written_fields: bool = False
 
 
 class MissingFields(ValueError):
@@ -52,7 +53,7 @@ def load_fragment_fields(document: Mapping[str, Any]) -> object:
     return {
         key: schema().load(document[key])
         for key, schema in FRAGMENT_FIELD_SCHEMAS.items()
-        if key in document
+        if document.get(key) is not None
     }
 
 
@@ -77,6 +78,7 @@ def fragment_token_fields() -> TokenFields:
         dump=dump_fragment_fields,
         whole_document=False,
         fields_may_be_missing=True,
+        guard_written_fields=True,
     )
 
 
