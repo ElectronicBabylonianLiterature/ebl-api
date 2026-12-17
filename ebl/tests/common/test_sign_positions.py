@@ -58,6 +58,11 @@ def test_sign_language_agrees_with_independent_positions(database):
     cases = [
         ((A,), lambda a, b, n: bool(a)),
         ((A, B), lambda a, b, n: any(i + 1 in b for i in a)),
+        ((Step("sign", "ABZ366/ABZ543"),), lambda a, b, n: False),
+        (
+            (Step("begin"), Step("sign", "ABZ366/ABZ543"), Step("or"), A, Step("end")),
+            lambda a, b, n: bool(a),
+        ),
         ((A, ANY, B), lambda a, b, n: any(i + 2 in b for i in a)),
         ((A, PLUS, B), lambda a, b, n: any(j > i + 1 for i in a for j in b)),
         ((PLUS, A), lambda a, b, n: any(i > 0 for i in a)),

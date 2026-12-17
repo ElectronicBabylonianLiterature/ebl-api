@@ -55,6 +55,7 @@ def test_sign_matcher_prefilters_fragments_before_mapping_lines() -> None:
     assert "$match" in pipeline[0]
     assert _contains_key(pipeline[0], "$indexOfBytes")
     assert "starts" in pipeline[1]["$project"]
+    assert not _contains_key(pipeline, "$concatArrays")
     assert not _contains_key(pipeline, "$unwind")
     assert not _contains_key(pipeline, "$regex")
 

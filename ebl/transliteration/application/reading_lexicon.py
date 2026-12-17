@@ -13,16 +13,25 @@ _READING = re.compile(r"([aāâbdeēêfgĝhiīîyklmnpqrsṣštṭuūûwzḫ]+)(
 _DIGITS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 
 
-def compile_readings(repository: SignRepository, query: str) -> dict[str, Step]:
+def _plain_readings(segment: str) -> dict[tuple[str, int], str]:
+    # The compiler can only skip parsing a complete literal. If one word
+    # requires ATF (e.g. "ma/ti šu"), do not look up its neighbours twice.
     requested = {}
-    for word in re.split(r"[\s?*\[\]|]+", query):
+    for word in segment.strip(" -.\t").split(" "):
         match = _READING.fullmatch(word)
         if not match:
-            continue
+            return {}
         base, digits = match.groups()
         if len(digits) > 3 or digits.startswith("₀") or digits == "₁":
-            continue
+            return {}
         requested[base, int(digits.translate(_DIGITS) or "1")] = word
+    return requested
+
+
+def compile_readings(repository: SignRepository, query: str) -> dict[str, Step]:
+    requested = {}
+    for segment in re.split(r"[\r\n?*\[\]|]+", query):
+        requested.update(_plain_readings(segment))
     if not requested:
         return {}
 

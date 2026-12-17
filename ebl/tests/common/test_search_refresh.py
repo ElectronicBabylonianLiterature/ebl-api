@@ -30,7 +30,7 @@ def wait_for_index(snapshot):
         if index is not None:
             return index
         sleep(0.01)
-    pytest.fail("Background search index did not warm")
+    raise AssertionError("Background search index did not warm")
 
 
 def test_two_workers_follow_edits_and_visibility_changes(database, monkeypatch):

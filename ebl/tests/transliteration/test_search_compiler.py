@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import falcon
 import pytest
 
@@ -5,6 +7,7 @@ from ebl.transliteration.application.signs_visitor import SignsVisitor
 from ebl.transliteration.application.transliteration_query_factory import (
     TransliterationQueryFactory,
 )
+from ebl.transliteration.domain.atf import Joiner
 from ebl.transliteration.domain.atf_parsers.lark_parser import parse_line
 from ebl.transliteration.domain.sign import Sign, SignName, Value
 
@@ -25,7 +28,7 @@ def compiler(sign_repository):
         "[ma |U.BA|]",
         "[|U.BA| ma]",
         "|GA₂#*+BAD!?|",
-        "ma-|GA₂#*+BAD!?|",
+        *(f"ma{joiner.value}|GA₂#*+BAD!?|" for joiner in Joiner),
     ],
 )
 def test_compound_literals_follow_atf(compiler, sign_repository, text):
@@ -55,6 +58,27 @@ def test_compound_literals_follow_atf(compiler, sign_repository, text):
 def test_compounds_and_choices_remain_distinct(compiler, text, expected):
     query = compiler.create(text)
     assert query.match("MA BA\nTI\nTA\nU BA") == [(i, i) for i in expected]
+
+
+def test_variant_is_not_a_literal_reading(compiler, sign_repository):
+    for word, subscript in (("a", 1), ("e", 2), ("kid", 1), ("mah", 1), ("ur", 1)):
+        sign_repository.create(
+            Sign(SignName(word.upper()), values=(Value(word, subscript),))
+        )
+    stream = "A E/KID MAH UR"
+    for term in ("e₂", "kid", "[e₂|kid]", "[e₂/kid|kid]"):
+        assert compiler.create(f"a {term} mah ur").match(stream) == [(0, 0)]
+    assert compiler.create("a e₂/kid mah ur").match(stream) == []
+
+
+def test_mixed_literal_skips_redundant_batch(compiler, sign_repository, monkeypatch):
+    lookup = Mock(wraps=sign_repository.find_many)
+    monkeypatch.setattr(sign_repository, "find_many", lookup)
+    compiler.create("ma/ti ta")
+    lookup.assert_not_called()
+    query = compiler.create("ma/ti ta\nba")
+    lookup.assert_called_once()
+    assert set(query.readings) == {"ba"}
 
 
 @pytest.mark.parametrize("index", ["1", 1.5, None])

@@ -214,10 +214,12 @@ class PositionIndex:
                 if self._changes.get(key, self) is part:
                     yield self.order[key], part, part.documents[i], rows
 
+    def iter_locations(self, starts: list[int], width: int) -> Iterator:
+        for row in starts:
+            for i in range(width):
+                location = self.locations[row + i]
+                if location is not None:
+                    yield location
+
     def expand(self, starts: list[int], width: int) -> list:
-        return [
-            self.locations[row + i]
-            for row in starts
-            for i in range(width)
-            if self.locations[row + i] is not None
-        ]
+        return list(self.iter_locations(starts, width))

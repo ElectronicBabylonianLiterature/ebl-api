@@ -84,9 +84,22 @@ def _positions(pattern: LinePattern) -> dict:
         "or": {"at": "$$value.start", "start": "$$value.start", "ends": joined},
         "end": {"at": joined},
     }
+    program = []
+    for step in pattern:
+        if step.is_variant:
+            # Only this alternative fails. A following "or" can still
+            # resume from the positions at the start of the choice.
+            branches["never"] = {
+                "at": [],
+                "start": "$$value.start",
+                "ends": "$$value.ends",
+            }
+            program.append({"op": "never"})
+        else:
+            program.append(step._asdict())
     return {
         "$reduce": {
-            "input": {"$literal": [s._asdict() for s in pattern]},
+            "input": {"$literal": program},
             "initialValue": {"at": {"$range": [0, "$$length"]}},
             "in": {
                 "$switch": {
@@ -106,11 +119,14 @@ def _positions(pattern: LinePattern) -> dict:
 
 
 def _matches(pattern: LinePattern, line: dict) -> dict:
-    if not pattern:
+    if not pattern or (
+        not any(step.op == "begin" for step in pattern)
+        and any(step.is_variant for step in pattern)
+    ):
         return {"$literal": False}
     if len(pattern) == 1 and pattern[0].op == "sign":
         separated = {"$replaceAll": {"input": line, "find": " ", "replacement": "/"}}
-        # For a literal slash query, retain sign boundaries between positions.
+        # A slash inside a compound must stay within one position.
         if "/" not in pattern[0].text:
             return _reading(
                 {"$concat": ["/", separated, "/"]}, {"$literal": pattern[0].text}

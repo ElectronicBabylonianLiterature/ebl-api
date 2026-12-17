@@ -78,30 +78,34 @@ def build_corpus_index(source: Collection, keys: list | None = None) -> Position
 def corpus_page(
     index: PositionIndex, lines: tuple[LinePattern, ...], query: dict
 ) -> dict:
-    # Matches across manuscripts collapse to distinct (line, variant) pairs.
-    hits = [
-        (order, set(part.expand(rows, len(lines))), document)
-        for order, part, document, rows in index.matching_documents(lines)
-    ]
-    hits = [hit for hit in hits if hit[1]]
-    hits.sort(key=lambda hit: (-len(hit[1]), hit[0]))
+    # Deduplicate across manuscripts one chapter at a time. Keep only the
+    # starts for ranking, then materialize ordered pairs for the page.
+    width = len(lines)
+    hits = []
+    total = 0
+    for order, part, document, rows in index.matching_documents(lines):
+        count = len(set(part.iter_locations(rows, width)))
+        if count:
+            total += count
+            hits.append((count, order, part, document, rows))
+    hits.sort(key=lambda hit: (-hit[0], hit[1]))
     offset = query.get("offset", 0)
     end = offset + query["limit"]
     items = []
-    for _, pairs, document in hits[offset:end]:
-        ordered = sorted(pairs)
+    for count, _, part, document, rows in hits[offset:end]:
+        ordered = sorted(set(part.iter_locations(rows, width)))
         items.append(
             {
                 **document,
                 "lines": [p[0] for p in ordered],
                 "variants": [p[1] for p in ordered],
-                "matchCount": len(pairs),
+                "matchCount": count,
             }
         )
     return {
         "items": items,
         "totalChapters": len(hits),
-        "matchCountTotal": sum(len(pairs) for _, pairs, _ in hits),
+        "matchCountTotal": total,
         "isMatchCountTotalExact": True,
         "hasNextPage": end < len(hits),
     }

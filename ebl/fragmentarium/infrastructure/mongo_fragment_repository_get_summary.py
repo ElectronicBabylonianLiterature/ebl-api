@@ -5,7 +5,7 @@ from ebl.fragmentarium.infrastructure.queries import match_user_scopes
 from ebl.fragmentarium.infrastructure.fragment_sign_matcher import (
     source_revision,
 )
-from ebl.errors import NotFoundError
+from ebl.errors import ConflictError, NotFoundError
 from ebl.fragmentarium.infrastructure.fragment_preview_projection import (
     preview_lines_projection,
 )
@@ -67,7 +67,7 @@ def load_query_result(cursor: Iterator) -> QueryResult:
     )
 
 
-class FragmentPageChanged(NotFoundError):
+class FragmentPageChanged(ConflictError):
     """A selected fragment changed or became inaccessible before hydration."""
 
 
@@ -181,7 +181,9 @@ class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
             != fragments_by_id[item["_id"]].get("sourceRevision")
             for item in items
         ):
-            raise FragmentPageChanged("Fragment summary data changed during search.")
+            raise FragmentPageChanged(
+                "Search results changed. Please retry the search."
+            )
         schema = (
             TextLineSchema()
             if any(item.get("matchingLines") for item in items)

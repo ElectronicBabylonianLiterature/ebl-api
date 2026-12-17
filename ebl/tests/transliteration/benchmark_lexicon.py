@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 import json
+from math import ceil
 import os
 from pathlib import Path
 import random
@@ -56,7 +57,7 @@ EXPECTED = {
     "ma ma ma": ((182, 182), (24, 24)),
     "ma šu\nba": ((545, 545), (48, 108)),
     "ma-ta": ((182, 182), (24, 24)),
-    "ma/ti šu": ((182, 182), (24, 24)),
+    "ma/ti šu": ((0, 0), (0, 0)),
     "mu ta ma": ((181, 181), (24, 24)),
     "na na na": ((182, 182), (24, 24)),
     "ti ba na": ((182, 182), (24, 24)),
@@ -205,7 +206,9 @@ def _signs(database: Database) -> TrialLexicon:
             for row in json.loads(path.read_text(encoding="utf-8"))
         ]
     )
-    database.signs.create_index([("values.value", 1), ("values.subIndex", 1)])
+    if os.environ.get("LEXICON_CREATE_INDEX") == "1":
+        database.signs.create_index([("values.value", 1), ("values.subIndex", 1)])
+    print("Sign indexes:", database.signs.index_information())
     return TrialLexicon(database)
 
 
@@ -225,6 +228,7 @@ def test_lexicon_api(database, client, guest_client, monkeypatch):
     ]
     engines = {
         "positional": (Factory(repo), parse_literal),
+        "production": (Factory(repo, use_lexicon=True), parse_literal),
         "lookup": (Factory(lexicon), parse_literal),
         "compiled": (Factory(lexicon), lexicon.compile_literal),
     }
@@ -269,9 +273,12 @@ def test_lexicon_api(database, client, guest_client, monkeypatch):
                     version,
                 )
                 if iteration:
-                    timings[path, version].append(duration)
+                    family = "wildcard" if query in ("*", "?") else "other"
+                    timings[path, version, family].append(duration)
         print(f"Finished round {iteration} (round 0 is warm-up)")
-    for (path, version), samples in sorted(timings.items()):
+    for (path, version, family), samples in sorted(timings.items()):
+        p95 = sorted(samples)[ceil(len(samples) * 0.95) - 1]
         print(
-            f"{path} {version} median {median(samples):.2f} ms across {len(samples)} requests"
+            f"{path} {version} {family} p50 {median(samples):.2f} ms "
+            f"p95 {p95:.2f} ms across {len(samples)} requests"
         )

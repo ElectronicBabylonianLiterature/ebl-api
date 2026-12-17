@@ -5,6 +5,7 @@ This release replaces sign matching for Library, Corpus, the chapter list and pa
 ## Match rules
 
 - A reading resolves through the sign list. A sign repeated on a single line counts once for a single-line search. Slash readings share one position, including when a second sign follows. The match for `kur ma` can therefore start at `kur/ma ma`.
+- Search for a single reading or use a bracket choice. For example, `a e₂ mah ur`, `a kid mah ur` and `a [e₂|kid] mah ur` all match stored `a E₂/KID mah ur`. The literal query `a e₂/kid mah ur` has no match. A slash inside a compound grapheme retains its ATF meaning.
 - `?` consumes one position and `*` consumes one or more positions. Both stay on their line. `[a|b c]` chooses between sequences of different lengths. Empty branches and nested choices are invalid.
 - Recognized compound graphemes keep internal ATF flags. In `[ma |U.BA| ta]` the restored signs form a sequence. For compatibility, `[ma |ti| ta]` with a plain reading between two nonempty branches remains a three-way choice. Supply one transliteration parameter per request.
 - Multiple query lines must match consecutive sign lines in one stream. Summary counts include overlapping starts. Detail views display non-overlapping passages. Corpus deduplicates matching line and variant pairs across manuscripts.
@@ -33,9 +34,9 @@ Set `EBL_SEARCH_SNAPSHOTS=1` on an isolated worker to evaluate the additional in
 - Only paginated exact transliteration searches qualify. Guest Library pages recheck access during hydration. Scoped Library searches, combined lemma or metadata filters, complex canonical terms with embedded delimiters and page-only counts continue through MongoDB. The guarded Library pipeline uses first-line postings for eligible multi-sign queries and verifies each complete window.
 - Both paths preserve the API fields and exact total counts. Unset the variable and restart workers to disable the memory indexes independently of the storage migration below.
 
-## Reproducing the original lexicon experiment
+## Comparing the production compiler and lexicon experiments
 
-The [opt-in benchmark](../ebl/tests/transliteration/benchmark_lexicon.py) compares the original compiler with fixed-snapshot experiments. For the integrated implementation also run `python -m pytest ebl/tests/common/test_position_index.py ebl/tests/fragmentarium/test_search_preparation.py`.
+The [opt-in benchmark](../ebl/tests/transliteration/benchmark_lexicon.py) compares the parser, the production per-request lookup, a fixed sign cache and a precompiled experimental lexicon. Leave `EBL_SEARCH_SNAPSHOTS` unset to measure the MongoDB path. Record the sign indexes printed by the benchmark and compare them with the deployment. Set `LEXICON_CREATE_INDEX=1` for a separate run with the compound reading index on the disposable database.
 
 Use the project's isolated pytest MongoDB setup, with no development or production connection. Run the benchmark serially from the repository root.
 
@@ -43,7 +44,7 @@ Use the project's isolated pytest MongoDB setup, with no development or producti
 python -m pytest -q -s ebl/tests/transliteration/benchmark_lexicon.py
 ```
 
-Set `LEXICON_ROUNDS=0` for the correctness pass alone. The default adds five measured rounds after warm-up. Each round runs 31 inputs on both routes with positional matching alone, cached sign lookups, and precompiled readings. Each version must agree on full responses and independently enumerated totals. The fixtures include 1,536 fragments, 81 restricted records and 96 chapters with two manuscripts each. The timing includes API serialization and excludes startup, browser rendering and network latency.
+Set `LEXICON_ROUNDS=0` for the correctness pass alone. The default adds five measured rounds after warm-up. Each round runs 31 inputs on both routes with each compiler. Each version must agree on full responses and independently enumerated totals. The fixtures include 1,536 fragments, 81 restricted records and 96 chapters with two manuscripts each. The benchmark reports p50 and nearest-rank p95 separately for wildcard-only inputs and other queries. The timing includes API serialization and excludes startup, browser rendering and network latency. Increase the number of rounds for tail latency comparisons and repeat with representative data before drawing deployment conclusions.
 
 ## One coordinated deployment
 

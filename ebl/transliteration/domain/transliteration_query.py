@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Mapping, NamedTuple, Sequence
 
 from ebl.errors import DataError
+from ebl.transliteration.domain.atf import Joiner
 from ebl.transliteration.domain.atf_parsers.lark_parser import (
     parse_compound_grapheme,
     parse_line,
@@ -18,6 +19,14 @@ from ebl.transliteration.domain.tokens import (
 class Step(NamedTuple):
     op: str
     text: str = ""
+
+    @property
+    def is_variant(self) -> bool:
+        # A stored variant lists several readings at one position. It is
+        # not itself a reading. Slashes inside |compound| belong to ATF.
+        return "/" in self.text and any(
+            "/" in part for part in self.text.split("|")[::2]
+        )
 
 
 LinePattern = tuple[Step, ...]
@@ -46,9 +55,12 @@ def _literal(text: str, visitor: SignsCollectingVisitor) -> LinePattern:
     return tuple(Step("sign", sign) for sign in visitor.result_string)
 
 
+_COMPOUND_PREFIXES = {joiner.value for joiner in Joiner} | set(" \t–/({}[<⸢⌈")
+
+
 def _compound_end(text: str, opening: int, start: int) -> int | None:
     # A pipe immediately after a reading separates choices, as in [a|b|c].
-    if opening > start and text[opening - 1] not in " \t-./({[<⸢⌈":
+    if opening > start and text[opening - 1] not in _COMPOUND_PREFIXES:
         return None
     closing = text.find("|", opening + 1)
     if closing <= opening + 1:
@@ -159,6 +171,8 @@ def matches_line(program: LinePattern, line: str) -> bool:
             positions = start
         elif step.op == "end":
             positions = union | positions
+        elif step.is_variant:
+            positions = set()
         elif step.op == "plus":
             positions = set(
                 range(min(positions, default=len(tokens)) + 1, len(tokens) + 1)

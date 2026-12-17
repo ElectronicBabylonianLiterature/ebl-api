@@ -1,5 +1,6 @@
 from unittest.mock import Mock
 
+import falcon
 import pytest
 from bson.code import Code
 
@@ -90,6 +91,20 @@ def test_repeated_scope_changes_fail_closed_after_one_retry(
     with pytest.raises(FragmentPageChanged):
         fragment_repository.query({"limit": 1})
     assert missing.call_count == 2
+
+
+def test_repeated_page_conflicts_return_retryable_error(
+    client, fragment_repository, monkeypatch
+):
+    fragment_repository.create(
+        TransliteratedFragmentFactory.build(authorized_scopes=())
+    )
+    monkeypatch.setattr(
+        fragment_repository, "_find_fragment_query_summary_data", Mock(return_value={})
+    )
+    response = client.simulate_get("/fragments/query", params={"limit": "1"})
+    assert response.status == falcon.HTTP_CONFLICT
+    assert "retry" in response.json["description"]
 
 
 def test_fragment_index_and_mongo_agree_on_malformed_streams_and_line_tags(database):

@@ -107,6 +107,28 @@ class SignMatcher:
             }
         }
         width = len(self.pattern)
+        if width == 1:
+            # Map hits directly. Repeatedly concatenating one-element
+            # slices would copy the entire prefix for every matching line.
+            mapped = {
+                "$filter": {
+                    "input": "$starts",
+                    "as": "n",
+                    "cond": {"$lt": ["$$n", {"$size": "$$indices"}]},
+                }
+            }
+            return {
+                "$let": {
+                    "vars": {"indices": indices},
+                    "in": {
+                        "$map": {
+                            "input": mapped,
+                            "as": "n",
+                            "in": {"$arrayElemAt": ["$$indices", "$$n"]},
+                        }
+                    },
+                }
+            }
         rows = {
             "$map": {
                 "input": "$starts",
