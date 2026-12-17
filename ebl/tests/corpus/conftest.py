@@ -1,6 +1,6 @@
 import dataclasses
 from itertools import chain
-from typing import Callable, List
+from typing import Callable, List, cast
 
 import attr
 import falcon
@@ -16,6 +16,9 @@ from ebl.corpus.application.chapter_edit_writer import ChapterEditWriter
 from ebl.corpus.application.corpus import CorpusDependencies
 from ebl.corpus.domain.chapter import Chapter
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
+from ebl.mongo_collection import MongoCollection
+from ebl.signs.infrastructure.sign_schemas import COLLECTION as SIGN_COLLECTION
+from ebl.signs.infrastructure.sign_schemas import SignSchema
 from ebl.tests.corpus.chapter_edit_support import (
     CHAPTER_EDIT_KINDS,
     ChapterEdit,
@@ -43,7 +46,6 @@ from ebl.tests.corpus.reference_save_support import (
 from ebl.tests.corpus.support import (
     ANY_USER,
     allow_references,
-    allow_signs,
     simulate_get,
     store_chapter,
 )
@@ -76,9 +78,10 @@ def assert_served_without_caching(
 
 @pytest.fixture
 def registered_sign_repository(
-    sign_repository: SignRepository, signs: List[Sign]
+    sign_repository: SignRepository, signs: List[Sign], database: Database
 ) -> SignRepository:
-    allow_signs(signs, sign_repository)
+    documents = cast(List[dict], SignSchema().dump(signs, many=True))
+    MongoCollection(database, SIGN_COLLECTION).insert_many(documents)
 
     return sign_repository
 
