@@ -85,9 +85,12 @@ def checked_rewrite(
 
 
 def write_guard(
-    token_fields: TokenFields, document: Mapping[str, Any]
+    token_fields: TokenFields, document: Mapping[str, Any], fields: Mapping[str, Any]
 ) -> Dict[str, Any]:
-    return {key: document.get(key) for key in token_fields.guard_fields}
+    guard = {key: document.get(key) for key in token_fields.guard_fields}
+    if token_fields.guard_written_fields:
+        guard.update({key: document[key] for key in fields})
+    return guard
 
 
 def record_change(
@@ -122,7 +125,7 @@ def migrate_collection(
                     document["_id"],
                     rewrite.fields,
                     size,
-                    write_guard(token_fields, document),
+                    write_guard(token_fields, document, rewrite.fields),
                 )
     except PyMongoError as error:
         report.interrupted = f"{type(error).__name__}: {error}"[:500]
