@@ -1,4 +1,4 @@
-"""Opt-in paired API benchmark. See docs/transliteration-search.md."""
+"""Opt-in paired API benchmark. See the eBL backend guide on positional search."""
 
 from collections import defaultdict
 import json
