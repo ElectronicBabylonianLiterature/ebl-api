@@ -1,49 +1,21 @@
 import json
 import os
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import cast
 
 import pytest
 
+from scripts.ci_timings import TimingProfile, assign_modules
 from scripts.verify_ci_shards import Selection, collection_digest
-
-
-class ModuleTiming(TypedDict):
-    items: int
-    seconds: float
-
-
-class TimingProfile(TypedDict):
-    default_seconds_per_item: float
-    modules: dict[str, ModuleTiming]
-
-
-def assign_modules(
-    counts: Counter[str], profile: TimingProfile, shard_count: int
-) -> dict[str, int]:
-    timings = profile["modules"]
-    weights = {
-        path: (
-            count * timings[path]["seconds"] / timings[path]["items"]
-            if path in timings
-            else count * profile["default_seconds_per_item"]
-        )
-        for path, count in counts.items()
-    }
-    loads = [0.0] * shard_count
-    assignments = {}
-    for path in sorted(weights, key=lambda path: (-weights[path], path)):
-        target = min(range(shard_count), key=loads.__getitem__)
-        assignments[path] = target + 1
-        loads[target] += weights[path]
-    return assignments
 
 
 @dataclass(eq=False)
 class ExecutionLog:
     output: Path
+    started: float = field(default_factory=time.monotonic)
     completed: list[str] = field(default_factory=list)
     seconds: dict[str, float] = field(default_factory=dict)
 
@@ -59,6 +31,7 @@ class ExecutionLog:
             "exit_code": int(exitstatus),
             "completed": self.completed,
             "seconds": self.seconds,
+            "elapsed": time.monotonic() - self.started,
         }
         self.output.write_text(json.dumps(evidence), encoding="utf-8")
 

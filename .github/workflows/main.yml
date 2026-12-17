@@ -174,13 +174,11 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
           source $HOME/.cargo/env
 
-      - &pillow_deps
-        name: Install Pillow build dependencies
+      - name: Install Pillow build dependencies
         if: ${{ startsWith(matrix.python-version, 'pypy') }}
         run: sudo apt-get install -y libjpeg-dev zlib1g-dev libwebp-dev
 
-      - &pypy_cache_key
-        name: Identify PyPy package cache
+      - name: Identify PyPy package cache
         id: pypy_cache
         if: ${{ startsWith(matrix.python-version, 'pypy') }}
         continue-on-error: true
@@ -201,8 +199,7 @@ jobs:
           echo "PIP_CACHE_DIR=$RUNNER_TEMP/ebl-pypy-packages/pip" >> "$GITHUB_ENV"
           echo "POETRY_CACHE_DIR=$RUNNER_TEMP/ebl-pypy-packages/poetry" >> "$GITHUB_ENV"
 
-      - &restore_pypy
-        name: Restore PyPy package cache
+      - name: Restore PyPy package cache
         id: restore_pypy_cache
         if: steps.pypy_cache.outcome == 'success'
         continue-on-error: true
@@ -313,7 +310,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
-          retention-days: 7
+          retention-days: 14
 
 
   quality:
@@ -323,24 +320,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", *pypy]
+        python-version: ["3.11", "3.12"]
     name: Code quality ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup_python
       - *system_deps
       - *rust
-      - *pillow_deps
-      - *pypy_cache_key
-      - *restore_pypy
       - *python_deps
       - name: Lint
+        if: matrix.python-version == '3.11'
         run: poetry run ruff check ebl scripts
       - name: Code Style
-        if: "!cancelled() && steps.install.outcome == 'success'"
+        if: "!cancelled() && matrix.python-version == '3.11' && steps.install.outcome == 'success'"
         run: poetry run ruff format --check ebl scripts
       - name: Type Check
-        if: "!cancelled() && !startsWith(matrix.python-version, 'pypy') && steps.install.outcome == 'success'"
+        if: "!cancelled() && steps.install.outcome == 'success'"
         run: poetry run pyre check
 
   test:
@@ -388,9 +383,8 @@ jobs:
             python3 -m pip install "coverage==$version"
             coverage_options=(--coverage-output coverage.xml)
           fi
-          # To refresh a timing profile from downloaded lane artifacts, append --profile-output scripts/ci_profiles/cp311.json, cp312.json or pypy311.json.
           python3 -m scripts.verify_ci_shards "$ARTIFACT_ROOT" "$LANE" "$SHARD_COUNT" "$GITHUB_SHA" \
-            --workers "$PYTEST_WORKERS" "${coverage_options[@]}"
+            --workers "$PYTEST_WORKERS" --summary "$GITHUB_STEP_SUMMARY" "${coverage_options[@]}"
 
       - uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
         if: matrix.coverage && steps.normalize_coverage.outcome == 'success'

@@ -90,10 +90,15 @@ def test_xdist_shards_report_disjoint_completion(
             "2",
             "--profile-output",
             os.fspath(profile),
+            "--summary",
+            os.fspath(pytester.path / "summary"),
         ],
     )
     monkeypatch.delitem(sys.modules, "scripts.verify_ci_shards")
     runpy.run_module("scripts.verify_ci_shards", run_name="__main__")
+    summary = (pytester.path / "summary").read_text(encoding="utf-8")
+    assert "2 tests verified exactly once" in summary
+    assert "Slowest shard" in summary
     timings = json.loads(profile.read_text(encoding="utf-8"))
     modules = timings["modules"]
     assert set(modules) == {"test_alpha.py", "test_beta.py"}
