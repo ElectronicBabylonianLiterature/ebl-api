@@ -3,7 +3,7 @@ from typing import cast
 import pytest
 from marshmallow import ValidationError
 
-from ebl.errors import NotFoundError
+from ebl.errors import ConflictError, NotFoundError
 from ebl.fragmentarium.application.fragment_query_summary_schema import (
     FragmentQueryResultSchema,
 )
@@ -11,10 +11,10 @@ from ebl.fragmentarium.domain.fragment import Script
 from ebl.fragmentarium.domain.fragment_query_summary import FragmentQueryResult
 
 
-def test_query_fragmentarium_limit_summary_missing_hydration_fails_clearly(
+def test_query_fragmentarium_limit_summary_missing_hydration_is_retryable(
     fragment_repository,
 ):
-    with pytest.raises(NotFoundError, match="Fragment summary data"):
+    with pytest.raises(ConflictError, match="Search results changed.*retry"):
         fragment_repository._load_fragment_query_result(
             {
                 "items": [
