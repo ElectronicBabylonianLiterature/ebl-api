@@ -82,6 +82,12 @@ def build_provenance_records() -> Tuple[ProvenanceRecord, ...]:
         ),
         ProvenanceRecord(id="KIS", long_name="Kish", abbreviation="Kiš"),
         ProvenanceRecord(id="PERIPHERY", long_name="Periphery", abbreviation="Per"),
+        ProvenanceRecord(
+            id="EMAR",
+            long_name="Emar",
+            abbreviation="Emr",
+            parent="Periphery",
+        ),
     )
 
 

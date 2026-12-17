@@ -178,7 +178,7 @@ def test_update(dictionary, word, user) -> None:
 
     dictionary.update(updated_word, user)
 
-    assert dictionary.find(word_id) == updated_word
+    assert dictionary.find(word_id) == {**updated_word, "spellingRevision": 1}
 
 
 @freeze_time("2018-09-07 15:41:24.032")
@@ -187,7 +187,9 @@ def test_changelog(dictionary, word, user, database, make_changelog_entry):
     updated_word = pydash.defaults({"lemma": ["new"]}, word)
     dictionary.update(updated_word, user)
 
-    expected_changelog = make_changelog_entry(COLLECTION, word_id, word, updated_word)
+    expected_changelog = make_changelog_entry(
+        COLLECTION, word_id, word, {**updated_word, "spellingRevision": 1}
+    )
     assert (
         database["changelog"].find_one({"resource_id": word_id}, {"_id": 0})
         == expected_changelog

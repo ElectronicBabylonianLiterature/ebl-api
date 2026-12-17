@@ -7,22 +7,34 @@ from ebl.sumerian_dictionary.infrastructure.sumerian_schema_base import (
 )
 from ebl.sumerian_dictionary.infrastructure.sumerian_word_link_schemas import (
     AliasSchema,
+    CompoundLinkSchema,
     CrossReferenceSchema,
     HeadIdField,
     WordLinkSchema,
+)
+from ebl.sumerian_dictionary.infrastructure.sumerian_word_mark_schemas import (
+    AttingerNoteSchema,
+    nested_list,
+)
+from ebl.sumerian_dictionary.infrastructure.sumerian_word_meaning_schemas import (
+    DivisionSchema,
+    WorkSchema,
 )
 from ebl.sumerian_dictionary.infrastructure.sumerian_word_part_schemas import (
     AkkadianEquivalentSchema,
     AttestationSchema,
     AttingerFormSchema,
     AttingerSenseSchema,
-    AttingerVariantRenderingSchema,
     CitationSchema,
     EmesalFormSchema,
     Epsd2FormSchema,
     Epsd2SenseSchema,
+)
+from ebl.sumerian_dictionary.infrastructure.sumerian_word_rendering_schemas import (
+    AttingerVariantRenderingSchema,
+    Epsd2BaseRenderingSchema,
     RenderingSchema,
-    SignEntrySchema,
+    SignedRenderingSchema,
 )
 from ebl.sumerian_dictionary.infrastructure.sumerian_word_source_schemas import (
     MatchSchema,
@@ -40,6 +52,7 @@ def _nested(schema: type, data_key: str = "") -> fields.List:
 
 class SumerianWordBaseSchema(AttrsSchema):
     model = SumerianWord
+    top_level = True
 
     id = fields.String(required=True, data_key="_id")
     citation_form = fields.String(required=True, data_key="citationForm")
@@ -58,23 +71,27 @@ class SumerianWordBaseSchema(AttrsSchema):
     epsd2_senses = _nested(Epsd2SenseSchema, "epsd2Senses")
     attinger_forms = _nested(AttingerFormSchema, "attingerForms")
     epsd2_forms = _nested(Epsd2FormSchema, "epsd2Forms")
-    signs = _nested(SignEntrySchema)
-    attinger_key_renderings = _nested(RenderingSchema, "attingerKeyRenderings")
+    attinger_key_renderings = _nested(SignedRenderingSchema, "attingerKeyRenderings")
     attinger_variant_renderings = _nested(
         AttingerVariantRenderingSchema, "attingerVariantRenderings"
     )
+    epsd2_base_renderings = _nested(Epsd2BaseRenderingSchema, "epsd2BaseRenderings")
     epsd2_form_renderings = _nested(RenderingSchema, "epsd2FormRenderings")
-    compounds = _nested(WordLinkSchema)
-    name_compounds = _nested(WordLinkSchema, "nameCompounds")
+    compounds = _nested(CompoundLinkSchema)
+    name_compounds = _nested(CompoundLinkSchema, "nameCompounds")
     cross_references = _nested(CrossReferenceSchema, "crossReferences")
     aliases = _nested(AliasSchema)
     akkadian_equivalents = _nested(AkkadianEquivalentSchema, "akkadianEquivalents")
     citations = _nested(CitationSchema)
+    attinger_notes = _nested(AttingerNoteSchema, "attingerNotes")
     attestation = fields.Nested(AttestationSchema, required=True)
     sources = fields.Nested(SourcesSchema, required=True)
     match = fields.Nested(MatchSchema, required=True)
     atf = fields.String(load_default="")
     truncated = fields.Boolean(load_default=False)
+    attinger_verb_class = fields.String(data_key="attingerVerbClass", load_default="")
+    attinger_meanings = nested_list(DivisionSchema, "attingerMeanings")
+    attinger_works = nested_list(WorkSchema, "attingerWorks")
 
 
 class SumerianWordSchema(SumerianWordBaseSchema):

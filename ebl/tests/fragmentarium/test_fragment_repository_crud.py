@@ -4,6 +4,7 @@ import pytest
 from pymongo.database import Database
 
 from ebl.common.query.query_result import QueryItem, QueryResult
+from ebl.fragmentarium.infrastructure.canonical_signs import canonical_fields
 from ebl.errors import NotFoundError
 from ebl.fragmentarium.application.fragment_schema import FragmentSchema
 from ebl.fragmentarium.application.joins_schema import JoinSchema
@@ -36,7 +37,10 @@ def test_create(database, fragment_repository):
     assert fragment_id == str(fragment.number)
     assert database[COLLECTION].find_one(
         {"_id": fragment_id}, projection={"_id": False}
-    ) == stored_dump(FragmentSchema(exclude=["joins"]), fragment)
+    ) == {
+        **stored_dump(FragmentSchema(exclude=["joins"]), fragment),
+        **canonical_fields(fragment.signs),
+    }
 
 
 def test_create_many(
@@ -49,7 +53,10 @@ def test_create_many(
         assert str(fragment.number) in fragment_ids
         assert database[COLLECTION].find_one(
             {"_id": str(fragment.number)}, projection={"_id": False}
-        ) == stored_dump(FragmentSchema(exclude=["joins"]), fragment)
+        ) == {
+            **stored_dump(FragmentSchema(exclude=["joins"]), fragment),
+            **canonical_fields(fragment.signs),
+        }
 
 
 def test_query_by_museum_number_multiple_acquisitions(database, fragment_repository):

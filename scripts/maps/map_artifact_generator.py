@@ -20,8 +20,12 @@ from scripts.maps.map_artifact_types import (
 )
 from scripts.maps.map_curated_mappings import (
     CuratedMappingRecord,
-    load_curated_mappings,
     merge_verified_and_curated,
+)
+from scripts.maps.map_curation_sources import (
+    CurationMode,
+    curation_inputs,
+    load_site_curation,
 )
 from scripts.maps.map_findspot_grouping import (
     group_findspots,
@@ -44,6 +48,10 @@ from scripts.maps.map_source_loader import (
 
 DEFAULT_OUTPUT_DIR = MAP_DATA_DIR
 
+# Generation is single-writer: run one generation per site and output
+# directory at a time, or give concurrent runs their own output directories.
+# The publication lock only orders the final file swap, not generation.
+
 
 def build_site_artifacts(
     config: MapSiteConfig,
@@ -51,6 +59,7 @@ def build_site_artifacts(
     curated_records_path: Path | None = None,
     sources: SiteSources | None = None,
     additional_authoritative_findspot_ids: Collection[int] = (),
+    curation_mode: CurationMode | str = CurationMode.SUPPLEMENT,
 ) -> SiteArtifacts:
     revision = source_revision.strip()
     if not revision:
@@ -85,9 +94,10 @@ def build_site_artifacts(
         raise ValueError(
             "Additional findspot IDs lack authoritative membership evidence."
         )
-    curated = load_curated_mappings(
+    curated = load_site_curation(
+        config,
         curated_records_path,
-        config.site_id,
+        curation_mode,
         known_polygon_ids,
         authoritative_findspot_ids,
     )
@@ -177,9 +187,10 @@ def write_site_artifacts(
     source_revision: str,
     curated_records_path: Path | None = None,
     additional_authoritative_findspot_ids: Collection[int] = (),
+    curation_mode: CurationMode | str = CurationMode.SUPPLEMENT,
 ) -> SiteArtifacts:
     prefix = config.site_id.lower()
-    if curated_records_path is not None:
+    for curation_input in curation_inputs(config, curated_records_path, curation_mode):
         for suffix in (
             "polygon_inventory.json",
             "findspot_polygon_mappings.json",
@@ -188,10 +199,10 @@ def write_site_artifacts(
             "artifact_manifest.json",
         ):
             target = output_dir / f"{prefix}_{suffix}"
-            if curated_records_path.resolve() == target.resolve() or (
-                curated_records_path.exists()
+            if curation_input.resolve() == target.resolve() or (
+                curation_input.exists()
                 and target.exists()
-                and curated_records_path.samefile(target)
+                and curation_input.samefile(target)
             ):
                 raise ValueError(
                     "Reviewed curation input must not alias a publication target. "
@@ -202,6 +213,7 @@ def write_site_artifacts(
         source_revision,
         curated_records_path,
         additional_authoritative_findspot_ids=additional_authoritative_findspot_ids,
+        curation_mode=curation_mode,
     )
     serialized = {
         f"{prefix}_polygon_inventory.json": _serialize_json(artifacts["inventory"]),

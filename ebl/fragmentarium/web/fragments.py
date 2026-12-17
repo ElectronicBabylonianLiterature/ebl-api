@@ -161,6 +161,7 @@ class FragmentsQueryResource:
         )
 
     def on_get(self, req: Request, resp: Response):
+        resp.cache_control = ["private", "no-store"]
         parameters = {
             key: value
             for key, value in req.params.items()

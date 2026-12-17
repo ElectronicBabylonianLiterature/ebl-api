@@ -26,7 +26,7 @@ from ebl.tests.fragmentarium.map_location_test_helpers import (
 )
 
 
-@pytest.mark.parametrize("site_id", ["ASSUR", "KALHU", "NIPPUR", "URUK"])
+@pytest.mark.parametrize("site_id", ["ASSUR", "KALHU", "NIPPUR", "URUK", "EMAR"])
 def test_preview_matches_published_site_artifacts(
     context: Context, site_id: str
 ) -> None:
@@ -48,6 +48,32 @@ def test_preview_matches_published_site_artifacts(
         **mapping,
         "siteId": site_id,
         "siteName": MapArtifactRepository.site_name(site_id),
+        "sector": None,
+        "area": None,
+        "building": None,
+        "room": None,
+    }
+
+
+def test_preview_serializes_a_multi_polygon_emar_mapping(context: Context) -> None:
+    mappings = json.loads(
+        read_validated_artifact(
+            MAP_DATA_DIR, "emar", "emar_findspot_polygon_mappings.json"
+        )
+    )
+    mapping = next(record for record in mappings if record["findspotId"] == 5104)
+    assert len(mapping["polygonIds"]) > 1
+    site = context.provenance_service.find_by_id("EMAR")
+    assert site is not None
+    context.findspot_repository.create(Findspot(5104, site=site))
+
+    result = preview_location(preview_client(context, MAP_DATA_DIR), 5104)
+
+    assert result.status == falcon.HTTP_OK
+    assert result.json == {
+        **mapping,
+        "siteId": "EMAR",
+        "siteName": "Emar",
         "sector": None,
         "area": None,
         "building": None,
