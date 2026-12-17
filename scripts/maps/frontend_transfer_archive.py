@@ -12,6 +12,7 @@ from tempfile import NamedTemporaryFile
 from typing import BinaryIO, cast
 
 from scripts.maps.map_geometry import CANONICAL_CRS
+from scripts.maps.map_site_config import SITE_CONFIGS
 from scripts.maps.map_polygon_identity import (
     contains_control_character,
 )
@@ -81,7 +82,8 @@ def build_manifest(
         f"targetCanonicalCrs: {CANONICAL_CRS}",
         f"generatorVersion: {GENERATOR_VERSION}",
         "geometryIncluded: false",
-        "geometryRequiredFiles: assur.geojson, kalhu.geojson, nippur.geojson, uruk.geojson",
+        "geometryRequiredFiles: "
+        + ", ".join(f"{site_id.lower()}.geojson" for site_id in sorted(SITE_CONFIGS)),
         "geometryRepository: ElectronicBabylonianLiterature/ebl-frontend",
         f"geometryContractVersion: {GEOMETRY_CONTRACT_VERSION}",
         "geometryJoin: polygonId and geometryChecksum",

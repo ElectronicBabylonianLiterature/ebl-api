@@ -1,0 +1,62 @@
+[
+  {
+    "findspotId": 5122,
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "",
+    "building": "",
+    "map": "",
+    "status": "needs-human-curation",
+    "requiredDecision": "Assign a polygon ID or leave the row unresolved.",
+    "polygonIds": [],
+    "matchMethod": "curated",
+    "reviewer": "",
+    "reviewDate": "",
+    "source": "human curation",
+    "sourceRevision": "2026-12-16",
+    "derivationStatus": "unresolved",
+    "membershipStatus": "confirmed",
+    "candidatePolygonIds": [],
+    "sourceRows": [
+      {
+        "findspotId": 5122,
+        "siteName": "Emar",
+        "area": "",
+        "sector": "",
+        "building": "",
+        "map": ""
+      }
+    ]
+  },
+  {
+    "findspotId": 5127,
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "",
+    "building": "",
+    "map": "",
+    "status": "needs-human-curation",
+    "requiredDecision": "Assign a polygon ID or leave the row unresolved.",
+    "polygonIds": [],
+    "matchMethod": "curated",
+    "reviewer": "",
+    "reviewDate": "",
+    "source": "human curation",
+    "sourceRevision": "2026-12-16",
+    "derivationStatus": "unresolved",
+    "membershipStatus": "confirmed",
+    "candidatePolygonIds": [],
+    "sourceRows": [
+      {
+        "findspotId": 5127,
+        "siteName": "Emar",
+        "area": "",
+        "sector": "",
+        "building": "",
+        "map": ""
+      }
+    ]
+  }
+]
