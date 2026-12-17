@@ -1,6 +1,7 @@
 import io
 import warnings
 from pathlib import Path
+from typing import BinaryIO, Optional
 
 from PIL import Image
 
@@ -23,12 +24,33 @@ IMAGE_ERRORS = (
 )
 
 
+READ_CHUNK_SIZE = 1024 * 1024
+
+
 def read_bounded(path: Path, max_file_size: int) -> bytes:
     with path.open("rb") as file:
-        content = file.read(max_file_size + 1)
-    if len(content) > max_file_size:
+        content = read_limited(file, max_file_size)
+    if content is None:
         raise ManifestError(f"file {path.name} exceeds the file size limit")
     return content
+
+
+def read_limited(file: BinaryIO, max_file_size: int) -> Optional[bytes]:
+    """Read in chunks, stopping one byte past the limit; None when exceeded.
+
+    Each read asks for at most READ_CHUNK_SIZE bytes, so a small image never
+    reserves a buffer of the full limit, and a file that grows while it is
+    read is still cut off one byte past the limit.
+    """
+    chunks: list[bytes] = []
+    remaining = max_file_size + 1
+    while remaining > 0:
+        chunk = file.read(min(READ_CHUNK_SIZE, remaining))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return None if remaining == 0 else b"".join(chunks)
 
 
 def _check_webp_geometry(content: bytes) -> None:

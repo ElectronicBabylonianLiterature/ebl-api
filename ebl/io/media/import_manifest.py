@@ -42,7 +42,12 @@ must already run this version. Reports are never overwritten: each run writes a
 new timestamped report next to the manifest unless --report names a file that
 does not exist yet. After an interrupted apply, run `reconcile` to list staged
 representations that no media record references, then `reconcile --delete
---confirm-database <db>` to remove them, and rerun the apply.
+--confirm-database <db>` to remove them, and rerun the apply. An `uncertain`
+item keeps its staged representations because its transaction may still
+commit: wait until the database has settled before reconciling. `outdated`
+items already exist with other references, caption or attribution; the import
+is create-only, so correct those in the media record. Apply checks database
+integrity before any item; a failure there is the report's only line.
 """
 
 CONTROLLED_ERRORS = (
@@ -138,8 +143,19 @@ def run_import(
     repository = MongoMediaRepository(database)
     store = GridFsMediaRepresentationStore(database)
     if not dry_run:
-        repository.create_indexes()
-        store.create_indexes()
+        try:
+            repository.create_indexes()
+            store.create_indexes()
+        except Exception as error:
+            write_line(
+                stream,
+                {
+                    "stage": "initialization",
+                    "outcome": "blocked",
+                    "reason": f"database checks failed before any item: {error}",
+                },
+            )
+            raise
     importer = ManifestImport(
         repository,
         store,

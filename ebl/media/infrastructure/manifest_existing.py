@@ -29,3 +29,15 @@ def differences(
     ):
         found.append("fragment associations")
     return found
+
+
+def metadata_differences(existing: Media, item: ManifestItem) -> list[str]:
+    """Descriptive fields that a create-only import does not update."""
+    found: list[str] = []
+    if tuple(existing.references) != tuple(item.references):
+        found.append("references (ids, pages or notes)")
+    if existing.caption != item.caption:
+        found.append("caption")
+    if existing.attribution != item.attribution:
+        found.append("attribution")
+    return found

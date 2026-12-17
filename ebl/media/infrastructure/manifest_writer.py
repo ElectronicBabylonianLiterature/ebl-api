@@ -1,5 +1,7 @@
 import io
 
+from pymongo.errors import PyMongoError
+
 from ebl.media.application.media_repository import MediaRepository
 from ebl.media.application.media_store import MediaRepresentationStore
 from ebl.media.application.media_storage_identity import StoredRepresentationHandle
@@ -58,9 +60,27 @@ class ManifestWriter:
             and stored.representations.original.value == handles[0].value
         ):
             return
+        if stored is None and _commit_result_unknown(error):
+            raise UncertainCommit(
+                ItemOutcome(
+                    _file_id(media),
+                    "uncertain",
+                    str(media.id),
+                    f"{error}; the transaction outcome is unknown, so the staged "
+                    "representations were kept for reconciliation",
+                    tuple(handle.value for handle in handles),
+                )
+            ) from error
         for handle in handles:
             self.store.delete_representation(handle)
         raise error
+
+
+def _commit_result_unknown(error: Exception) -> bool:
+    """A commit may still become visible after a lookup found nothing."""
+    return isinstance(error, PyMongoError) and error.has_error_label(
+        "UnknownTransactionCommitResult"
+    )
 
 
 def _file_id(media: Media) -> str:

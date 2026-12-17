@@ -4,7 +4,10 @@ from typing import Sequence
 import attr
 
 from ebl.media.domain import Media, MediaId, MediaImportSource
-from ebl.media.infrastructure.manifest_existing import differences
+from ebl.media.infrastructure.manifest_existing import (
+    differences,
+    metadata_differences,
+)
 from ebl.media.infrastructure.manifest_parsing import ManifestError, ManifestItem
 
 BLOCKING = frozenset({"blocked", "conflicting"})
@@ -55,6 +58,16 @@ def existing_outcome(
             "conflicting",
             str(found.id),
             "existing media differs in " + "; ".join(conflicts),
+        )
+    if outdated := metadata_differences(found, item):
+        return ItemOutcome(
+            item.file_id,
+            "outdated",
+            str(found.id),
+            "existing media differs in "
+            + "; ".join(outdated)
+            + ". The import is create-only and left it unchanged; correct it in "
+            "the media record.",
         )
     return ItemOutcome(item.file_id, "already-present", str(found.id))
 
