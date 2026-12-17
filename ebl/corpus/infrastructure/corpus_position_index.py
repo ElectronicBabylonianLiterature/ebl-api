@@ -9,16 +9,35 @@ from ebl.corpus.infrastructure.corpus_query_result_projection import CORPUS_QUER
 from ebl.corpus.infrastructure.corpus_sign_matcher import manuscript_streams
 from ebl.transliteration.domain.transliteration_query import LinePattern
 
+_COLLATION = Collation(locale="en", numericOrdering=True, alternate="shifted")
+_IDENTITY = {
+    "_sortName": "$name",
+    "name": collation_safe_identity("$name"),
+    "stage": 1,
+    "textId": 1,
+}
+
+
+def corpus_order(source: Collection) -> dict[object, tuple]:
+    # Let MongoDB compare names and stages with the same ICU collation as
+    # a full build. Only chapter IDs are returned, never streams or lines.
+    cursor = source.aggregate(
+        [
+            {"$project": _IDENTITY},
+            {"$sort": CORPUS_QUERY_SORT},
+            {"$project": {"_id": 1}},
+        ],
+        collation=_COLLATION,
+    )
+    return {doc["_id"]: (i,) for i, doc in enumerate(cursor)}
+
 
 def build_corpus_index(source: Collection, keys: list | None = None) -> PositionIndex:
     index = PositionIndex()
     pipeline: list[dict] = [
         {
             "$project": {
-                "_sortName": "$name",
-                "name": collation_safe_identity("$name"),
-                "stage": 1,
-                "textId": 1,
+                **_IDENTITY,
                 "streams": manuscript_streams(),
                 "lines.variants.manuscripts.manuscriptId": 1,
                 "lines.variants.manuscripts.line.type": 1,
@@ -28,8 +47,7 @@ def build_corpus_index(source: Collection, keys: list | None = None) -> Position
     ]
     if keys is not None:
         pipeline.insert(0, {"$match": {"_id": {"$in": keys}}})
-    collation = Collation(locale="en", numericOrdering=True, alternate="shifted")
-    for doc in source.aggregate(pipeline, collation=collation, allowDiskUse=True):
+    for doc in source.aggregate(pipeline, collation=_COLLATION, allowDiskUse=True):
         if keys is not None and doc["_id"] not in keys:
             continue
         locations: dict = defaultdict(list)
@@ -43,7 +61,9 @@ def build_corpus_index(source: Collection, keys: list | None = None) -> Position
                         and (manuscript.get("line") or {}).get("type") == "TextLine"
                     ):
                         locations[key].append((i, j))
-        index.keys[doc["_id"]] = len(index.documents)
+        index.keys.append(doc["_id"])
+        if keys is None:
+            index.order[doc["_id"]] = (len(index.documents),)
         for key, stream in doc.get("streams") or []:
             if stream:
                 index.add_stream(
@@ -60,19 +80,19 @@ def corpus_page(
 ) -> dict:
     # Matches across manuscripts collapse to distinct (line, variant) pairs.
     hits = [
-        (i, set(part.expand(rows, len(lines))))
-        for i, part, rows in index.matching_documents(lines)
+        (order, set(part.expand(rows, len(lines))), document)
+        for order, part, document, rows in index.matching_documents(lines)
     ]
     hits = [hit for hit in hits if hit[1]]
     hits.sort(key=lambda hit: (-len(hit[1]), hit[0]))
     offset = query.get("offset", 0)
     end = offset + query["limit"]
     items = []
-    for i, pairs in hits[offset:end]:
+    for _, pairs, document in hits[offset:end]:
         ordered = sorted(pairs)
         items.append(
             {
-                **index.documents[i],
+                **document,
                 "lines": [p[0] for p in ordered],
                 "variants": [p[1] for p in ordered],
                 "matchCount": len(pairs),
@@ -81,7 +101,7 @@ def corpus_page(
     return {
         "items": items,
         "totalChapters": len(hits),
-        "matchCountTotal": sum(len(pairs) for _, pairs in hits),
+        "matchCountTotal": sum(len(pairs) for _, pairs, _ in hits),
         "isMatchCountTotalExact": True,
         "hasNextPage": end < len(hits),
     }

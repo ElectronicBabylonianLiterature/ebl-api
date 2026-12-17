@@ -35,13 +35,18 @@ class MongoFragmentRepositoryBase(FragmentRepository):
                     "text",
                 }
             ),
-            editable_fields=frozenset({"signs", "text"}),
+            # A visibility update removes or adds the record to the guest
+            # index through the same scope-filtered read as an insertion.
+            editable_fields=frozenset({"signs", "text", "authorizedScopes"}),
         )
         self._fragments = MongoCollection(database, FRAGMENTS_COLLECTION)
         self._joins = MongoCollection(database, JOINS_COLLECTION)
         self._photo_files = MongoCollection(database, "photos.files")
         self._provenance_service = provenance_service
         self._bibliography_repository = MongoBibliographyRepository(database)
+
+    def prewarm_search(self) -> None:
+        self._positions.current()
 
     def _schema(self, **kwargs):
         return FragmentSchema(

@@ -10,7 +10,10 @@ from ebl.corpus.domain.chapter import ChapterId
 from ebl.corpus.domain.text import TextId
 from ebl.corpus.domain.chapter_revision import LEGACY_REVISION
 from ebl.common.query.search_snapshot import SearchSnapshot
-from ebl.corpus.infrastructure.corpus_position_index import build_corpus_index
+from ebl.corpus.infrastructure.corpus_position_index import (
+    build_corpus_index,
+    corpus_order,
+)
 from ebl.corpus.infrastructure.chapter_lines import ChapterLines
 from ebl.errors import NotFoundError
 from ebl.mongo_collection import MongoCollection
@@ -52,12 +55,16 @@ class MongoTextRepositoryBase(TextRepository):
                 {"textId", "stage", "name", "lines", "signs", "manuscripts"}
             ),
             editable_fields=frozenset({"signs", "lines", "manuscripts"}),
+            insertion_order=corpus_order,
         )
         self._texts = MongoCollection(database, TEXTS_COLLECTION)
         self._chapters = MongoCollection(database, CHAPTERS_COLLECTION)
         self._provenance_service = provenance_service
         self._bibliography_repository = MongoBibliographyRepository(database)
         self._chapter_lines = ChapterLines(database)
+
+    def prewarm_search(self) -> None:
+        self._positions.current()
 
     @cached_property
     def _supports_transactions(self) -> bool:

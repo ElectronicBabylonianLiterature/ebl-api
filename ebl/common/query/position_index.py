@@ -27,8 +27,11 @@ def indexed_pattern(query: dict) -> tuple[LinePattern, ...]:
 class PositionIndex:
     def __init__(self) -> None:
         self.documents: list[dict] = []
-        self.keys: dict[object, int] = {}
-        self._changes: dict[int, tuple["PositionIndex", int]] = {}
+        self.keys: list[object] = []
+        self.order: dict[object, tuple] = {}
+        # A missing replacement suppresses a deleted or no-longer-visible
+        # document in the immutable base. Never renumber posting lists.
+        self._changes: dict[object, Optional["PositionIndex"]] = {}
         self.locations: list = []
         self._postings: dict[str, dict[int, int]] = defaultdict(dict)
         self._document: list[int] = []
@@ -161,38 +164,55 @@ class PositionIndex:
             matches[self._document[first]].append(first)
         return matches
 
-    def updated(self, patch: "PositionIndex", keys: set) -> Optional["PositionIndex"]:
-        """Share immutable postings. Only replace existing documents at stable ranks."""
-        if set(patch.keys) != keys or not keys <= self.keys.keys():
+    def updated(
+        self,
+        patch: "PositionIndex",
+        keys: set,
+        *,
+        order: dict[object, tuple] | None = None,
+    ) -> Optional["PositionIndex"]:
+        """Publish the latest state of these IDs without mutating earlier readers."""
+        present = set(patch.keys)
+        if not present <= keys:
             return None
         changes = self._changes.copy()
         for key in keys:
-            rank, replacement = self.keys[key], patch.keys[key]
-            if self.documents[rank] != patch.documents[replacement]:
-                return None
-            changes[rank] = (patch, replacement)
-        # Compact via a fresh build rather than retaining unbounded patch history.
-        retained = {part for part, _ in changes.values()}
-        if sum(len(part.documents) for part in retained) > min(
-            256, max(16, len(self.documents) // 4)
+            if key in present:
+                changes[key] = patch
+            elif key in self.order:
+                changes[key] = None
+        # Count all retained rows in partially superseded patches as well
+        # as tombstones. Compact via a fresh build when the budget is spent.
+        retained = {part for part in changes.values() if part is not None}
+        limit = min(256, max(16, len(self.documents) // 4))
+        if (
+            len(changes) > limit
+            or sum(len(part.documents) for part in retained) > limit
         ):
             return None
         result = copy(self)
         result._changes = changes
+        removed = (keys - present) & self.order.keys()
+        if order is not None:
+            if order.keys() != (self.order.keys() - removed) | present:
+                return None
+            result.order = order
+        elif removed or any(self.order.get(k) != v for k, v in patch.order.items()):
+            result.order = {**self.order, **patch.order}
+            for key in removed:
+                del result.order[key]
+        if not present <= result.order.keys():
+            return None
         return result
 
     def matching_documents(
         self, lines: Sequence[LinePattern]
-    ) -> Iterator[tuple[int, "PositionIndex", list[int]]]:
-        for rank, rows in self.starts(lines).items():
-            if rank not in self._changes:
-                yield rank, self, rows
-        for patch in {item[0] for item in self._changes.values()}:
-            hits = patch.starts(lines)
-            for key, i in patch.keys.items():
-                rank = self.keys[key]
-                if i in hits and self._changes[rank][0] is patch:
-                    yield rank, patch, hits[i]
+    ) -> Iterator[tuple[tuple, "PositionIndex", dict, list[int]]]:
+        for part in (self, *{p for p in self._changes.values() if p is not None}):
+            for i, rows in part.starts(lines).items():
+                key = part.keys[i]
+                if self._changes.get(key, self) is part:
+                    yield self.order[key], part, part.documents[i], rows
 
     def expand(self, starts: list[int], width: int) -> list:
         return [

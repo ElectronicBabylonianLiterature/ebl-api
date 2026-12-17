@@ -26,10 +26,12 @@ class SearchSnapshot:
         *,
         indexed_fields: frozenset[str] | None = None,
         editable_fields: frozenset[str] = frozenset(),
+        insertion_order: Callable[[Collection], dict[object, tuple]] | None = None,
     ):
         self._source = source
         self._indexed_fields = indexed_fields
         self._editable_fields = editable_fields
+        self._insertion_order = insertion_order
         self._checked_since = 0
         self._build = build
         self._enabled = os.getenv("EBL_SEARCH_SNAPSHOTS") == "1"
@@ -68,8 +70,9 @@ class SearchSnapshot:
         return identity
 
     def _validate(self, index: PositionIndex) -> PositionIndex | None:
-        # A patch can only change line data at an existing rank. Scope,
-        # ordering, insertion, deletion and replacement require a full scan.
+        # Coalesce events by ID and read the final majority-visible state.
+        # Never publish an insert directly from a change event: the document
+        # may already have been deleted, restricted or reinserted.
         changes, indexed_fields = self._changes, self._indexed_fields
         if changes is None or self._identity is None:
             return None
@@ -77,13 +80,21 @@ class SearchSnapshot:
             if self._primary() != self._identity:
                 return None
             keys = set()
+            inserted = False
             for _ in range(64):
                 event = changes.try_next()
                 if not changes.alive:
                     return None
                 if event is None:
                     break
-                if event["operationType"] != "update" or indexed_fields is None:
+                kind = event["operationType"]
+                if indexed_fields is None:
+                    return None
+                if kind in ("insert", "delete"):
+                    inserted |= kind == "insert"
+                    keys.add(event["documentKey"]["_id"])
+                    continue
+                if kind != "update":
                     return None
                 diff = event["updateDescription"]
                 paths = [
@@ -102,11 +113,13 @@ class SearchSnapshot:
                 return None
             if not keys:
                 return index
-            if len(keys) > 16 or not keys <= index.keys.keys():
+            if len(keys) > 16:
                 return None
             source = self._source.with_options(read_concern=ReadConcern("majority"))
             patch = self._build(source, keys=list(keys))
-            updated = index.updated(patch, keys)
+            reorder = self._insertion_order
+            order = reorder(source) if inserted and reorder is not None else None
+            updated = index.updated(patch, keys, order=order)
             if updated is None:
                 return None
             index = updated

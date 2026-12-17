@@ -33,7 +33,7 @@ def wait_for_index(snapshot):
     pytest.fail("Background search index did not warm")
 
 
-def test_two_workers_follow_edits_and_rebuild_on_revocation(database, monkeypatch):
+def test_two_workers_follow_edits_and_visibility_changes(database, monkeypatch):
     if not database.command("hello").get("setName"):
         pytest.skip("Change streams require a replica set")
     monkeypatch.setenv("EBL_SEARCH_SNAPSHOTS", "1")
@@ -86,11 +86,18 @@ def test_two_workers_follow_edits_and_rebuild_on_revocation(database, monkeypatc
                     assert result["items"][0]["matchingLines"] == [1]
 
         source.update_one({"_id": "X.0"}, {"$set": {"authorizedScopes": ["private"]}})
-        for worker in workers:
-            assert worker.current() is None
-            result = page(wait_for_index(worker))
+        for worker, original in zip(workers, originals, strict=True):
+            revoked = worker.current()
+            assert revoked is not None and revoked.documents is original.documents
+            assert "X.0" not in revoked.order
+            result = page(revoked)
             assert result["totalDocuments"] == result["matchCountTotal"] == 1
             assert not result["items"]
+        source.update_one({"_id": "X.0"}, {"$unset": {"authorizedScopes": ""}})
+        for worker, original in zip(workers, originals, strict=True):
+            public = worker.current()
+            assert public is not None and public.documents is original.documents
+            assert page(public) == page(original)
     finally:
         for worker in workers:
             worker._discard()
