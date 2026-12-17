@@ -81,7 +81,12 @@ def test_summary_of_an_empty_word(
     [
         ({"attinger_key_renderings": (KEY_A,)}, "𒀀"),
         (
-            {"attinger_key_renderings": (_rendering("a", "𒀉", complete=False), KEY_A)},
+            {
+                "attinger_key_renderings": (
+                    SignedRendering("a", ("𒀉",), False, ()),
+                    KEY_A,
+                )
+            },
             "𒀀",
         ),
         (

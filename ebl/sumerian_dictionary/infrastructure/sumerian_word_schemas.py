@@ -52,6 +52,7 @@ def _nested(schema: type, data_key: str = "") -> fields.List:
 
 class SumerianWordBaseSchema(AttrsSchema):
     model = SumerianWord
+    top_level = True
 
     id = fields.String(required=True, data_key="_id")
     citation_form = fields.String(required=True, data_key="citationForm")
