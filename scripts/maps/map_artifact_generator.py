@@ -22,7 +22,11 @@ from scripts.maps.map_curated_mappings import (
     CuratedMappingRecord,
     merge_verified_and_curated,
 )
-from scripts.maps.map_curation_sources import CurationMode, load_site_curation
+from scripts.maps.map_curation_sources import (
+    CurationMode,
+    curation_inputs,
+    load_site_curation,
+)
 from scripts.maps.map_findspot_grouping import (
     group_findspots,
 )
@@ -186,7 +190,7 @@ def write_site_artifacts(
     curation_mode: CurationMode = CurationMode.SUPPLEMENT,
 ) -> SiteArtifacts:
     prefix = config.site_id.lower()
-    if curated_records_path is not None:
+    for curation_input in curation_inputs(config, curated_records_path, curation_mode):
         for suffix in (
             "polygon_inventory.json",
             "findspot_polygon_mappings.json",
@@ -195,10 +199,10 @@ def write_site_artifacts(
             "artifact_manifest.json",
         ):
             target = output_dir / f"{prefix}_{suffix}"
-            if curated_records_path.resolve() == target.resolve() or (
-                curated_records_path.exists()
+            if curation_input.resolve() == target.resolve() or (
+                curation_input.exists()
                 and target.exists()
-                and curated_records_path.samefile(target)
+                and curation_input.samefile(target)
             ):
                 raise ValueError(
                     "Reviewed curation input must not alias a publication target. "

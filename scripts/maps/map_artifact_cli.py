@@ -47,8 +47,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=[mode.value for mode in CurationMode],
         default=CurationMode.SUPPLEMENT.value,
         help=(
-            "supplement: site default curation plus --curated (its rows win); "
-            "replace: only --curated; none: no curated rows"
+            "supplement: site default curation plus --curated, which must not "
+            "contradict it and must be cumulative; override: --curated rows "
+            "replace default rows; replace: only --curated; none: no curated rows"
         ),
     )
     return parser.parse_args(argv)

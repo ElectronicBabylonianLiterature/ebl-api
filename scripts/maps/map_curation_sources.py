@@ -5,11 +5,20 @@ A curator who completes rows of a generated curation template passes that
 file explicitly. The mode decides how the two combine:
 
 * ``supplement`` (default): the site's default curation plus the explicit
-  file. Rows of the explicit file override default rows for the same
-  findspot; unchanged pending template rows add nothing.
+  file. Unchanged pending template rows add nothing. An explicit row for a
+  findspot the default already curates must repeat that assignment; a
+  different assignment is rejected.
+* ``override``: like ``supplement``, but explicit rows replace the default
+  assignment of the same findspot. Use it to correct a reviewed mapping.
 * ``replace``: only the explicit file, ignoring the site default.
 * ``none``: no curated rows at all (a reset; every curated findspot returns
   to the curation template).
+
+The generator is stateless: each run combines the committed default with the
+one explicit file it is given. Supplemental files must therefore be
+cumulative. When a later template is completed, submit it together with the
+rows of every earlier supplemental file that is not yet committed, or commit
+the earlier decisions to the site default first.
 """
 
 from __future__ import annotations
@@ -27,6 +36,7 @@ from scripts.maps.map_site_config import MapSiteConfig
 
 class CurationMode(str, Enum):
     SUPPLEMENT = "supplement"
+    OVERRIDE = "override"
     REPLACE = "replace"
     NONE = "none"
 
@@ -53,13 +63,54 @@ def load_site_curation(
     explicit = load(explicit_path)
     if mode is CurationMode.REPLACE or _same_file(explicit_path, config.curated_path):
         return explicit
+    defaults = load(config.curated_path)
+    if mode is CurationMode.SUPPLEMENT:
+        _reject_conflicts(defaults, explicit)
+        committed = {record["findspotId"] for record in defaults}
+        explicit = tuple(
+            record for record in explicit if record["findspotId"] not in committed
+        )
     overridden = {record["findspotId"] for record in explicit}
-    defaults = tuple(
-        record
-        for record in load(config.curated_path)
-        if record["findspotId"] not in overridden
+    return (
+        tuple(record for record in defaults if record["findspotId"] not in overridden)
+        + explicit
     )
-    return defaults + explicit
+
+
+def curation_inputs(
+    config: MapSiteConfig, explicit_path: Path | None, mode: CurationMode
+) -> tuple[Path, ...]:
+    """Every file a run reads curated rows from, for aliasing checks."""
+    if mode is CurationMode.NONE:
+        return ()
+    if mode is CurationMode.REPLACE:
+        return tuple(path for path in (explicit_path,) if path is not None)
+    return tuple(
+        path for path in (config.curated_path, explicit_path) if path is not None
+    )
+
+
+def _assignment(record: CuratedMappingRecord) -> tuple[object, ...]:
+    return (sorted(record["polygonIds"]), record["locationPrecision"])
+
+
+def _reject_conflicts(
+    defaults: tuple[CuratedMappingRecord, ...],
+    explicit: tuple[CuratedMappingRecord, ...],
+) -> None:
+    committed = {record["findspotId"]: record for record in defaults}
+    conflicts = sorted(
+        record["findspotId"]
+        for record in explicit
+        if record["findspotId"] in committed
+        and _assignment(record) != _assignment(committed[record["findspotId"]])
+    )
+    if conflicts:
+        raise ValueError(
+            "Curated rows conflict with the committed curation for findspots "
+            f"{', '.join(map(str, conflicts))}. Use curation mode 'override' "
+            "to replace reviewed assignments."
+        )
 
 
 def _same_file(first: Path | None, second: Path | None) -> bool:

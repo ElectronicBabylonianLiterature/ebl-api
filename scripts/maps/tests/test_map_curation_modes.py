@@ -58,22 +58,6 @@ def test_a_completed_template_supplements_the_site_curation(
     assert mapped_ids(default) <= mapped_ids(artifacts)
 
 
-def test_explicit_rows_override_default_rows_for_the_same_findspot(
-    tmp_path: Path, default: SiteArtifacts
-) -> None:
-    rows = json.loads(Path(str(EMAR.curated_path)).read_text(encoding="utf-8"))
-    row = next(row for row in rows if row["findspotId"] == 5104)
-    polygon_id = default["inventory"][0]["polygonId"]
-    path = tmp_path / "override.json"
-    path.write_text(json.dumps([{**row, "polygonIds": [polygon_id]}]), "utf-8")
-
-    artifacts = build_site_artifacts(EMAR, REVISION, path)
-
-    assert len(artifacts["mappings"]) == 37
-    record = next(r for r in artifacts["mappings"] if r["findspotId"] == 5104)
-    assert record["polygonIds"] == [polygon_id]
-
-
 def test_passing_the_default_file_explicitly_changes_nothing(
     default: SiteArtifacts,
 ) -> None:
