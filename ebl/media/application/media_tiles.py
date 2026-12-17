@@ -34,7 +34,28 @@ class TileSet:
         )
 
 
+class PinnedTiles(ABC):
+    """Verified immutable generation for annotation operations."""
+
+    info: TileSet
+
+    @abstractmethod
+    def native(self, x: int, y: int) -> bytes:
+        raise NotImplementedError
+
+    @abstractmethod
+    def overview(self) -> bytes:
+        raise NotImplementedError
+
+    @abstractmethod
+    def verify_current(self) -> None:
+        raise NotImplementedError
+
+
 class TileReader(ABC):
+    def pin(self, media: Media) -> PinnedTiles:
+        raise ValueError("Rebuild verified tiles before annotating this photo.")
+
     @abstractmethod
     def available(self, items: Sequence[Media]) -> Mapping[str, TileSet]:
         """Return published sets matching each current original, keyed by media ID."""

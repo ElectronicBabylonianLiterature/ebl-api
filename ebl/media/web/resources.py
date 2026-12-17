@@ -1,3 +1,4 @@
+from contextlib import closing
 from typing import Optional, cast
 
 import falcon
@@ -11,12 +12,13 @@ from ebl.media.application.media_errors import (
     MediaNotFoundError,
     MediaRepresentationNotFoundError,
 )
-from ebl.media.application.media_runtime import MediaRuntime
+from ebl.media.application.media_integrity import checked_copy
+from ebl.media.application.media_runtime import MAX_DISPLAY_BYTES, MediaRuntime
 from ebl.media.application.media_schemas import FragmentMediaResponseDtoSchema
 from ebl.media.application.media_storage_identity import StoredRepresentationHandle
 from ebl.media.application.media_stored import StoredMedia
 from ebl.media.application.media_tiles import revision_for
-from ebl.media.domain import Media, MediaId, ThumbnailSize
+from ebl.media.domain import Media, MediaId, MediaType, ThumbnailSize
 from ebl.media.domain.mime import is_svg_mime_type
 from ebl.transliteration.domain.museum_number import MuseumNumber
 from ebl.users.domain.user import User
@@ -90,12 +92,23 @@ class MediaResource:
             cast(User, req.context["user"]),
             self._runtime.service.list_fragment_media(number),
         )
+        tiles = self._runtime.tiles.available(media) if self._runtime.tiles else {}
+        ready = set()
+        for item in media:
+            identifier = str(item.id)
+            if item.type is not MediaType.PHOTO or (
+                not item.representations.display and identifier not in tiles
+            ):
+                continue
+            stored = self._runtime.service.get_stored_fragment_media(number, item.id)
+            if (
+                stored
+                and stored.media == item
+                and self._runtime.annotation_ready(stored, tiles.get(identifier))
+            ):
+                ready.add(identifier)
         resp.media = FragmentMediaResponseDtoSchema().dump(
-            FragmentMediaResponseDto.of(
-                number,
-                media,
-                self._runtime.tiles.available(media) if self._runtime.tiles else {},
-            )
+            FragmentMediaResponseDto.of(number, media, tiles, ready)
         )
 
     def on_get_binary(
@@ -118,6 +131,10 @@ class MediaResource:
             raise MediaNotFoundError(identifier)
         if representation in {"file", "display"}:
             _check_revision(req, stored.media)
+        revision_bound = "revision" in req.params and representation in {
+            "file",
+            "display",
+        }
         if representation == "display":
             tiles = self._runtime.tiles
             overview = tiles.overview(stored.media) if tiles else None
@@ -125,6 +142,13 @@ class MediaResource:
                 resp.content_type = "image/jpeg"
                 resp.data = overview
                 return
+            if (
+                revision_bound
+                and stored.media.type is MediaType.PHOTO
+                and not self._runtime.annotation_ready(stored, None)
+            ):
+                # Never substitute a different display for a missing tile overview.
+                raise MediaRepresentationNotFoundError(identifier, representation)
         handle = _representation_handle(stored, representation, size)
         opened = self._runtime.store.open_representation(handle)
         if (
@@ -133,12 +157,26 @@ class MediaResource:
         ):
             opened.content.close()
             raise Defect("Invalid stored media representation.")
+        content = opened.content
+        if revision_bound:
+            limit = (
+                MAX_DISPLAY_BYTES if representation == "display" else 512 * 1024 * 1024
+            )
+            with closing(content) as stream:
+                try:
+                    if not opened.representation.checksum:
+                        raise ValueError("Missing checksum.")
+                    content = checked_copy(stream, opened.representation, limit)
+                except ValueError as error:
+                    raise falcon.HTTPConflict(
+                        description="Photo verification failed. Reprocess the media."
+                    ) from error
         resp.content_type = opened.representation.mime_type
         resp.content_length = opened.length
         if is_svg_mime_type(opened.representation.mime_type):
             resp.downloadable_as = f"{identifier}.svg"
             resp.set_header("Content-Security-Policy", "sandbox; default-src 'none'")
-        resp.stream = opened.content
+        resp.stream = content
 
     def on_get_thumbnail(
         self,

@@ -2,6 +2,7 @@ import falcon
 from falcon import Request, Response
 
 from ebl.common.domain.period import Period
+from ebl.fragmentarium.web.annotations import private
 from ebl.fragmentarium.application.cropped_annotations_service import (
     CroppedAnnotationService,
 )
@@ -19,8 +20,10 @@ class CroppedAnnotationsResource:
             "include_unclustered", default=False
         )
 
+        private(resp)
         cropped_signs = self._cropped_annotations_service.find_annotations_by_sign(
             sign_name,
+            user=req.context.user,
             centroids_only=centroids_only,
             include_unclustered=include_unclustered,
         )
@@ -43,8 +46,10 @@ class ClusterCroppedAnnotationsResource:
 
         script_filter = ABBREV_TO_NAME.get(script_filter, script_filter)
 
+        private(resp)
         cropped_signs = self._cropped_annotations_service.find_annotations_by_sign(
             sign_name,
+            user=req.context.user,
             centroids_only=False,
             include_unclustered=False,
             cluster_id=cluster_id,

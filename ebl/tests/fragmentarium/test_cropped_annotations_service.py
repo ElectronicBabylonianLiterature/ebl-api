@@ -1,167 +1,41 @@
-from typing import cast
+from unittest.mock import Mock
 
-from mockito import mock, verify
-
-from ebl.fragmentarium.application.annotations_repository import (
-    AnnotationsRepository,
-)
-from ebl.fragmentarium.application.cropped_sign_images_repository import (
-    CroppedSignImagesRepository,
-)
-from ebl.fragmentarium.domain.annotation import PcaClustering
+from ebl.fragmentarium.application.annotation_target import AnnotationTarget
+from ebl.fragmentarium.application.annotations_repository import SignMatch
 from ebl.fragmentarium.application.cropped_annotations_service import (
     CroppedAnnotationService,
 )
-from ebl.fragmentarium.application.cropped_sign_image import (
-    Base64,
-    CroppedSignImage,
-)
-from ebl.tests.factories.annotation import (
-    AnnotationFactory,
-    AnnotationsWithScriptFactory,
-)
-from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
-    MongoFragmentRepository,
-)
-from ebl.tests.factories.fragment import FragmentFactory
-from ebl.fragmentarium.domain.date import DateSchema
+from ebl.fragmentarium.application.cropped_sign_image import Base64, CroppedSignImage
+from ebl.tests.factories.annotation import AnnotationFactory
+from ebl.tests.media.factories import DEFAULT_MEDIA_ID
+from ebl.transliteration.domain.museum_number import MuseumNumber
+from ebl.users.domain.user import Guest
 
 
-def test_find_annotations_by_sign(
-    fragment_repository: MongoFragmentRepository,
-    when,
-):
-    annotations_repository = cast(AnnotationsRepository, mock())
-    cropped_sign_images_repository = cast(CroppedSignImagesRepository, mock())
+def test_disabled_media_never_reads_crops():
+    annotations, crops = Mock(), Mock()
+    service = CroppedAnnotationService(annotations, crops, Mock(), None)
+    assert service.find_annotations_by_sign("KU", Guest()) == []
+    annotations.find_by_sign.assert_not_called()
+    crops.query_by_id.assert_not_called()
 
-    service = CroppedAnnotationService(
-        annotations_repository, cropped_sign_images_repository, fragment_repository
-    )
-    annotation = [
-        AnnotationFactory.build(cropped_sign__image_id="image-id-1"),
-        AnnotationFactory.build(cropped_sign__image_id="image-id-2"),
+
+def test_authorized_groups_deduplicate_image_and_date_queries(monkeypatch):
+    annotations, crops, fragments = Mock(), Mock(), Mock()
+    service = CroppedAnnotationService(annotations, crops, fragments, Mock())
+    number = MuseumNumber.of("K.1")
+    target = AnnotationTarget.parse(number, DEFAULT_MEDIA_ID, "revision")
+    entries = AnnotationFactory.build_batch(2, cropped_sign__image_id="shared")
+    annotations.find_by_sign.return_value = [
+        SignMatch(fragment_number=number, annotations=entries, target=target, version=1)
     ]
-    annotations = AnnotationsWithScriptFactory.build(annotations=annotation)
-
-    fragment = FragmentFactory.build(number=annotations.fragment_number)
-    fragment_repository.create(fragment)
-
-    image_id_1 = annotation[0].cropped_sign.image_id
-    image_id_2 = annotation[1].cropped_sign.image_id
-
-    when(annotations_repository).find_by_sign(
-        "test-sign", False, False, None, None
-    ).thenReturn([annotations])
-
-    when(cropped_sign_images_repository).query_by_id(image_id_1).thenReturn(
-        CroppedSignImage(
-            image_id_1, Base64("test-base64-1"), annotations.fragment_number
-        )
+    monkeypatch.setattr(service, "_visible", lambda group, user: True)
+    fragments.fetch_date.return_value = None
+    crops.query_by_id.return_value = CroppedSignImage("shared", Base64("image"), number)
+    result = service.find_annotations_by_sign("KU", Guest())
+    assert len(result) == 2
+    assert all(
+        row["image"] == "image" and row["mediaId"] == DEFAULT_MEDIA_ID for row in result
     )
-    when(cropped_sign_images_repository).query_by_id(image_id_2).thenReturn(
-        CroppedSignImage(
-            image_id_2, Base64("test-base64-2"), annotations.fragment_number
-        )
-    )
-
-    fragment_number = annotations.fragment_number
-    provenance = annotations.provenance
-
-    expected_1 = {
-        "fragmentNumber": str(fragment_number),
-        "image": Base64("test-base64-1"),
-        "script": str(annotations.script),
-        "label": annotation[0].cropped_sign.label,
-        "date": DateSchema().dump(fragment.date),
-        "provenance": provenance,
-        "annotationId": annotation[0].data.id,
-    }
-    expected_2 = {
-        "fragmentNumber": str(fragment_number),
-        "image": Base64("test-base64-2"),
-        "script": str(annotations.script),
-        "label": annotation[1].cropped_sign.label,
-        "date": DateSchema().dump(fragment.date),
-        "provenance": provenance,
-        "annotationId": annotation[1].data.id,
-    }
-
-    assert service.find_annotations_by_sign("test-sign") == [expected_1, expected_2]
-    verify(annotations_repository, times=1).find_by_sign(
-        "test-sign", False, False, None, None
-    )
-
-
-def test_find_annotations_by_sign_includes_pca_clustering(
-    fragment_repository: MongoFragmentRepository,
-    when,
-):
-    annotations_repository = cast(AnnotationsRepository, mock())
-    cropped_sign_images_repository = cast(CroppedSignImagesRepository, mock())
-
-    service = CroppedAnnotationService(
-        annotations_repository, cropped_sign_images_repository, fragment_repository
-    )
-
-    annotation = AnnotationFactory.build(
-        pca_clustering=PcaClustering(
-            cluster_id="test-cluster-id",
-            cluster_rank=0,
-            form="canonical1",
-            is_centroid=True,
-            cluster_size=10,
-            is_main=True,
-        )
-    )
-    annotations = AnnotationsWithScriptFactory.build(annotations=[annotation])
-
-    fragment = FragmentFactory.build(number=annotations.fragment_number)
-    fragment_repository.create(fragment)
-
-    image_id = annotation.cropped_sign.image_id
-
-    when(annotations_repository).find_by_sign(
-        "test-sign", False, False, None, None
-    ).thenReturn([annotations])
-    when(cropped_sign_images_repository).query_by_id(image_id).thenReturn(
-        CroppedSignImage(image_id, Base64("test-base64"), annotations.fragment_number)
-    )
-
-    result = service.find_annotations_by_sign("test-sign")
-
-    assert len(result) == 1
-    assert result[0]["annotationId"] == annotation.data.id
-    assert "pcaClustering" in result[0]
-
-
-def test_find_annotations_by_sign_omits_pca_clustering_when_missing(
-    fragment_repository: MongoFragmentRepository,
-    when,
-):
-    annotations_repository = cast(AnnotationsRepository, mock())
-    cropped_sign_images_repository = cast(CroppedSignImagesRepository, mock())
-
-    service = CroppedAnnotationService(
-        annotations_repository, cropped_sign_images_repository, fragment_repository
-    )
-
-    annotation = AnnotationFactory.build(pca_clustering=None)
-    annotations = AnnotationsWithScriptFactory.build(annotations=[annotation])
-
-    fragment = FragmentFactory.build(number=annotations.fragment_number)
-    fragment_repository.create(fragment)
-
-    image_id = annotation.cropped_sign.image_id
-
-    when(annotations_repository).find_by_sign(
-        "test-sign", False, False, None, None
-    ).thenReturn([annotations])
-    when(cropped_sign_images_repository).query_by_id(image_id).thenReturn(
-        CroppedSignImage(image_id, Base64("test-base64"), annotations.fragment_number)
-    )
-
-    result = service.find_annotations_by_sign("test-sign")
-
-    assert len(result) == 1
-    assert result[0]["annotationId"] == annotation.data.id
-    assert "pcaClustering" not in result[0]
+    fragments.fetch_date.assert_called_once_with(number)
+    crops.query_by_id.assert_called_once_with(target, "shared")

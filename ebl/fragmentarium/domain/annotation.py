@@ -1,6 +1,6 @@
 import base64
 import io
-from PIL import Image
+from PIL import Image, ImageOps
 from enum import Enum
 from typing import Sequence, Optional
 from uuid import uuid4
@@ -8,6 +8,7 @@ from uuid import uuid4
 import attr
 
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSign, Base64
+from ebl.fragmentarium.application.annotation_pixels import edges
 from ebl.fragmentarium.domain.fragment import Script
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
@@ -63,6 +64,10 @@ class Annotation:
     pca_clustering: Optional[PcaClustering] = None
 
     def crop_image(self, image: Image.Image) -> Base64:
+        with ImageOps.exif_transpose(image) as upright:
+            return self._thumbnail(upright)
+
+    def _thumbnail(self, image: Image.Image) -> Base64:
         bounding_box = BoundingBox.from_annotations(
             image.size[0], image.size[1], [self]
         )[0]
@@ -106,11 +111,11 @@ class BoundingBox:
         image_width,
         image_height,
     ) -> "BoundingBox":
-        absolute_x = int(round(relative_x / 100 * image_width))
-        absolute_y = int(round(relative_y / 100 * image_height))
-        absolute_width = int(round(relative_width / 100 * image_width))
-        absolute_height = int(round(relative_height / 100 * image_height))
-        return cls(absolute_x, absolute_y, absolute_width, absolute_height)
+        left, top, right, bottom = edges(
+            (image_width, image_height),
+            (relative_x, relative_y, relative_width, relative_height),
+        )
+        return cls(left, top, right - left, bottom - top)
 
     @staticmethod
     def from_annotations(
@@ -155,7 +160,7 @@ class Annotations:
                 bbox.top_left_x / image_width * 100,
                 bbox.top_left_y / image_height * 100,
                 bbox.width / image_width * 100,
-                bbox.height / image_width * 100,
+                bbox.height / image_height * 100,
             )
             annotations.append(Annotation.from_prediction(geometry))
         return cls(fragment_number, tuple(annotations))

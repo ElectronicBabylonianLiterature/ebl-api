@@ -13,10 +13,8 @@ from pymongo.database import Database
 
 import ebl.app
 from ebl.changelog import Changelog
-from ebl.fragmentarium.application.annotations_service import AnnotationsService
 from ebl.users.domain.user import Guest, User
 from ebl.users.infrastructure.auth0 import Auth0User
-from ebl.fragmentarium.web.annotations import AnnotationResource
 from ebl.tests.mongo_replica_set import transactional_client
 
 
@@ -99,21 +97,11 @@ def client(context):
     return testing.TestClient(api)
 
 
-class EnsureAnnotationPost:
-    def __init__(self, service: AnnotationsService) -> None:
-        self._resource = AnnotationResource(service)
-
-    def on_post(self, req, resp):
-        return self._resource.on_post(req, resp, "K.123")
-
-
 @pytest.fixture
-def guest_client(context, annotations_service):
-    api = ebl.app.create_app(attr.evolve(context, auth_backend=NoneAuthBackend(Guest)))
-    api.add_route(
-        "/fragments/K.123/annotations", EnsureAnnotationPost(annotations_service)
+def guest_client(context):
+    return testing.TestClient(
+        ebl.app.create_app(attr.evolve(context, auth_backend=NoneAuthBackend(Guest)))
     )
-    return testing.TestClient(api)
 
 
 @pytest.fixture

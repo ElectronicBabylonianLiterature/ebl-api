@@ -644,26 +644,95 @@ docker run --rm -it --env-file=.env --name ebl-corpus-updater ebl/api \
   poetry run python -m ebl.alignment.align_fragmentarium
 ```
 
-### Cropped Sign Images Migration
+### Media-bound sign annotations
 
-When annotation updates accumulate orphaned cropped sign images, the
-`ebl.fragmentarium.migrate_cropped_images` module can be used to clean up
-and regenerate all cropped images from annotations. This resolves
-synchronization issues where multiple images exist per annotation.
+Annotation reads and writes require the media API and `annotate:fragments`
+plus read access to both the fragment and the selected photograph. Pass the
+photo ID and checksum-backed revision to GET. Compare its `textRevision`
+with the fragment GET and echo it with `annotationRevision` on POST.
+Treat conflicts as a request to reload and review the binding. Disable
+old writers before enabling this version. MongoDB transactions and the
+unique partial index on fragment number and media ID are required.
 
-The script can be run locally:
+For regeneration, call `migrate_cropped_images.regenerate_images` with
+the application context, an authenticated curator, an explicit
+`AnnotationTarget` and the current set revision. The old bulk deletion
+command is disabled. The offline training export supports only verified
+public originals up to 40 MP. It stops on unresolved sets.
 
-```shell script
-poetry run python -m ebl.fragmentarium.migrate_cropped_images
-```
+#### Prepare owned photographs before enabling Tag Signs
 
-, as stand alone container:
+1. Rehearse on an isolated replica set with a recoverable snapshot of the
+   media registry, original and derived files, fragments, annotation sets
+   and history. Stop older annotation writers and crop jobs. They address
+   whole fragments and can overwrite photo-specific data. Keep writes
+   paused through the cutover. Check for duplicate bindings before creating
+   the unique partial index.
+2. Use a matching checkout and locked Poetry environment on Linux. The API
+   runtime image omits the offline tools. Set `MONGODB_URI` through the usual
+   secret mechanism, including the database name. Verify the media indexes
+   and write lock initialized by the media repository. Set `DB` to that exact
+   database name and `ID` to a reviewed active PHOTO identifier. Run a dry
+   check, review the result and capacity, then apply one ID at a time.
 
-```shell script
-docker build -t ebl/api .
-docker run --rm -it --env-file=.env --name ebl-migration ebl/api \
-  poetry run python -m ebl.fragmentarium.migrate_cropped_images
-```
+   ```sh
+   poetry run python -m scripts.migrate_media_originals --database "$DB" --media-id "$ID"
+   poetry run python -m scripts.migrate_media_originals --database "$DB" --media-id "$ID" --apply
+   ```
+
+   Use `--all-photos` instead of `--media-id` for an inventory. Record the
+   per-ID results and exit status. Missing bytes require archival recovery.
+   For one borrowed original, add `--source-file PATH` to both commands to
+   verify and use an independently recovered exact file. Never synthesize
+   an original from a preview. The command checks the original and reads
+   back staged bytes before switching references. It preserves previous
+   files. Rerun after interruption or an uncertain transaction result.
+   Inspect active handles and staged records before any separate cleanup.
+3. Use a supported libjpeg-turbo `djpeg` and private scratch space for JPEGs
+   over 40 MP. Rebuild older sets without the integrity manifest. Review
+   the dry run before adding `--apply`.
+
+   ```sh
+   poetry run python -m scripts.build_media_tiles --database "$DB" --media-id "$ID"
+   poetry run python -m scripts.build_media_tiles --database "$DB" --media-id "$ID" --apply
+   ```
+
+4. Start the new API with `MEDIA_API_ENABLED=true`. Check authenticated
+   lists, `original.annotationReady`, exact original bytes, upright previews,
+   native detail and permission denials. Verify detector PNG compatibility
+   and subprocess CPU, address space and temporary disk limits on the
+   deployment runtime. Review historical sets as described below. Deploy
+   the matching frontend before admitting edits.
+5. Rehearse with access to legacy buckets denied. Save and reopen a box,
+   compare its crop with the upright original, and confirm a stale writer
+   receives a conflict. For rollback, freeze writes and retain the new
+   data and binaries. Never resume fragment-wide writes over bound sets.
+   Keep archival originals and unresolved records protected. Retiring other
+   consumers of legacy storage requires a separate inventory.
+
+#### Review a historical annotation set
+
+1. Preserve an immutable snapshot of the exact BSON document and its prior
+   crops. Independently establish the typed original file ID and SHA-256
+   from a trusted archival record tied to this annotation set. A matching
+   filename, single photo, dimensions or primary flag cannot establish this.
+2. Compare **every** box and every token path with the archived evidence,
+   authorized original and current text. Confirm upright full-frame
+   percentages without transformations. Leave any ambiguity unresolved,
+   including missing originals, multiple candidate sets or missing evidence.
+   In particular, keep all 181 VAT.269 boxes blocked until individually reviewed.
+3. In a trusted offline curator process, construct `HistoricalReview` from
+   the archive reference, typed file ID, original digest, SHA-256 of the
+   original BSON including its ID, SHA-256 of the reviewed UTF-8 ATF, exact
+   reviewed count and `upright-percent-v1`. Record the reviewer and immutable
+   evidence outside the application. This is a trusted attestation, never
+   supplied by a web client or inferred from the current gallery.
+4. Call `context.get_annotations_service().bind_reviewed(target, user, review)`
+   for that single binding. The service validates provenance and versions,
+   regenerates all crops, and publishes the audited binding atomically.
+   Verify the result and changelog before resuming editing. Keep the old
+   crops and archive. On failure or an uncertain result re-read first.
+   Sets exceeding the service's count or pixel budget require separate review.
 
 ### Steps to update the production database
 

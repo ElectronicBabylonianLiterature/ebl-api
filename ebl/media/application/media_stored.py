@@ -2,10 +2,17 @@ from typing import BinaryIO, Optional, Sequence
 
 import attr
 
-from ebl.media.domain import Media, MediaId, MediaRepresentation, ThumbnailSize
+from ebl.media.domain import (
+    Media,
+    MediaChecksum,
+    MediaId,
+    MediaRepresentation,
+    ThumbnailSize,
+)
 from ebl.media.domain.mime import is_supported_raster_mime_type
 from ebl.media.domain.validation import (
     instance_of,
+    optional_instance_of,
     positive_int,
     tuple_or_empty,
 )
@@ -235,6 +242,11 @@ class OriginalRepresentationWriteRequest(_RepresentationWriteRequest):
 
 @attr.s(auto_attribs=True, frozen=True)
 class DisplayRepresentationWriteRequest(_RepresentationWriteRequest):
+    # Only the trusted generator that decoded this exact source sets this field.
+    source_checksum: Optional[MediaChecksum] = attr.ib(
+        default=None, kw_only=True, validator=optional_instance_of(MediaChecksum)
+    )
+
     def __attrs_post_init__(self) -> None:
         _require_preview_representation(self.representation)
 

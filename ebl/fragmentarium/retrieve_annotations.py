@@ -1,6 +1,5 @@
 import argparse
 import json
-import os
 from datetime import date
 from pathlib import Path
 
@@ -77,31 +76,10 @@ def main(argv=None):
         args.output_annotations = "./annotations/annotations"
         args.output_imgs = "./annotations/imgs"
 
-    try:
-        context = create_context()
-        annotation_collection = context.annotations_repository.retrieve_all_non_empty()
-        photo_repository = context.photo_repository
-    except KeyError as e:
-        print(
-            f"Failed to create full context due to {type(e).__name__}: {e}. Using Mongo environment only."
-        )
-        from pymongo import MongoClient
-        from ebl.fragmentarium.infrastructure.mongo_annotations_repository import (
-            MongoAnnotationsRepository,
-        )
-        from ebl.files.infrastructure.grid_fs_file_repository import (
-            GridFsFileRepository,
-        )
-
-        mongodb_uri = os.environ.get("MONGODB_URI")
-        if not mongodb_uri:
-            raise RuntimeError("Missing required environment variable: MONGODB_URI")
-        mongodb_db = os.environ.get("MONGODB_DB", "ebl")
-        client = MongoClient(mongodb_uri)
-        database = client.get_database(mongodb_db)
-        annotations_repository = MongoAnnotationsRepository(database)
-        photo_repository = GridFsFileRepository(database, "photos")
-        annotation_collection = annotations_repository.retrieve_all_non_empty()
+    context = create_context()
+    if not context.media:
+        raise RuntimeError("Enable the media API for annotation export.")
+    annotation_collection = context.annotations_repository.export_targets()
 
     if args.filter:
         if args.filter not in ["finished", "unfinished", "selected"]:
@@ -115,7 +93,7 @@ def main(argv=None):
                 filter_fragments = json.load(f)[args.filter]
             annotation_collection = list(
                 filter(
-                    lambda elem: str(elem.fragment_number) in filter_fragments,
+                    lambda elem: str(elem.number) in filter_fragments,
                     annotation_collection,
                 )
             )
@@ -124,7 +102,7 @@ def main(argv=None):
                 filter_fragments = json.load(f)["finished"]
             annotation_collection = list(
                 filter(
-                    lambda elem: str(elem.fragment_number) not in filter_fragments,
+                    lambda elem: str(elem.number) not in filter_fragments,
                     annotation_collection,
                 )
             )
@@ -149,7 +127,7 @@ def main(argv=None):
         annotation_collection,
         output_annotations,
         args.output_imgs,
-        photo_repository,
+        context,
         to_filter=TO_FILTER,
     )
     annotations_parent = Path(output_annotations).parent

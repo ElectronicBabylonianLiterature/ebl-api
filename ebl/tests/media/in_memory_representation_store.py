@@ -34,6 +34,10 @@ class InMemoryRepresentationStore(MediaRepresentationStore):
         self.call_log = call_log if call_log is not None else []
         self._records: Dict[StoredRepresentationHandle, StoredRepresentationRecord] = {}
         self._next_handle = 0
+        self._display_sources: dict[StoredRepresentationHandle, str] = {}
+
+    def display_source(self, handle: StoredRepresentationHandle) -> str | None:
+        return self._display_sources.get(handle)
 
     def open_representation(
         self, handle: StoredRepresentationHandle
@@ -59,7 +63,10 @@ class InMemoryRepresentationStore(MediaRepresentationStore):
         self, request: DisplayRepresentationWriteRequest
     ) -> StoredRepresentationHandle:
         self.written_displays.append(request)
-        return self._write(request)
+        handle = self._write(request)
+        if request.source_checksum:
+            self._display_sources[handle] = request.source_checksum.value
+        return handle
 
     def write_thumbnail(
         self, request: ThumbnailRepresentationWriteRequest
@@ -76,6 +83,9 @@ class InMemoryRepresentationStore(MediaRepresentationStore):
 
     def fail_deleting(self, handle: StoredRepresentationHandle) -> None:
         self.delete_failures.append(handle)
+
+    def is_owned(self, handle: StoredRepresentationHandle) -> bool:
+        return self.contains(handle)
 
     def contains(self, handle: StoredRepresentationHandle) -> bool:
         return handle in self._records

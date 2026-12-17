@@ -1,177 +1,250 @@
-from io import BytesIO
-from typing import Any, Callable, Dict, Sequence, Tuple, cast
+from dataclasses import dataclass
+from typing import Sequence
 
-import attr
-from PIL import Image
+from gridfs.errors import CorruptGridFile
 
 from ebl.changelog import Changelog
+from ebl.common.domain.scopes import Scope
 from ebl.ebl_ai_client import EblAiClient
-from ebl.files.application.file_repository import FileRepository
-from ebl.fragmentarium.application.annotations_repository import AnnotationsRepository
-from ebl.fragmentarium.application.annotations_schema import AnnotationsSchema
-from ebl.fragmentarium.application.cropped_sign_image import CroppedSign
-from ebl.fragmentarium.application.cropped_sign_images_repository import (
-    CroppedSignImage,
-    CroppedSignImagesRepository,
+from ebl.errors import ConflictError, DataError
+from ebl.fragmentarium.application.annotation_history import HistoricalReview
+from ebl.fragmentarium.application.annotation_images import AnnotationImages
+from ebl.fragmentarium.application.annotation_target import (
+    STALE,
+    AnnotationForbidden,
+    AnnotationTarget,
+    require_ready,
 )
-from ebl.fragmentarium.application.fragment_repository import FragmentRepository
-from ebl.fragmentarium.domain.annotation import (
-    Annotations,
-    AnnotationValueType,
+from ebl.fragmentarium.application.annotation_validation import (
+    parse_annotations,
+    validate_annotations,
 )
-from ebl.transliteration.domain.at_line import (
-    ColumnAtLine,
-    ObjectAtLine,
-    SurfaceAtLine,
-    SealAtLine,
+from ebl.fragmentarium.application.annotations_repository import (
+    AnnotationSnapshot,
+    AnnotationsRepository,
 )
-from ebl.transliteration.domain.line import Line
-from ebl.transliteration.domain.line_label import LineLabel
-from ebl.transliteration.domain.museum_number import MuseumNumber
-from ebl.transliteration.domain.note_line import NoteLine
-from ebl.transliteration.domain.text_line import TextLine
+from ebl.fragmentarium.application.annotations_schema import AnnotationSchema
+from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
+from ebl.fragmentarium.domain.annotation import Annotation
+from ebl.media.application.media_errors import StoredRepresentationMissingError
+from ebl.media.application.media_runtime import MediaRuntime
 from ebl.users.domain.user import User
 
-Image.MAX_IMAGE_PIXELS = None  # pyre-ignore[9]
 
-LineLabels = Sequence[Tuple[LineLabel, Line]]
-LineLabelHandler = Callable[..., Tuple[LineLabel, LineLabels]]
-
-
-@attr.attrs(auto_attribs=True, frozen=True)
-class AnnotationsService:
-    _ebl_ai_client: EblAiClient
-    _annotations_repository: AnnotationsRepository
-    _photo_repository: FileRepository
-    _changelog: Changelog
-    _fragments_repository: FragmentRepository
-    _photos_repository: FileRepository
-    _cropped_sign_images_repository: CroppedSignImagesRepository
-
-    def generate_annotations(
-        self, number: MuseumNumber, threshold: float = 0.3
-    ) -> Annotations:
-        fragment_image = self._photo_repository.query_by_file_name(f"{number}.jpg")
-        return self._ebl_ai_client.generate_annotations(
-            number, fragment_image, threshold
-        )
-
-    def find(self, number: MuseumNumber) -> Annotations:
-        return self._annotations_repository.query_by_museum_number(number)
-
-    def _cropped_image_from_annotations_helper(
-        self,
-        annotations: Annotations,
-        image: Image.Image,
-        labels: LineLabels,
-    ) -> Tuple[Annotations, Sequence[CroppedSignImage]]:
-        cropped_sign_images = []
-        updated_cropped_annotations = []
-
-        for annotation in annotations.annotations:
-            label = (
-                labels[annotation.data.path[0]][0].formatted_label
-                if annotation.data.type == AnnotationValueType.HAS_SIGN
-                else ""
+def read_snapshot(
+    repository: AnnotationsRepository,
+    runtime: MediaRuntime,
+    target: AnnotationTarget,
+    user: User,
+    *,
+    historical=False,
+) -> AnnotationSnapshot:
+    fragment = repository.fragment(target.number)
+    stored = target.authorize(runtime, user, fragment)
+    old = repository.current(target, historical=historical)
+    require_ready(runtime, stored)
+    snapshot = AnnotationSnapshot(target, stored, fragment, old)
+    if (
+        old
+        and not historical
+        and any(row["data"]["path"] for row in old["annotations"])
+    ):
+        if old.get("textRevision") != snapshot.text_revision:
+            raise ConflictError(
+                "Transliteration changed. Review sign paths before editing."
             )
-            cropped_image = annotation.crop_image(image)
-            cropped_sign_image = CroppedSignImage.create(
-                cropped_image, annotations.fragment_number
-            )
-            cropped_sign_images.append(cropped_sign_image)
+    return snapshot
 
-            updated_cropped_annotation = attr.evolve(
-                annotation,
-                cropped_sign=CroppedSign(cropped_sign_image.image_id, label),
-            )
-            updated_cropped_annotations.append(updated_cropped_annotation)
-        return (
-            attr.evolve(annotations, annotations=updated_cropped_annotations),
-            cropped_sign_images,
-        )
 
-    def _cropped_image_from_annotations(
-        self, annotations: Annotations
-    ) -> Tuple[Annotations, Sequence[CroppedSignImage]]:
-        fragment = self._fragments_repository.query_by_museum_number(
-            annotations.fragment_number
-        )
-        fragment_image = self._photos_repository.query_by_file_name(
-            f"{annotations.fragment_number}.jpg"
-        )
-        image_bytes = fragment_image.read()
-        image = Image.open(BytesIO(image_bytes), mode="r")
-        return self._cropped_image_from_annotations_helper(
-            annotations, image, self.get_labels(fragment.text.lines)
-        )
-
-    def update(self, annotations: Annotations, user: User) -> Annotations:
-        old_annotations = self._annotations_repository.query_by_museum_number(
-            annotations.fragment_number
-        )
-        _id = str(annotations.fragment_number)
-        schema = AnnotationsSchema()
-
-        self._cropped_sign_images_repository.delete_by_fragment_number(
-            annotations.fragment_number
-        )
-
-        (
-            annotations_with_image_ids,
-            cropped_sign_images,
-        ) = self._cropped_image_from_annotations(annotations)
-
-        self._annotations_repository.create_or_update(annotations_with_image_ids)
-
-        if cropped_sign_images:
-            self._cropped_sign_images_repository.create_many(cropped_sign_images)
-
-        old_record = cast(Dict[str, Any], schema.dump(old_annotations))
-        new_record = cast(Dict[str, Any], schema.dump(annotations_with_image_ids))
-        self._changelog.create(
+def response(document: dict) -> dict:
+    return {
+        key: document[key]
+        for key in (
+            "fragmentNumber",
+            "mediaId",
+            "revision",
+            "annotationRevision",
             "annotations",
-            user.profile,
-            {"_id": _id, **old_record},
-            {"_id": _id, **new_record},
+            "provenance",
+            "textRevision",
         )
-        return annotations_with_image_ids
+        if key in document
+    }
 
-    def get_labels(self, lines: Sequence[Line]) -> LineLabels:
-        # Matches same structure in Frontend Count (
-        # Similar to fragment.text.labels but count EmptyLine and igore NoteLine)
-        # https://github.com/ElectronicBabylonianLiterature/ebl-frontend
-        # /blob/master/src/fragmentarium/ui/image-annotation
-        # /annotation-tool/mapTokensToAnnotationTokens.ts
-        current: LineLabel = LineLabel(None, None, None, None, None)
-        labels: LineLabels = []
 
-        handlers: Dict[type, LineLabelHandler] = {
-            TextLine: lambda line: (
-                current,
-                [*labels, (current.set_line_number(line.line_number), line)],
-            ),
-            ColumnAtLine: lambda line: (
-                current.set_column(line.column_label),
-                [*labels, (current, line)],
-            ),
-            SurfaceAtLine: lambda line: (
-                current.set_surface(line.surface_label),
-                [*labels, (current, line)],
-            ),
-            ObjectAtLine: lambda line: (
-                current.set_object(line.label),
-                [*labels, (current, line)],
-            ),
-            SealAtLine: lambda line: (
-                current.set_seal(line.number),
-                [*labels, (current, line)],
-            ),
+def _envelope(snapshot: AnnotationSnapshot) -> dict:
+    return {
+        **(snapshot.previous or {"annotations": []}),
+        **snapshot.target.key,
+        "revision": snapshot.target.revision,
+        "frame": "upright-percent-v1",
+        "annotationRevision": snapshot.version,
+        "textRevision": snapshot.text_revision,
+    }
+
+
+@dataclass(frozen=True)
+class AnnotationsService:
+    repository: AnnotationsRepository
+    runtime: MediaRuntime
+    client: EblAiClient
+    changelog: Changelog
+
+    def _read(
+        self, target: AnnotationTarget, user: User, *, historical=False
+    ) -> AnnotationSnapshot:
+        if not user.has_scope(Scope.ANNOTATE_FRAGMENTS):
+            raise AnnotationForbidden()
+        return read_snapshot(
+            self.repository, self.runtime, target, user, historical=historical
+        )
+
+    def find(
+        self, target: AnnotationTarget, user: User, generate: bool = False
+    ) -> dict:
+        snapshot = self._read(target, user)
+        document = _envelope(snapshot)
+        if generate:
+            try:
+                predictions = AnnotationImages(self.runtime, self.client).generate(
+                    target.number, snapshot.stored
+                )
+            except (
+                StoredRepresentationMissingError,
+                CorruptGridFile,
+                ValueError,
+            ) as error:
+                raise ConflictError(
+                    "Verify photo storage before retrying detection."
+                ) from error
+            validate_annotations(predictions.annotations, snapshot.text)
+            document["annotations"] = AnnotationSchema(many=True).dump(
+                predictions.annotations
+            )
+        if snapshot != self._read(target, user):
+            raise ConflictError(STALE)
+        return response(document)
+
+    def update(
+        self,
+        target: AnnotationTarget,
+        user: User,
+        version: int,
+        entries: list,
+        text_revision: str,
+    ) -> dict:
+        snapshot = self._read(target, user)
+        if text_revision != snapshot.text_revision:
+            raise ConflictError(
+                "Transliteration changed. Reload the fragment before saving."
+            )
+        if type(version) is not int or version != snapshot.version:
+            raise ConflictError(STALE)
+        return self._publish(snapshot, user, parse_annotations(entries))
+
+    def regenerate(self, target: AnnotationTarget, user: User, version: int) -> dict:
+        snapshot = self._read(target, user)
+        if (
+            not snapshot.previous
+            or type(version) is not int
+            or version != snapshot.version
+        ):
+            raise ConflictError(STALE)
+        return self._publish(
+            snapshot,
+            user,
+            parse_annotations(snapshot.previous["annotations"]),
+            rebuild=True,
+        )
+
+    def bind_reviewed(
+        self, target: AnnotationTarget, user: User, review: HistoricalReview
+    ) -> dict:
+        snapshot = self._read(target, user, historical=True)
+        evidence = review.verify(snapshot)
+        assert snapshot.previous is not None
+        return self._publish(
+            snapshot,
+            user,
+            parse_annotations(snapshot.previous["annotations"]),
+            rebuild=True,
+            evidence=evidence,
+        )
+
+    def _publish(
+        self,
+        snapshot: AnnotationSnapshot,
+        user: User,
+        entries: Sequence[Annotation],
+        *,
+        rebuild=False,
+        evidence: dict | None = None,
+    ) -> dict:
+        text = snapshot.text
+        labels = validate_annotations(entries, text)
+        document = _envelope(snapshot)
+        previous = {row["data"]["id"]: row for row in document["annotations"]}
+        if len(previous) != len(document["annotations"]):
+            raise ConflictError("Duplicate stored IDs require curator review.")
+        rows = []
+        changed = []
+        schema = AnnotationSchema()
+        for entry in entries:
+            editable = schema.dump(entry)
+            identifier = entry.data.id
+            old = previous.get(identifier, {})
+            row = {**old, **editable}
+            if old.get("geometry") != row["geometry"] or old.get("data") != row["data"]:
+                row.pop("pcaClustering", None)
+            if (
+                rebuild
+                or old.get("geometry") != row["geometry"]
+                or not old.get("croppedSign")
+            ):
+                changed.append(entry)
+            rows.append(row)
+
+        crops = self._stage(snapshot, changed)
+        for row in rows:
+            identifier = row["data"]["id"]
+            if identifier in crops:
+                row["croppedSign"] = {"imageId": crops[identifier].image_id}
+            row["croppedSign"] = {**row["croppedSign"], "label": labels[identifier]}
+        document.update(
+            annotations=rows,
+            annotationRevision=snapshot.version + 1,
+            textRevision=snapshot.text_revision,
+        )
+        if evidence:
+            document["historicalReview"] = evidence
+        require_ready(self.runtime, snapshot.stored)
+        self.repository.publish(
+            snapshot, document, list(crops.values()), self.changelog, user.profile
+        )
+        return response(document)
+
+    def _stage(
+        self, snapshot: AnnotationSnapshot, changed: Sequence[Annotation]
+    ) -> dict[str, CroppedSignImage]:
+        if not changed:
+            return {}
+        try:
+            images = AnnotationImages(self.runtime, self.client).crops(
+                snapshot.stored, changed
+            )
+        except (StoredRepresentationMissingError, CorruptGridFile) as error:
+            raise ConflictError(
+                "Photo data unavailable. Verify storage before saving."
+            ) from error
+        except ValueError as error:
+            raise DataError(
+                "Check crop sizes and photo integrity or save fewer changes."
+            ) from error
+        if len(images) != len(changed):
+            raise DataError("Incomplete crops. Verify the source and retry.")
+        return {
+            entry.data.id: CroppedSignImage.create(
+                images[index], snapshot.target.number
+            )
+            for index, entry in enumerate(changed)
         }
-
-        for line in lines:
-            if not isinstance(line, NoteLine):
-                if type(line) in handlers:
-                    current, labels = handlers[type(line)](line)
-                else:
-                    current, labels = current, [*labels, (current, line)]
-        return labels

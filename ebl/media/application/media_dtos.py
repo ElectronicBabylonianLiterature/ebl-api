@@ -1,5 +1,5 @@
 from types import MappingProxyType
-from typing import Mapping, Optional, Sequence
+from typing import AbstractSet, Mapping, Optional, Sequence
 
 import attr
 
@@ -19,6 +19,8 @@ class MediaRepresentationDto:
     mime_type: str
     width: int
     height: int
+    revision: Optional[str] = None
+    annotation_ready: Optional[bool] = None
 
     @classmethod
     def of(
@@ -101,10 +103,27 @@ class FragmentMediaItemDto:
 
     @classmethod
     def of(
-        cls, fragment_id: MuseumNumber, media: Media, tiles: Optional[TileSet] = None
+        cls,
+        fragment_id: MuseumNumber,
+        media: Media,
+        tiles: Optional[TileSet] = None,
+        annotation_ready: bool = False,
     ) -> "FragmentMediaItemDto":
         association = media.association_for(fragment_id)
         display_representation = media.representations.display
+        original = MediaRepresentationDto.of(
+            fragment_media_original_url(fragment_id, media.id),
+            media.representations.original,
+        )
+        if media.type is MediaType.PHOTO:
+            revision = (
+                revision_for(media) if media.representations.original.checksum else None
+            )
+            original = attr.evolve(
+                original,
+                revision=revision,
+                annotation_ready=bool(revision) and annotation_ready,
+            )
         return cls(
             id=str(media.id),
             type=media.type,
@@ -119,10 +138,7 @@ class FragmentMediaItemDto:
                 for reference in media.references
             ),
             representations=MediaRepresentationsDto(
-                original=MediaRepresentationDto.of(
-                    fragment_media_original_url(fragment_id, media.id),
-                    media.representations.original,
-                ),
+                original=original,
                 tiles=TileSetDto.of(media, tiles) if tiles else None,
                 display=MediaRepresentationDto(
                     fragment_media_display_url(fragment_id, media.id),
@@ -160,11 +176,15 @@ class FragmentMediaResponseDto:
         fragment_id: MuseumNumber,
         media: Sequence[Media],
         tiles: Optional[Mapping[str, TileSet]] = None,
+        annotation_ready: AbstractSet[str] = frozenset(),
     ) -> "FragmentMediaResponseDto":
         return cls(
             tuple(
                 FragmentMediaItemDto.of(
-                    fragment_id, item, (tiles or {}).get(str(item.id))
+                    fragment_id,
+                    item,
+                    (tiles or {}).get(str(item.id)),
+                    str(item.id) in annotation_ready,
                 )
                 for item in media
             )

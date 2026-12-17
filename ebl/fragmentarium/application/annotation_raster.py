@@ -1,0 +1,107 @@
+"""Short-lived, resource-limited raster process. No database or HTTP access."""
+
+import json
+from functools import lru_cache
+from pathlib import Path
+import sys
+import warnings
+
+from PIL import Image, ImageOps
+
+from ebl.fragmentarium.application.annotation_limits import limit_resources
+from ebl.fragmentarium.application.annotation_pixels import (
+    Box,
+    MAX_DETECTION_SIDE,
+    MAX_OUTPUT_BYTES,
+    Size,
+    positions,
+    regions,
+)
+
+FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+
+
+def decode(path: Path, mime: str, size: Size, *, canonical: bool) -> Image.Image:
+    formats = [FORMATS[mime]]
+    with Image.open(path, formats=formats) as source:
+        if (
+            source.size != size
+            or source.width * source.height > 40_000_000
+            or max(size) > 65535
+            or getattr(source, "n_frames", 1) != 1
+        ):
+            raise ValueError("Invalid raster dimensions")
+        source.verify()
+    with Image.open(path, formats=formats) as image:
+        image.load()
+        orientation = image.getexif().get(274, 1)
+        if orientation not in range(1, 9) or (canonical and orientation != 1):
+            raise ValueError("Invalid raster orientation")
+        if canonical and image.mode != "RGB":
+            raise ValueError("Expected RGB tile or overview")
+        # exif_transpose copies even an upright image. Reuse its loaded pixels
+        # so a 40 MP original does not require a second full-size allocation.
+        normalized = image if orientation == 1 else ImageOps.exif_transpose(image)
+        if "transparency" in normalized.info or normalized.mode in ("P", "PA"):
+            normalized = normalized.convert("RGBA")
+        elif normalized.mode == "CMYK":
+            normalized = normalized.convert("RGB")
+        normalized.info.clear()
+        return normalized
+
+
+class NativeFrame:
+    def __init__(self, path: Path, size: Size, step: int):
+        self.path = path
+        self.size = size
+        self.step = step
+        self.tile = lru_cache(maxsize=32)(self._tile)
+
+    def _tile(self, x: int, y: int) -> Image.Image:
+        width, height = self.size
+        size = (
+            min(self.step, width - x * self.step),
+            min(self.step, height - y * self.step),
+        )
+        return decode(self.path / f"{x}-{y}", "image/png", size, canonical=True)
+
+    def crop(self, box: Box) -> Image.Image:
+        left, top, right, bottom = box
+        result = Image.new("RGB", (right - left, bottom - top))
+        for x, y in positions(box, self.step):
+            # Paste clips the tile against the exact half-open crop rectangle.
+            result.paste(self.tile(x, y), (x * self.step - left, y * self.step - top))
+        return result
+
+
+def write_crops(path: Path, frame: NativeFrame | Image.Image, geometry: list) -> None:
+    total = 0
+    for index, box in enumerate(regions(frame.size, geometry)):
+        output = path / f"{index}.png"
+        with frame.crop(box) as crop:
+            crop.save(output, "PNG", compress_level=2)
+        total += output.stat().st_size
+        if total > MAX_OUTPUT_BYTES:
+            raise ValueError("Crop output exceeds the batch limit")
+
+
+def run(path: Path, job: dict) -> None:
+    size = (job["width"], job["height"])
+    if job.get("tileSize"):
+        native = NativeFrame(path, size, job["tileSize"])
+        write_crops(path, native, job["geometry"])
+        return
+    with decode(path / "source", job["mime"], size, canonical=job["overview"]) as image:
+        if "geometry" in job:
+            write_crops(path, image, job["geometry"])
+        else:
+            # One full-frame scale, no padding, overlap or cropping.
+            image.thumbnail((MAX_DETECTION_SIDE, MAX_DETECTION_SIDE))
+            with image.convert("RGB") as rgb:
+                rgb.save(path / "detection.png", "PNG", compress_level=2)
+
+
+if __name__ == "__main__":
+    limit_resources(memory_mib=768, cpu_seconds=12, file_bytes=MAX_OUTPUT_BYTES)
+    warnings.simplefilter("error", Image.DecompressionBombWarning)
+    run(Path(sys.argv[1]), json.load(sys.stdin))

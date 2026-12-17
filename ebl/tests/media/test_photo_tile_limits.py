@@ -108,7 +108,7 @@ def test_oversized_profile_and_invalid_orientation_fail_before_decode() -> None:
         content = data.getvalue()
     _reject(content, _representation(content, 2, 2), "oversized ICC")
     invalid = _jpeg(orientation=9)
-    _reject(invalid, _representation(invalid), "Inconsistent JPEG metadata")
+    _reject(invalid, _representation(invalid), "invalid-exif-orientation")
 
 
 def test_overview_budget_and_encoded_document_limit() -> None:

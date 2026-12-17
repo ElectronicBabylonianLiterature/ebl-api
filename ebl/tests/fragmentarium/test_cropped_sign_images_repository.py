@@ -1,40 +1,33 @@
+import pytest
+
+from ebl.errors import NotFoundError
+from ebl.fragmentarium.application.annotation_target import AnnotationTarget
 from ebl.fragmentarium.application.cropped_sign_image import (
-    CroppedSignImage,
     Base64,
+    CroppedSignImage,
     CroppedSignImageSchema,
 )
 from ebl.fragmentarium.infrastructure.cropped_sign_images_repository import (
     MongoCroppedSignImagesRepository,
 )
+from ebl.tests.media.factories import DEFAULT_MEDIA_ID, SECOND_PHOTO_MEDIA_ID
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
 
-def test_delete_by_fragment_number(database):
+def test_query_requires_original_and_binding(database):
     repository = MongoCroppedSignImagesRepository(database)
-    fragment_number_1 = MuseumNumber("K", "1")
-    fragment_number_2 = MuseumNumber("K", "2")
-
-    images = [
-        CroppedSignImage("image1", Base64("data1"), fragment_number_1),
-        CroppedSignImage("image2", Base64("data2"), fragment_number_1),
-        CroppedSignImage("image3", Base64("data3"), fragment_number_2),
-    ]
-
-    repository.create_many(images)
-
-    collection = database["cropped_sign_images"]
-    assert collection.count_documents({}) == 3
-    assert collection.count_documents({"fragment_number": str(fragment_number_1)}) == 2
-    assert collection.count_documents({"fragment_number": str(fragment_number_2)}) == 1
-
-    repository.delete_by_fragment_number(fragment_number_1)
-
-    assert collection.count_documents({}) == 1
-    assert collection.count_documents({"fragment_number": str(fragment_number_1)}) == 0
-    assert collection.count_documents({"fragment_number": str(fragment_number_2)}) == 1
-
-    remaining_doc = collection.find_one({"fragment_number": str(fragment_number_2)})
-    assert remaining_doc["_id"] == "image3"
+    number = MuseumNumber.of("K.1")
+    target = AnnotationTarget.parse(number, DEFAULT_MEDIA_ID, "revision")
+    database["cropped_sign_images"].insert_one(
+        {"_id": "image", "image": "abc", **target.crop_key}
+    )
+    assert repository.query_by_id(target, "image").image == "abc"
+    for other in (
+        AnnotationTarget.parse(number, SECOND_PHOTO_MEDIA_ID, "revision"),
+        AnnotationTarget.parse(number, DEFAULT_MEDIA_ID, "other"),
+    ):
+        with pytest.raises(NotFoundError):
+            repository.query_by_id(other, "image")
 
 
 def test_cropped_sign_image_schema_with_fragment_number():

@@ -1,3 +1,4 @@
+from hashlib import sha256
 from unittest.mock import patch
 
 import attr
@@ -11,6 +12,7 @@ from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles, cache_ke
 from ebl.media.infrastructure.media_documents import stored_document
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
 from ebl.media.infrastructure.photo_tiles import BuiltTiles
+from ebl.media.infrastructure.tile_integrity import expected_images, fingerprint
 from ebl.tests.media.factories import copy_media, photo_media, stored_media
 from scripts.build_media_tiles import prepare
 
@@ -27,8 +29,8 @@ def test_tiles_require_a_published_set_matching_the_original(
     assert key
     cache.collection.insert_many(
         [
-            {"_id": f"{key}:1:12:34", "image": b"tile"},
-            {"_id": f"{key}:display", "image": b"overview"},
+            {"_id": f"{key}:g:1:12:34", "generation": "g", "image": b"tile"},
+            {"_id": f"{key}:g:display", "generation": "g", "image": b"overview"},
         ]
     )
     assert not cache.available([media])
@@ -36,6 +38,17 @@ def test_tiles_require_a_published_set_matching_the_original(
     assert cache.tile(media, 1, 12, 34) is None
     info = TileSet(6513, 17568, 2, 1898, 5120)
     cache.collection.insert_one({"_id": key, "info": attr.asdict(info)})
+    assert not cache.available([media])
+    hashes = {suffix: sha256(b"tile").hexdigest() for suffix in expected_images(info)}
+    hashes["display"] = sha256(b"overview").hexdigest()
+    manifest = {
+        "_id": key,
+        "info": attr.asdict(info),
+        "generation": "g",
+        "hashes": hashes,
+    }
+    manifest["fingerprint"] = fingerprint(manifest)
+    cache.collection.replace_one({"_id": key}, manifest)
     assert cache.available([media]) == {str(media.id): info}
     assert cache.overview(media) == b"overview"
     assert cache.tile(media, 1, 12, 34) == b"tile"

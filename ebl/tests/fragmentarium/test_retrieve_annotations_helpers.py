@@ -173,7 +173,7 @@ def test_create_directory_creates_a_missing_directory(tmp_path) -> None:
     assert target.is_dir()
 
 
-def test_create_directory_replaces_an_existing_directory(tmp_path) -> None:
+def test_create_directory_preserves_an_existing_directory(tmp_path) -> None:
     target = tmp_path / "annotations"
     target.mkdir()
     (target / "stale.txt").write_text("stale")
@@ -181,4 +181,4 @@ def test_create_directory_replaces_an_existing_directory(tmp_path) -> None:
     create_directory(str(target))
 
     assert target.is_dir()
-    assert list(target.iterdir()) == []
+    assert (target / "stale.txt").read_text() == "stale"

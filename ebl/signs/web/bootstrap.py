@@ -27,6 +27,7 @@ def create_signs_routes(api: falcon.App, context: Context) -> None:
         context.annotations_repository,
         context.cropped_sign_images_repository,
         context.fragment_repository,
+        context.media,
     )
 
     signs_images = CroppedAnnotationsResource(cropped_service)

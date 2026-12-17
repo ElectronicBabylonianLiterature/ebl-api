@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from hashlib import sha256
 from uuid import uuid4
 
 import attr
@@ -9,6 +9,11 @@ from ebl.media.application.media_stored import StoredMedia
 from ebl.media.application.media_tiles import TileSet
 from ebl.media.domain import MediaId
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
+from ebl.media.infrastructure.tile_integrity import (
+    expected_images,
+    fingerprint,
+    verified_info,
+)
 from ebl.media.infrastructure.mongo_media_tiles import (
     MongoMediaTiles,
     TileGeneration,
@@ -16,27 +21,19 @@ from ebl.media.infrastructure.mongo_media_tiles import (
 )
 
 
-def expected_images(info: TileSet) -> Iterator[str]:
-    yield "display"
-    for divisor in (1, 2, 4, 8):
-        if divisor <= info.max_divisor:
-            step = divisor * info.tile_size
-            for x in range((info.width + step - 1) // step):
-                for y in range((info.height + step - 1) // step):
-                    yield f"{divisor}:{x}:{y}"
-
-
 def complete(collection: Collection, manifest: dict) -> bool:
-    if "info" not in manifest:
+    info = verified_info(manifest)
+    if not info:
         return False
     version = TileGeneration(manifest["_id"], manifest.get("generation"))
     missing = {
-        f"{version.prefix}:{suffix}"
-        for suffix in expected_images(TileSet(**manifest["info"]))
+        f"{version.prefix}:{suffix}": manifest["hashes"][suffix]
+        for suffix in expected_images(info)
     }
     query = {**version.images(), "image": {"$type": "binData", "$ne": b""}}
-    for document in collection.find(query, {"_id": 1}):
-        missing.discard(document["_id"])
+    for document in collection.find(query, {"image": 1}):
+        if missing.pop(document["_id"], None) != sha256(document["image"]).hexdigest():
+            return False
     return not missing
 
 
@@ -47,6 +44,7 @@ class TilePublication:
         self.handle = stored.representations.original
         self.version = TileGeneration(key, uuid4().hex)
         self.previous = self.collection.find_one({"_id": key})
+        self.hashes: dict[str, str] = {}
 
     def already_published(self) -> bool:
         return self.previous is not None and complete(self.collection, self.previous)
@@ -75,6 +73,7 @@ class TilePublication:
         self.collection.delete_many(previous.images())
 
     def write(self, suffix: str, image: bytes) -> None:
+        self.hashes[suffix] = sha256(image).hexdigest()
         self.collection.insert_one(
             {
                 "_id": f"{self.version.prefix}:{suffix}",
@@ -88,11 +87,13 @@ class TilePublication:
         self.write("display", overview)
         details = attr.asdict(info)
         identity = {"_id": self.version.key, "generation": self.version.generation}
-        if not complete(self.collection, {**identity, "info": details}):
+        fields: dict = {"info": details, "hashes": self.hashes}
+        fields["fingerprint"] = fingerprint({**identity, **fields})
+        if not complete(self.collection, {**identity, **fields}):
             raise ValueError("Incomplete tile generation")
         result = self.collection.update_one(
             identity,
-            {"$set": {"info": details}},
+            {"$set": fields},
         )
         if not result.matched_count:
             raise ValueError("Tile publication superseded")

@@ -44,9 +44,12 @@ def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> 
     handle = stored.representations.original
 
     try:
+        store = GridFsMediaRepresentationStore(database)
+        if not store.is_owned(handle):
+            raise ValueError("Migrate the original to owned storage before tiling.")
         if apply:
             publication.start()
-        opened = GridFsMediaRepresentationStore(database).open_representation(handle)
+        opened = store.open_representation(handle)
         with closing(opened.content):
             built = build_tiles(opened.content, handle.representation, emit)
         if apply:

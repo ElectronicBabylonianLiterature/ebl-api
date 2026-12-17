@@ -14,6 +14,7 @@ from ebl.media.application.media_tiles import TileReader, TileSet
 from ebl.media.domain import Media, MediaId, MediaRepresentation, MediaType
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
+from ebl.media.infrastructure.tile_integrity import MongoPinnedTiles, verified_info
 
 COLLECTION = "mediaTiles"
 LOGGER = logging.getLogger(__name__)
@@ -76,23 +77,26 @@ class MongoMediaTiles(TileReader):
         if not keys:
             return {}
         docs = self.collection.find(
-            {"_id": {"$in": list(keys)}, "info": {"$exists": True}}, {"info": 1}
+            {"_id": {"$in": list(keys)}, "info": {"$exists": True}}
         )
-        return {keys[doc["_id"]]: TileSet(**doc["info"]) for doc in docs}
+        return {keys[doc["_id"]]: info for doc in docs if (info := verified_info(doc))}
+
+    def pin(self, media: Media) -> MongoPinnedTiles:
+        key = cache_key(media)
+        manifest = self.collection.find_one({"_id": key}) if key else None
+        if not manifest or not (info := verified_info(manifest)):
+            raise ValueError("Rebuild verified tiles before annotating this photo.")
+        return MongoPinnedTiles(self.collection, manifest, info)
 
     def _image(self, media: Media, position: tuple[int, ...] = ()) -> bytes | None:
-        key = cache_key(media)
-        if not key:
+        try:
+            pinned = self.pin(media)
+            if position and not pinned.info.contains(*position):
+                return None
+            suffix = ":".join(map(str, position)) if position else "display"
+            return pinned.read(suffix)
+        except ValueError:
             return None
-        manifest = self.collection.find_one({"_id": key, "info": {"$exists": True}})
-        if not manifest:
-            return None
-        if position and not TileSet(**manifest["info"]).contains(*position):
-            return None
-        generation = TileGeneration(key, manifest.get("generation"))
-        suffix = ":".join(map(str, position)) if position else "display"
-        doc = self.collection.find_one({"_id": f"{generation.prefix}:{suffix}"})
-        return doc["image"] if doc else None
 
     def overview(self, media: Media) -> bytes | None:
         try:

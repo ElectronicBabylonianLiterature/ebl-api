@@ -72,7 +72,10 @@ class PreviewWriter:
         display_representation = preview_representation(display_content)
         display = self.store.write_display(
             DisplayRepresentationWriteRequest(
-                media.id, io.BytesIO(display_content), display_representation
+                media.id,
+                io.BytesIO(display_content),
+                display_representation,
+                source_checksum=original.representation.checksum,
             )
         )
         self._record(display)

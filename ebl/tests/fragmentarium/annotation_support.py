@@ -1,0 +1,161 @@
+from hashlib import sha256
+from io import BytesIO
+
+import attr
+import falcon
+from falcon import testing
+from PIL import Image
+from pymongo.collection import Collection
+
+from ebl.app import create_app
+from ebl.fragmentarium.application.annotation_validation import revision_of
+from ebl.fragmentarium.application.annotation_target import AnnotationTarget
+from ebl.media.application.media_stored import (
+    DisplayRepresentationWriteRequest,
+    OriginalRepresentationWriteRequest,
+    StoredMedia,
+    StoredMediaRepresentations,
+)
+from ebl.media.application.media_tiles import revision_for
+from ebl.media.domain import (
+    MediaChecksum,
+    MediaRepresentation,
+    MediaRepresentations,
+    MediaImportSource,
+)
+from ebl.media.infrastructure.mongo_media_repository import MongoMediaRepository
+from ebl.media.web.bootstrap import create_media_runtime
+from ebl.tests.factories.fragment import FragmentFactory
+from ebl.tests.media.factories import association, photo_media, DEFAULT_MEDIA_ID
+from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
+from ebl.transliteration.domain.museum_number import MuseumNumber
+
+
+def box(identifier="one", x=10):
+    return {
+        "geometry": {"x": x, "y": 20, "width": 10, "height": 20},
+        "data": {
+            "id": identifier,
+            "value": "ku",
+            "type": "HasSign",
+            "signName": "KU",
+            "path": [0, 0, 0],
+        },
+    }
+
+
+def seed(repository, runtime, number, identifier=DEFAULT_MEDIA_ID, color="red"):
+    buffer = BytesIO()
+    Image.new("RGB", (100, 120), color).save(buffer, "PNG")
+    content = buffer.getvalue()
+    rep = MediaRepresentation(
+        "image/png",
+        100,
+        120,
+        len(content),
+        MediaChecksum(value=sha256(content).hexdigest()),
+    )
+    media = photo_media(
+        media_id_=identifier,
+        associations=(association(fragment_id=number, is_primary=False),),
+        media_representations=MediaRepresentations(rep, display=rep),
+        import_source=MediaImportSource(
+            "gridfs", f"str:{identifier}", container="photos"
+        ),
+    )
+    original = runtime.store.write_original(
+        OriginalRepresentationWriteRequest(media.id, BytesIO(content), rep)
+    )
+    display = runtime.store.write_display(
+        DisplayRepresentationWriteRequest(media.id, BytesIO(content), rep)
+    )
+    stored = StoredMedia(media, StoredMediaRepresentations(original, display=display))
+    repository.create(stored)
+    return AnnotationTarget(number, media.id, revision_for(media))
+
+
+class Editor:
+    def __init__(self, database, context, number="K.1"):
+        self.database = database
+        self.repository = MongoMediaRepository(database)
+        self.repository.create_indexes()
+        self.runtime = create_media_runtime(database)
+        self.context = attr.evolve(context, media=self.runtime)
+        self.number = MuseumNumber.of(number)
+        self.fragment = FragmentFactory.build(
+            number=self.number, references=(), text=parse_atf_lark("1. ku-nu")
+        )
+        self.context.fragment_repository.create(self.fragment)
+        self.text_revision = revision_of(self.fragment.text)
+        self.target = seed(self.repository, self.runtime, self.number)
+        self.url = f"/fragments/{number}/annotations"
+        self.client = testing.TestClient(create_app(self.context))
+        self.service = self.context.get_annotations_service()
+
+    def get(self, target=None, generate=False):
+        target = target or self.target
+        return self.client.simulate_get(
+            self.url,
+            params={
+                "mediaId": str(target.media_id),
+                "revision": target.revision,
+                "generateAnnotations": "true" if generate else "false",
+            },
+        )
+
+    def post(self, entries, version=0, target=None, **extra):
+        target = target or self.target
+        return self.client.simulate_post(
+            self.url,
+            json={
+                **target.key,
+                "revision": target.revision,
+                "annotationRevision": version,
+                "annotations": entries,
+                "textRevision": self.text_revision,
+                **extra,
+            },
+        )
+
+    def state(self):
+        return [
+            list(self.database[name].find())
+            for name in (
+                "annotations",
+                "cropped_sign_images",
+                "changelog",
+                "media",
+                "fragments",
+            )
+        ]
+
+
+def disable_legacy(context, monkeypatch):
+    register = falcon.App.add_route
+
+    def add_route(app, path, *args, **kwargs):
+        if not path.endswith("/photo") and "/thumbnail/{resolution}" not in path:
+            register(app, path, *args, **kwargs)
+
+    def deny(*args, **kwargs):
+        raise AssertionError("Legacy photo access")
+
+    find = Collection.find
+
+    def guarded(collection, *args, **kwargs):
+        if collection.name.startswith(("photos.", "thumbnails.")):
+            deny()
+        return find(collection, *args, **kwargs)
+
+    aggregate = Collection.aggregate
+
+    def guarded_pipeline(collection, pipeline, *args, **kwargs):
+        if "photos.files" in str(pipeline) or "thumbnails.files" in str(pipeline):
+            deny()
+        return aggregate(collection, pipeline, *args, **kwargs)
+
+    monkeypatch.setattr(Collection, "aggregate", guarded_pipeline)
+    monkeypatch.setattr(falcon.App, "add_route", add_route)
+    monkeypatch.setattr(Collection, "find", guarded)
+    for method in ("query_by_file_name", "query_if_file_exists"):
+        monkeypatch.setattr(context.photo_repository, method, deny)

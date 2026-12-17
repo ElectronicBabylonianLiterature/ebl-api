@@ -34,6 +34,11 @@ class MediaRepresentationDtoSchema(Schema):
     height = fields.Integer(required=True)
 
 
+class OriginalRepresentationDtoSchema(OmitEmptyMixin, MediaRepresentationDtoSchema):
+    revision = fields.String()
+    annotation_ready = fields.Boolean(data_key="annotationReady")
+
+
 class MediaReferenceDtoSchema(OmitEmptyMixin, Schema):
     id = fields.String(required=True)
     pages = fields.String()
@@ -43,7 +48,7 @@ class MediaReferenceDtoSchema(OmitEmptyMixin, Schema):
 class MediaRepresentationsDtoSchema(OmitEmptyMixin, Schema):
     preserve_empty_collections: FrozenSet[str] = frozenset({"thumbnails"})
 
-    original = fields.Nested(MediaRepresentationDtoSchema, required=True)
+    original = fields.Nested(OriginalRepresentationDtoSchema, required=True)
     display = fields.Nested(MediaRepresentationDtoSchema)
     tiles = fields.Nested(TileSetSchema)
     thumbnails = fields.Dict(

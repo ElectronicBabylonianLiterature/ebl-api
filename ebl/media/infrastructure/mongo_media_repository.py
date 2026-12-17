@@ -6,6 +6,7 @@ from pymongo.client_session import ClientSession
 from pymongo.errors import DuplicateKeyError
 from pymongo.write_concern import WriteConcern
 
+from ebl.errors import ConflictError
 from ebl.media.application.media_errors import (
     MediaAlreadyExistsError,
     MediaNotFoundError,
@@ -15,11 +16,17 @@ from ebl.media.application.media_selection import fragment_media_in_order, with_
 from ebl.media.application.media_stored import StoredMedia
 from ebl.media.domain import Media, MediaId
 from ebl.media.infrastructure.media_documents import (
+    handle_document,
     load_stored,
     source_key,
     stored_document,
 )
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
+from ebl.media.infrastructure.media_retention import (
+    check_not_retired,
+    check_replacement,
+    require_unbound,
+)
 from ebl.media.infrastructure.media_indexes import (
     MEDIA_REPOSITORY_INDEXES,
     create_media_indexes,
@@ -73,6 +80,7 @@ class MongoMediaRepository(MongoMediaReader, MediaRepository):
         document = self._active_document(media)
 
         def insert(session: ClientSession) -> None:
+            check_not_retired(self._database, media, session)
             self._collection.insert_one(document, session=session)
             reserve_sources(self._database, (media,), session)
 
@@ -90,10 +98,55 @@ class MongoMediaRepository(MongoMediaReader, MediaRepository):
         )
         if previous is None:
             raise MediaNotFoundError(media.media.id)
-        return load_stored(previous)
+        stored = load_stored(previous)
+        check_replacement(self._database, stored, media, session)
+        check_not_retired(self._database, media, session)
+        return stored
 
     def replace(self, media: StoredMedia) -> StoredMedia:
         return self.replace_many((media,))[0]
+
+    def publish_owned_photo(
+        self, expected: StoredMedia, replacement: StoredMedia
+    ) -> None:
+        """Switch only storage references, preserving concurrent metadata edits."""
+        if (
+            expected.media.id != replacement.media.id
+            or expected.media.representations.original
+            != replacement.media.representations.original
+        ):
+            raise ValueError("Migration cannot change photo identity or content.")
+        changed = {
+            f"representations.{role}": handle_document(handle)
+            for role in ("original", "display")
+            if (handle := getattr(replacement.representations, role))
+            and handle != getattr(expected.representations, role)
+        }
+
+        def publish(session: ClientSession) -> None:
+            previous = self._collection.find_one_and_update(
+                {
+                    "_id": str(expected.media.id),
+                    "state": "active",
+                    "type": "PHOTO",
+                    "representations.original": handle_document(
+                        expected.representations.original
+                    ),
+                    "representations.display": (
+                        handle_document(expected.representations.display)
+                        if expected.representations.display
+                        else None
+                    ),
+                },
+                {"$set": changed},
+                session=session,
+            )
+            if previous is None:
+                raise ConflictError("Photo changed during migration. Retry.")
+            check_replacement(self._database, expected, replacement, session)
+            check_not_retired(self._database, replacement, session)
+
+        self._transaction(publish)
 
     def replace_many(self, media: Sequence[StoredMedia]) -> Sequence[StoredMedia]:
         identifiers = [item.media.id for item in media]
@@ -156,6 +209,7 @@ class MongoMediaRepository(MongoMediaReader, MediaRepository):
                 self._collection.replace_one(
                     {"_id": str(media_id)}, document, session=session
                 )
+            require_unbound(self._database, media_id, session)
             return load_stored(document)
 
         return self._transaction(tombstone)
@@ -172,6 +226,7 @@ class MongoMediaRepository(MongoMediaReader, MediaRepository):
         def finish(session: ClientSession) -> None:
             result = self._collection.delete_one(expected, session=session)
             if result.deleted_count:
+                require_unbound(self._database, media.media.id, session)
                 self._database[SOURCE_COLLECTION].delete_many(
                     {"mediaId": str(media.media.id)}, session=session
                 )

@@ -1,29 +1,43 @@
 import re
 from typing import Any, Dict, List, Optional, Sequence
 
-from marshmallow import EXCLUDE
 import pymongo
+from marshmallow import EXCLUDE
 from pymongo.database import Database
 
-from ebl.errors import NotFoundError
-from ebl.fragmentarium.application.annotations_repository import AnnotationsRepository
+from ebl.changelog import Changelog
+from ebl.errors import ConflictError, DataError
+from ebl.fragmentarium.application.annotation_target import HISTORICAL, AnnotationTarget
+from ebl.fragmentarium.application.annotations_repository import (
+    AnnotationSnapshot,
+    AnnotationsRepository,
+    SignMatch,
+)
 from ebl.fragmentarium.application.annotations_schema import (
     AnnotationsWithScriptSchema,
-    AnnotationsSchema,
 )
-from ebl.fragmentarium.domain.annotation import Annotations
-from ebl.transliteration.domain.museum_number import MuseumNumber
+from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
+from ebl.fragmentarium.infrastructure import mongo_annotation_publication as publication
 from ebl.mongo_collection import MongoCollection
+from ebl.transliteration.domain.museum_number import MuseumNumber
 
 COLLECTION = "annotations"
 
 
 class MongoAnnotationsRepository(AnnotationsRepository):
     def __init__(self, database: Database) -> None:
+        self._database = database
         self._collection = MongoCollection(database, COLLECTION)
 
     def create_indexes(self) -> None:
         self._collection.create_index([("fragmentNumber", pymongo.ASCENDING)])
+        # Media retention checks references independently of the fragment.
+        self._collection.create_index([("mediaId", pymongo.ASCENDING)])
+        self._database[COLLECTION].create_index(
+            [("fragmentNumber", 1), ("mediaId", 1)],
+            unique=True,
+            partialFilterExpression={"mediaId": {"$type": "string"}},
+        )
         self._collection.create_index(
             [("annotations.data.signName", pymongo.ASCENDING)]
         )
@@ -31,25 +45,42 @@ class MongoAnnotationsRepository(AnnotationsRepository):
             [("annotations.pcaClustering.clusterId", pymongo.ASCENDING)]
         )
 
-    def create_or_update(self, annotations: Annotations) -> None:
-        self._collection.replace_one(
-            AnnotationsSchema().dump(annotations),
-            {"fragmentNumber": str(annotations.fragment_number)},
-            True,
+    def current(
+        self, target: AnnotationTarget, *, historical: bool = False
+    ) -> dict | None:
+        return publication.current(self._database, target, historical=historical)
+
+    def fragment(self, number: MuseumNumber) -> dict:
+        return publication.fragment(self._database, number)
+
+    def publish(
+        self,
+        snapshot: AnnotationSnapshot,
+        document: dict,
+        crops: Sequence[CroppedSignImage],
+        changelog: Changelog,
+        profile: dict,
+    ) -> None:
+        publication.publish(
+            self._database, snapshot, document, crops, changelog, profile
         )
 
-    def query_by_museum_number(self, number: MuseumNumber) -> Annotations:
+    def export_targets(self) -> Sequence[AnnotationTarget]:
+        rows = self._database[COLLECTION].find(
+            {"annotations.0": {"$exists": True}},
+            {"fragmentNumber": 1, "mediaId": 1, "revision": 1},
+        )
         try:
-            result = self._collection.find_one({"fragmentNumber": str(number)})
-            return AnnotationsSchema().load(result, unknown=EXCLUDE)
-        except NotFoundError:
-            return Annotations(number)
-
-    def retrieve_all_non_empty(self) -> List[Annotations]:
-        result = self._collection.find_many(
-            {"annotations": {"$exists": True, "$ne": []}}
-        )
-        return AnnotationsSchema().load(result, unknown=EXCLUDE, many=True)
+            return [
+                AnnotationTarget.parse(
+                    MuseumNumber.of(row["fragmentNumber"]),
+                    row["mediaId"],
+                    row["revision"],
+                )
+                for row in rows
+            ]
+        except (KeyError, DataError) as error:
+            raise ConflictError(HISTORICAL) from error
 
     def find_by_sign(
         self,
@@ -58,13 +89,17 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         include_unclustered: bool = False,
         cluster_id: Optional[str] = None,
         script_filter: Optional[str] = None,
-    ) -> Sequence[Annotations]:
+    ) -> Sequence[SignMatch]:
         query: Dict[str, str] = {"$regex": re.escape(sign), "$options": "i"}
 
-        match_conditions: Dict[str, Any] = {"annotations.data.signName": query}
+        match_conditions: Dict[str, Any] = {
+            "annotations.data.signName": query,
+            "frame": "upright-percent-v1",
+            "annotationRevision": {"$gte": 1},
+        }
 
         annotation_filter_conditions: List[Dict[str, Any]] = [
-            {"$eq": ["$$annotation.data.signName", sign]}
+            {"$eq": ["$$annotation.data.signName", {"$literal": sign}]}
         ]
 
         if centroids_only:
@@ -91,7 +126,12 @@ class MongoAnnotationsRepository(AnnotationsRepository):
 
         if cluster_id:
             annotation_filter_conditions.append(
-                {"$eq": ["$$annotation.pcaClustering.clusterId", cluster_id]}
+                {
+                    "$eq": [
+                        "$$annotation.pcaClustering.clusterId",
+                        {"$literal": cluster_id},
+                    ]
+                }
             )
 
         lookup_stages = [
@@ -122,6 +162,9 @@ class MongoAnnotationsRepository(AnnotationsRepository):
             {
                 "$project": {
                     "fragmentNumber": 1,
+                    "mediaId": 1,
+                    "revision": 1,
+                    "annotationRevision": 1,
                     "annotations": {
                         "$filter": {
                             "input": "$annotations",
@@ -130,10 +173,31 @@ class MongoAnnotationsRepository(AnnotationsRepository):
                         }
                     },
                     "script": "$fragment.script",
-                    "provenance": "$fragment.archaeology.site",
+                    "provenance": {
+                        "$ifNull": ["$provenance", "$fragment.archaeology.site"]
+                    },
                 }
             }
         )
 
         result = self._collection.aggregate(pipeline)
-        return AnnotationsWithScriptSchema().load(result, many=True, unknown=EXCLUDE)
+        matches = []
+        schema = AnnotationsWithScriptSchema()
+        for row in result:
+            if not row["annotations"]:
+                continue
+            group = schema.load(row, unknown=EXCLUDE)
+            target = AnnotationTarget.parse(
+                group.fragment_number, row["mediaId"], row["revision"]
+            )
+            matches.append(
+                SignMatch(
+                    fragment_number=group.fragment_number,
+                    annotations=group.annotations,
+                    script=group.script,
+                    provenance=group.provenance,
+                    target=target,
+                    version=row["annotationRevision"],
+                )
+            )
+        return matches

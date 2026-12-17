@@ -1,119 +1,91 @@
-from typing import cast
+from dataclasses import replace
+from hashlib import sha256
 
-from mockito import mock
+import bson
+import pytest
 
-import ebl.fragmentarium.migrate_cropped_images as module
-from ebl.context import Context
-from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage, Base64
-from ebl.transliteration.domain.museum_number import MuseumNumber
-
-
-def test_create_annotations_service():
-    context = cast(Context, mock())
-
-    result = module.create_annotations_service(context)
-
-    assert result.__class__.__name__ == "AnnotationsService"
+from ebl.errors import ConflictError
+from ebl.fragmentarium import migrate_cropped_images as module
+from ebl.fragmentarium.application.annotation_history import HistoricalReview
+from ebl.fragmentarium.application.annotation_images import AnnotationImages
+from ebl.tests.fragmentarium.annotation_support import Editor, box
 
 
-def test_show_statistics(when):
-    context = cast(Context, mock())
-    database = mock()
-    annotations_collection = mock()
-    cropped_images_collection = mock()
+@pytest.fixture
+def database(transactional_database):
+    return transactional_database
 
-    when(database).__getitem__("annotations").thenReturn(annotations_collection)
-    when(database).__getitem__("cropped_sign_images").thenReturn(
-        cropped_images_collection
+
+def test_bulk_cleanup_is_disabled():
+    with pytest.raises(SystemExit, match="disabled"):
+        module.main()
+
+
+def test_regeneration_requires_exact_set_and_binding(context, database, user):
+    editor = Editor(database, context)
+    old = editor.post([box()]).json
+    with pytest.raises(ConflictError):
+        module.regenerate_images(editor.context, user, editor.target, 0)
+    saved = module.regenerate_images(editor.context, user, editor.target, 1)
+    assert saved["annotationRevision"] == 2
+    assert (
+        saved["annotations"][0]["croppedSign"] != old["annotations"][0]["croppedSign"]
     )
-    when(annotations_collection).aggregate(...).thenReturn([{"total_annotations": 100}])
-    when(cropped_images_collection).estimated_document_count().thenReturn(50)
-    when(module).get_database().thenReturn(database)
-
-    individual_count, cropped_count = module.show_statistics(context)
-
-    assert individual_count == 100
-    assert cropped_count == 50
 
 
-def test_regenerate_images(when):
-    database = mock()
-    annotations_collection = mock()
-    annotation_doc = {"fragmentNumber": "K.123"}
-    annotations_repository = mock()
-
-    when(database).__getitem__("annotations").thenReturn(annotations_collection)
-    when(annotations_collection).find({}).thenReturn([annotation_doc])
-    annotations_result = mock({"annotations": []})
-    when(annotations_repository).query_by_museum_number(
-        MuseumNumber.of("K.123")
-    ).thenReturn(annotations_result)
-    context = cast(Context, mock({"annotations_repository": annotations_repository}))
-
-    annotations_service = mock()
-    when(module).get_database().thenReturn(database)
-    when(module).create_annotations_service(context).thenReturn(annotations_service)
-
-    module.regenerate_images(context)
-
-
-def test_migrate_cropped_images(when):
-    context = mock()
-
-    when(module).create_context().thenReturn(context)
-    when(module).show_statistics(context).thenReturn((0, 0))
-    when(module).regenerate_images(context).thenReturn(None)
-
-    module.migrate_cropped_images()
-
-
-def test_main(when):
-    when(module).migrate_cropped_images().thenReturn(None)
-
-    module.main()
-
-
-def test_main_keyboard_interrupt(when):
-    when(module).migrate_cropped_images().thenRaise(KeyboardInterrupt)
-
-    module.main()
-
-
-def test_main_exception(when):
-    when(module).migrate_cropped_images().thenRaise(Exception("test error"))
-
-    module.main()
-
-
-def test_cropped_sign_image_creation():
-    fragment_number = MuseumNumber("K", "123")
-    image_data = Base64("test_image_data")
-
-    cropped_image = CroppedSignImage.create(image_data, fragment_number)
-
-    assert cropped_image.image == image_data
-    assert cropped_image.fragment_number == fragment_number
-    assert cropped_image.image_id is not None
-
-
-def test_cropped_sign_images_repository_delete_by_fragment_number(
-    cropped_sign_images_repository, database
+def test_audited_historical_review_requires_trusted_evidence_and_cas(
+    context, database, user, monkeypatch
 ):
-    fragment_number_1 = MuseumNumber("K", "1")
-    fragment_number_2 = MuseumNumber("K", "2")
-
-    images = [
-        CroppedSignImage("image1", Base64("data1"), fragment_number_1),
-        CroppedSignImage("image2", Base64("data2"), fragment_number_1),
-        CroppedSignImage("image3", Base64("data3"), fragment_number_2),
+    editor = Editor(database, context)
+    row = {**box(), "croppedSign": {"imageId": "old", "label": "old"}}
+    database["annotations"].insert_one(
+        {"fragmentNumber": "K.1", "annotations": [row], "provenance": "site"}
+    )
+    database["cropped_sign_images"].insert_one({"_id": "old", "image": "historical"})
+    old = database["annotations"].find_one()
+    original = database["media"].find_one()["representations"]["original"][
+        "representation"
     ]
+    review = HistoricalReview(
+        "archive-001",
+        f"str:{editor.target.media_id}",
+        original["checksum"],
+        sha256(bson.encode(old)).hexdigest(),
+        editor.text_revision,
+        1,
+        "upright-percent-v1",
+    )
+    for bad in (
+        replace(review, reviewed_boxes=0),
+        replace(review, original_sha256="b" * 64),
+        replace(review, document_sha256="a" * 64),
+        replace(review, file_id="str:other"),
+        replace(review, frame="raw"),
+        replace(review, text_sha256="stale"),
+    ):
+        with pytest.raises(ConflictError):
+            editor.service.bind_reviewed(editor.target, user, bad)
+    with monkeypatch.context() as patch:
 
-    cropped_sign_images_repository.create_many(images)
+        def change(*args):
+            database["annotations"].update_one({}, {"$set": {"provenance": "race"}})
+            return ["staged"]
 
-    collection = database["cropped_sign_images"]
-    assert collection.count_documents({}) == 3
-
-    cropped_sign_images_repository.delete_by_fragment_number(fragment_number_1)
-
-    assert collection.count_documents({}) == 1
-    assert collection.count_documents({"fragment_number": str(fragment_number_2)}) == 1
+        patch.setattr(AnnotationImages, "crops", change)
+        with pytest.raises(ConflictError):
+            editor.service.bind_reviewed(editor.target, user, review)
+    assert not database["changelog"].find_one()
+    database["annotations"].update_one({}, {"$set": {"provenance": "site"}})
+    result = editor.service.bind_reviewed(editor.target, user, review)
+    assert result["annotationRevision"] == 1
+    assert result["provenance"] == "site"
+    assert result["annotations"][0]["croppedSign"]["imageId"] != "old"
+    assert (
+        database["annotations"].find_one()["historicalReview"]["archive_reference"]
+        == "archive-001"
+    )
+    assert database["cropped_sign_images"].find_one({"_id": "old"})
+    assert database["changelog"].find_one()["resource_id"] == editor.target.key
+    assert editor.get().json == result
+    with pytest.raises(ConflictError):
+        editor.service.bind_reviewed(editor.target, user, review)

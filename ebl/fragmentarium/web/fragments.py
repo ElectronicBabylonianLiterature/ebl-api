@@ -23,6 +23,7 @@ from ebl.common.query.parameter_parser import (
 from ebl.common.query.query_schemas import QueryResultSchema
 from ebl.errors import DataError, NotFoundError
 from ebl.files.application.file_repository import FileRepository
+from ebl.fragmentarium.application.annotation_validation import revision_of
 from ebl.fragmentarium.application.fragment_finder import FragmentFinder
 from ebl.fragmentarium.application.fragment_repository import FragmentRepository
 from ebl.fragmentarium.application.fragment_query_bibliography import (
@@ -117,7 +118,14 @@ class FragmentsRetrieveAllResource:
 
 
 class FragmentsResource:
-    def __init__(self, finder: FragmentFinder, dto_factory: FragmentDtoFactory):
+    def __init__(
+        self,
+        finder: FragmentFinder,
+        dto_factory: FragmentDtoFactory,
+        *,
+        include_text_revision: bool = False,
+    ):
+        self._include_text_revision = include_text_revision
         self._finder = finder
         self._dto_factory = dto_factory
 
@@ -137,6 +145,8 @@ class FragmentsResource:
             )
         user: User = req.context["user"]
         resp.media = self._dto_factory.create(fragment, user, has_photo)
+        if self._include_text_revision:
+            resp.media["textRevision"] = revision_of(fragment.text)
 
 
 class FragmentsQueryResource:

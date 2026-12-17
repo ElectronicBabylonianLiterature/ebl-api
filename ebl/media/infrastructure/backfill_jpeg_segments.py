@@ -79,6 +79,10 @@ def read_exif(payload: bytes) -> dict[str, str]:
     try:
         exif = Image.Exif()
         exif.load(payload)
+        if exif.get(274, 1) not in range(1, 9):
+            raise SourceRejected("review", "invalid-exif-orientation")
         return exif_evidence(exif)
+    except SourceRejected:
+        raise
     except (ValueError, OSError, SyntaxError) as error:
         raise SourceRejected("review", "unreadable-attribution-metadata") from error

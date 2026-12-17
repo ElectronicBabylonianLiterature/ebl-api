@@ -2,7 +2,6 @@ import falcon
 
 from ebl.context import Context
 from ebl.dictionary.application.dictionary_service import Dictionary
-from ebl.fragmentarium.application.annotations_service import AnnotationsService
 from ebl.fragmentarium.application.fragment_finder import FragmentFinder
 from ebl.fragmentarium.application.fragment_matcher import FragmentMatcher
 from ebl.fragmentarium.application.fragmentarium import Fragmentarium
@@ -75,17 +74,9 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
         context.folio_repository,
         context.thumbnail_repository,
         context.parallel_line_injector,
+        legacy_photo_status=context.media is None,
     )
     updater = context.get_fragment_updater()
-    annotations_service = AnnotationsService(
-        context.ebl_ai_client,
-        context.annotations_repository,
-        context.photo_repository,
-        context.changelog,
-        context.fragment_repository,
-        context.photo_repository,
-        context.cropped_sign_images_repository,
-    )
     corpus = Corpus(
         CorpusDependencies(
             repository=context.text_repository,
@@ -99,7 +90,9 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
     statistics = make_statistics_resource(context.cache, fragmentarium)
     media = FragmentMediaEnricher(context.media.service if context.media else None)
     dto_factory = FragmentDtoFactory(context.realia_repository, media)
-    fragments = FragmentsResource(finder, dto_factory)
+    fragments = FragmentsResource(
+        finder, dto_factory, include_text_revision=context.media is not None
+    )
 
     fragments_retrieve_all = FragmentsRetrieveAllResource(
         context.fragment_repository,
@@ -149,7 +142,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
     )
     archaeology = ArchaeologyResource(updater, provenance_service, dto_factory)
     colophon = ColophonResource(updater, dto_factory)
-    annotations = AnnotationResource(annotations_service)
+    annotations = AnnotationResource(context.get_annotations_service())
     fragment_pager = make_fragment_pager_resource(finder, context.cache)
     folio_pager = FolioPagerResource(finder)
     photo = PhotoResource(finder)
