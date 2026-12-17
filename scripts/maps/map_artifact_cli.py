@@ -48,7 +48,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=CurationMode.SUPPLEMENT.value,
         help=(
             "supplement: site default curation plus --curated, which must not "
-            "contradict it and must be cumulative; override: --curated rows "
+            "contradict it and must be cumulative (one row per findspotId); override: --curated rows "
             "replace default rows; replace: only --curated; none: no curated rows"
         ),
     )

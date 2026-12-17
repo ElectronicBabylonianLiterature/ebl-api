@@ -59,7 +59,7 @@ def build_site_artifacts(
     curated_records_path: Path | None = None,
     sources: SiteSources | None = None,
     additional_authoritative_findspot_ids: Collection[int] = (),
-    curation_mode: CurationMode = CurationMode.SUPPLEMENT,
+    curation_mode: CurationMode | str = CurationMode.SUPPLEMENT,
 ) -> SiteArtifacts:
     revision = source_revision.strip()
     if not revision:
@@ -187,7 +187,7 @@ def write_site_artifacts(
     source_revision: str,
     curated_records_path: Path | None = None,
     additional_authoritative_findspot_ids: Collection[int] = (),
-    curation_mode: CurationMode = CurationMode.SUPPLEMENT,
+    curation_mode: CurationMode | str = CurationMode.SUPPLEMENT,
 ) -> SiteArtifacts:
     prefix = config.site_id.lower()
     for curation_input in curation_inputs(config, curated_records_path, curation_mode):

@@ -16,9 +16,11 @@ file explicitly. The mode decides how the two combine:
 
 The generator is stateless: each run combines the committed default with the
 one explicit file it is given. Supplemental files must therefore be
-cumulative. When a later template is completed, submit it together with the
-rows of every earlier supplemental file that is not yet committed, or commit
-the earlier decisions to the site default first.
+cumulative. When a later template is completed, merge it with every earlier
+supplemental file that is not yet committed, one row per findspotId: a
+completed decision replaces the earlier pending row of the same findspot
+(the loader rejects duplicate findspotIds). Alternatively commit the earlier
+decisions to the site default first.
 """
 
 from __future__ import annotations
@@ -44,10 +46,11 @@ class CurationMode(str, Enum):
 def load_site_curation(
     config: MapSiteConfig,
     explicit_path: Path | None,
-    mode: CurationMode,
+    mode: CurationMode | str,
     known_polygon_ids: set[str],
     authoritative_findspot_ids: AbstractSet[int],
 ) -> tuple[CuratedMappingRecord, ...]:
+    mode = curation_mode(mode)
     if mode is CurationMode.NONE:
         if explicit_path is not None:
             raise ValueError("A curation file cannot be combined with mode 'none'.")
@@ -77,10 +80,24 @@ def load_site_curation(
     )
 
 
+def curation_mode(mode: object) -> CurationMode:
+    """Accept a CurationMode or its exact value; reject anything else."""
+    if isinstance(mode, CurationMode):
+        return mode
+    if isinstance(mode, str):
+        try:
+            return CurationMode(mode)
+        except ValueError:
+            pass
+    choices = ", ".join(repr(choice.value) for choice in CurationMode)
+    raise ValueError(f"Unknown curation mode {mode!r}; expected one of {choices}.")
+
+
 def curation_inputs(
-    config: MapSiteConfig, explicit_path: Path | None, mode: CurationMode
+    config: MapSiteConfig, explicit_path: Path | None, mode: CurationMode | str
 ) -> tuple[Path, ...]:
     """Every file a run reads curated rows from, for aliasing checks."""
+    mode = curation_mode(mode)
     if mode is CurationMode.NONE:
         return ()
     if mode is CurationMode.REPLACE:
