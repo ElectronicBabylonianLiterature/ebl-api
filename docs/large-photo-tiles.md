@@ -7,10 +7,14 @@ decoding, automatic database migration or change to original files.
 
 ## Prepare a batch
 
-Use the backend environment with the supported libjpeg-turbo `djpeg` on
-PATH. Select the intended database in `MONGODB_URI` through the usual
-credential mechanism. Use a private local temporary directory with room
-for a copy of the input plus three bytes per pixel of temporary raster data.
+Run from a checkout of the deployed backend revision with its locked
+Poetry dependencies and supported libjpeg-turbo `djpeg` on PATH. The API
+runtime image omits this offline command. Verify the environment with
+`poetry run python -m scripts.build_media_tiles --help` and `djpeg -version`.
+Stop older development workers and update any pre-release tile readers
+before applying a batch. Select the intended database in `MONGODB_URI`
+through the usual credential mechanism. Use a private directory with room
+for the input and three temporary bytes per pixel of raster data.
 For AO.5377 the scratch space requirement is approximately 405 MB.
 
 ```sh
@@ -24,11 +28,29 @@ original and reports the encoded byte count. Check available storage first.
 The payload excludes MongoDB overhead, replication and backup costs.
 
 Add `--apply` to publish the same selection. Use the same command after new
-uploads. Completed sets are skipped. A failed job exits nonzero and can be
-rerun. A lost connection can leave unpublished records in `mediaTiles`.
-Rerunning writes the same keys and publishes the manifest last. No original,
+uploads. All explicit IDs are checked for valid syntax before any write.
+On retry the worker checks the overview and expected tile keys before
+skipping a set. This reads cache records, so prefer a targeted retry.
+Each build reserves a new generation. Only that generation can publish
+its manifest once every image exists. Avoid running overlapping batches
+for the same ID. A superseded worker exits with a failure. No original,
 upload receipt, legacy file, or stored display is replaced. The command needs
 read access to the underlying media and write access to the cache on apply.
+
+## Recover after interruption
+
+Rerun the same selection to regenerate incomplete sets for active photos.
+After a failed deletion or worker interruption, inspect abandoned data with
+`poetry run python -m scripts.build_media_tiles --database ebldev --reconcile`.
+Use the intended database name. The scan streams cache keys, checks the
+active original and skips its current generation, including work in progress.
+Repeat with `--apply` to remove only abandoned generations. Run again after
+workers stop to catch any late writes. Verify the next dry run reports zero.
+Schedule this check after batches and whenever cleanup warnings appear.
+
+Development database copies exclude `mediaTiles`. Regenerate locally from
+authorized originals when needed. Existing dump folders may contain older
+copies and must be handled under the same access controls as photos.
 
 ## Verify
 
@@ -40,7 +62,11 @@ only visible PNG tiles via
 Coordinates start at zero. Divisor 1 contains the native decoded pixels.
 Coarser levels use powers of two up to the advertised maximum. Each request
 checks fragment access, the current media association and per-photo read
-scopes before returning image data. The cache
+scopes before returning image data. For tiled photos pass the opaque
+`representations.tiles.revision` as the optional `revision` query parameter
+on display, tile and original requests. On HTTP 409, refresh the listing
+and replace the preview and tiles together. Unversioned URLs still work.
+The cache
 is keyed by media ID and original SHA-256. The worker rechecks the active
 original before and after publication. Deleting the original invalidates
 the set and removes its derived files. If cache cleanup fails, the server

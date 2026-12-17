@@ -19,6 +19,14 @@ class OmitEmptyMixin:
         }
 
 
+class TileSetSchema(Schema):
+    revision = fields.String(required=True)
+    width = fields.Integer(required=True)
+    height = fields.Integer(required=True)
+    max_divisor = fields.Integer(required=True, data_key="maxDivisor")
+    tile_size = fields.Integer(required=True, data_key="tileSize")
+
+
 class MediaRepresentationDtoSchema(Schema):
     url = fields.String(required=True)
     mime_type = fields.String(required=True, data_key="mimeType")
@@ -30,13 +38,6 @@ class MediaReferenceDtoSchema(OmitEmptyMixin, Schema):
     id = fields.String(required=True)
     pages = fields.String()
     notes = fields.String()
-
-
-class TileSetSchema(Schema):
-    width = fields.Integer(required=True)
-    height = fields.Integer(required=True)
-    max_divisor = fields.Integer(required=True, data_key="maxDivisor")
-    tile_size = fields.Integer(required=True, data_key="tileSize")
 
 
 class MediaRepresentationsDtoSchema(OmitEmptyMixin, Schema):

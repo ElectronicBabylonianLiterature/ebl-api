@@ -3,7 +3,7 @@ from typing import Mapping, Optional, Sequence
 
 import attr
 
-from ebl.media.application.media_tiles import TileSet
+from ebl.media.application.media_tiles import TileSet, revision_for
 from ebl.media.application.media_urls import (
     fragment_media_display_url,
     fragment_media_original_url,
@@ -57,34 +57,33 @@ def _media_items_of(
     return tuple(value)
 
 
-@attr.s(auto_attribs=True, frozen=True, eq=False, hash=False)
+@attr.s(auto_attribs=True, frozen=True)
+class TileSetDto:
+    width: int
+    height: int
+    max_divisor: int
+    tile_size: int
+    revision: str
+
+    @classmethod
+    def of(cls, media: Media, tiles: TileSet) -> "TileSetDto":
+        return cls(
+            width=tiles.width,
+            height=tiles.height,
+            max_divisor=tiles.max_divisor,
+            tile_size=tiles.tile_size,
+            revision=revision_for(media),
+        )
+
+
+@attr.s(auto_attribs=True, frozen=True)
 class MediaRepresentationsDto:
     original: MediaRepresentationDto
     display: Optional[MediaRepresentationDto] = None
     thumbnails: Mapping[str, MediaRepresentationDto] = attr.ib(
-        factory=dict, converter=_read_only_thumbnails
+        factory=dict, converter=_read_only_thumbnails, hash=False
     )
-    tiles: Optional[TileSet] = None
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, MediaRepresentationsDto):
-            return NotImplemented
-        return (
-            self.original == other.original
-            and self.display == other.display
-            and self.tiles == other.tiles
-            and dict(self.thumbnails) == dict(other.thumbnails)
-        )
-
-    def __hash__(self) -> int:
-        return hash(
-            (
-                self.original,
-                self.display,
-                self.tiles,
-                tuple(sorted(self.thumbnails.items())),
-            )
-        )
+    tiles: Optional[TileSetDto] = None
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -124,7 +123,7 @@ class FragmentMediaItemDto:
                     fragment_media_original_url(fragment_id, media.id),
                     media.representations.original,
                 ),
-                tiles=tiles,
+                tiles=TileSetDto.of(media, tiles) if tiles else None,
                 display=MediaRepresentationDto(
                     fragment_media_display_url(fragment_id, media.id),
                     "image/jpeg",

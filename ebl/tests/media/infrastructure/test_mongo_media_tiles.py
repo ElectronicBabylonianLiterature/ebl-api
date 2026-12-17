@@ -10,7 +10,8 @@ from ebl.media.domain import MediaChecksum, MediaRepresentation, MediaRepresenta
 from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles, cache_key
 from ebl.media.infrastructure.media_documents import stored_document
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
-from ebl.tests.media.factories import photo_media, stored_media
+from ebl.media.infrastructure.photo_tiles import BuiltTiles
+from ebl.tests.media.factories import copy_media, photo_media, stored_media
 from scripts.build_media_tiles import prepare
 
 
@@ -75,10 +76,15 @@ def test_cache_failures_allow_stored_display_and_cleanup(
         cache.collection, "find_one", side_effect=PyMongoError("unavailable")
     ):
         assert cache.overview(media) is None
+        assert cache.tile(media, 1, 0, 0) is None
     with patch.object(
         cache.collection, "delete_one", side_effect=PyMongoError("unavailable")
     ):
         cache.discard(stored_media(media).representations.original)
+    small = photo_media()
+    assert cache.available([small, copy_media()]) == {}
+    assert cache.overview(small) is None
+    cache.discard(stored_media(small).representations.original)
 
 
 def test_late_publication_is_removed_after_deletion(media_database: Database) -> None:
@@ -96,7 +102,8 @@ def test_late_publication_is_removed_after_deletion(media_database: Database) ->
         ),
         patch("scripts.build_media_tiles.GridFsMediaRepresentationStore"),
         patch(
-            "scripts.build_media_tiles.build_tiles", return_value=(info, b"overview")
+            "scripts.build_media_tiles.build_tiles",
+            return_value=BuiltTiles(info, b"overview"),
         ),
         pytest.raises(ValueError, match="Original changed"),
     ):

@@ -5,7 +5,6 @@ import os
 from collections.abc import Iterator
 from contextlib import closing
 
-import attr
 from pymongo import MongoClient
 from pymongo.database import Database
 from pymongo.write_concern import WriteConcern
@@ -16,8 +15,9 @@ from ebl.media.infrastructure.grid_fs_media_representation_store import (
 )
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
-from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles, cache_key
+from ebl.media.infrastructure.mongo_media_tiles import cache_key
 from ebl.media.infrastructure.photo_tiles import build_tiles
+from ebl.media.infrastructure.tile_publication import TilePublication, reconcile
 
 
 def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> str:
@@ -28,8 +28,8 @@ def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> 
     key = cache_key(stored.media)
     if not key:
         raise ValueError("Expected large JPEG photo with checksum")
-    cache = MongoMediaTiles(database)
-    if cache.published([stored.media]):
+    publication = TilePublication(database, stored, key)
+    if publication.already_published():
         return "already published"
     count = 0
     size = 0
@@ -39,38 +39,32 @@ def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> 
         count += 1
         size += len(image)
         if apply:
-            cache.collection.replace_one(
-                {"_id": f"{key}:{divisor}:{x}:{y}"}, {"image": image}, upsert=True
-            )
+            publication.write(f"{divisor}:{x}:{y}", image)
 
     handle = stored.representations.original
 
-    def verify_current() -> None:
-        current = repository.find_stored_by_id(identifier)
-        if not current or current.representations.original != handle:
-            cache.discard(handle)
-            raise ValueError("Original changed during preparation")
-
-    opened = GridFsMediaRepresentationStore(database).open_representation(handle)
-    with closing(opened.content):
-        info, overview = build_tiles(opened.content, handle.representation, emit)
-    if apply:
-        verify_current()
-        cache.collection.replace_one(
-            {"_id": f"{key}:display"}, {"image": overview}, upsert=True
-        )
-        cache.collection.update_one(
-            {"_id": key},
-            {"$setOnInsert": {"info": attr.asdict(info)}},
-            upsert=True,
-        )
-        verify_current()
-    return f"{'published' if apply else 'dry run'} {count} tiles and {info.display_width}x{info.display_height} display, {size + len(overview)} bytes"
+    try:
+        if apply:
+            publication.start()
+        opened = GridFsMediaRepresentationStore(database).open_representation(handle)
+        with closing(opened.content):
+            built = build_tiles(opened.content, handle.representation, emit)
+        if apply:
+            publication.publish(built.info, built.overview)
+    except Exception:
+        if apply:
+            publication.abort()
+        raise
+    return (
+        f"{'published' if apply else 'dry run'} {count} tiles and "
+        f"{built.info.display_width}x{built.info.display_height} display, "
+        f"{size + len(built.overview)} bytes"
+    )
 
 
 def candidates(database: Database, args: argparse.Namespace) -> Iterator[MediaId]:
     if args.media_id:
-        yield from (MediaId(value) for value in args.media_id)
+        yield from dict.fromkeys(args.media_id)
         return
     path = "representations.original.representation."
     query: dict = {
@@ -96,8 +90,9 @@ def candidates(database: Database, args: argparse.Namespace) -> Iterator[MediaId
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--media-id", action="append")
+    source.add_argument("--media-id", action="append", type=MediaId)
     source.add_argument("--all-large", action="store_true")
+    source.add_argument("--reconcile", action="store_true")
     parser.add_argument("--database", required=True)
     parser.add_argument(
         "--apply",
@@ -106,13 +101,17 @@ def main() -> int:
     )
     args = parser.parse_args()
     failures = 0
+    client: MongoClient
     with MongoClient(os.environ["MONGODB_URI"]) as client:
-        database = client.get_default_database()
+        database: Database = client.get_default_database()
         if database.name != args.database:
             parser.error(
                 "Database name must match the database selected in MONGODB_URI"
             )
         database = database.with_options(write_concern=WriteConcern("majority"))
+        if args.reconcile:
+            print(f"{reconcile(database, apply=args.apply)} abandoned generations")
+            return 0
         for identifier in candidates(database, args):
             try:
                 result = prepare(database, identifier, apply=args.apply)

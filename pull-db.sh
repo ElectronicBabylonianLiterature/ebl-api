@@ -32,12 +32,13 @@ then
     echo
 fi
 
-mkdir -p $tempFolder
+mkdir -p "$tempFolder" || exit 1
 
 mongodump -h $sourceHost \
     -d $sourceDb \
     --forceTableScan \
     --excludeCollection=changelog \
+    --excludeCollection=mediaTiles \
     --excludeCollectionsWithPrefix=folios. \
     --excludeCollectionsWithPrefix=photos. \
     --excludeCollectionsWithPrefix=fragments_ \
@@ -46,7 +47,7 @@ mongodump -h $sourceHost \
     --excludeCollectionsWithPrefix=signs_ \
     -u $sourceUser -p $sourcePassword \
     --ssl --sslAllowInvalidCertificates \
-    -o $tempFolder
+    -o "$tempFolder" || exit 1
 
 
 if [ $targetUser ]
@@ -55,7 +56,7 @@ then
         -u $targetUser -p $targetPassword \
         --authenticationDatabase $sourceDb \
         --drop \
-        $tempFolder
+        --nsExclude='*.mediaTiles' "$tempFolder"
 else
-    mongorestore -h $targetHost --drop $tempFolder
+    mongorestore -h $targetHost --drop --nsExclude='*.mediaTiles' "$tempFolder"
 fi

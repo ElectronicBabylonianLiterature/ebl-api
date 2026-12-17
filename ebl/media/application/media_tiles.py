@@ -2,10 +2,17 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
+from hashlib import sha256
 
 import attr
 
 from ebl.media.domain import Media
+
+
+def revision_for(media: Media) -> str:
+    checksum = media.representations.original.checksum
+    identity = f"{media.id}:{checksum.value if checksum else ''}"
+    return sha256(identity.encode("ascii")).hexdigest()
 
 
 @attr.s(auto_attribs=True, frozen=True)

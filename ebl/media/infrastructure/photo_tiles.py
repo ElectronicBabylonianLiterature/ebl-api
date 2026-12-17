@@ -5,9 +5,10 @@ import io
 import subprocess
 from collections.abc import Callable
 from tempfile import TemporaryFile
-from typing import IO, BinaryIO, Literal, cast
+from typing import IO, BinaryIO, cast
 
-from PIL import Image
+import attr
+from PIL import Image, ImageOps
 
 from ebl.media.application.media_tiles import TileSet
 from ebl.media.domain import MediaRepresentation
@@ -18,19 +19,30 @@ from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
 TILE_SIZE = 512
 MAX_BYTES = 512 * 1024 * 1024
 MAX_PIXELS = 512_000_000
+MAX_OVERVIEW_BYTES = 14 * 1024 * 1024
 TileSink = Callable[[int, int, int, bytes], None]
-_TRANSPOSE = {
-    2: Image.FLIP_LEFT_RIGHT,
-    3: Image.ROTATE_180,
-    4: Image.FLIP_TOP_BOTTOM,
-    5: Image.TRANSPOSE,
-    6: Image.ROTATE_270,
-    7: Image.TRANSVERSE,
-    8: Image.ROTATE_90,
-}
 
 
-def _metadata(content: BinaryIO, size: int) -> tuple[int, bytes | None]:
+@attr.s(auto_attribs=True, frozen=True)
+class BuiltTiles:
+    info: TileSet
+    overview: bytes
+
+
+@attr.s(auto_attribs=True, frozen=True)
+class _Metadata:
+    orientation: int
+    profile: bytes | None
+
+
+@attr.s(auto_attribs=True, frozen=True)
+class _Overview:
+    content: bytes
+    width: int
+    height: int
+
+
+def _metadata(content: BinaryIO, size: int) -> _Metadata:
     content.seek(2)
     orientation = 1
     chunks: dict[int, bytes] = {}
@@ -42,7 +54,7 @@ def _metadata(content: BinaryIO, size: int) -> tuple[int, bytes | None]:
             exif.load(data)
             orientation = int(exif.get(274, 1))
         if marker == 0xE2 and data.startswith(b"ICC_PROFILE\0"):
-            if len(data) < 14:
+            if len(data) < 14 or data[12] in chunks or (chunks and count != data[13]):
                 raise ValueError("Invalid ICC profile")
             count = data[13]
             chunks[data[12]] = data[14:]
@@ -51,27 +63,26 @@ def _metadata(content: BinaryIO, size: int) -> tuple[int, bytes | None]:
     profile = b"".join(chunks[i] for i in sorted(chunks))
     if len(profile) > 1024 * 1024:
         raise ValueError("Review oversized ICC profile before making tiles")
-    return orientation, profile or None
+    return _Metadata(orientation, profile or None)
 
 
 def _oriented(image: Image.Image, orientation: int) -> Image.Image:
     if orientation == 1:
         return image
-    method = cast(Literal[0, 1, 2, 3, 4, 5, 6], _TRANSPOSE[orientation])
-    return image.transpose(method)
+    image.getexif()[274] = orientation
+    return ImageOps.exif_transpose(image)
 
 
 def _strips(
     raw: IO[bytes],
-    width: int,
-    height: int,
-    orientation: int,
-    profile: bytes | None,
+    size: tuple[int, int],
+    metadata: _Metadata,
     divisor: int,
     emit: TileSink,
 ) -> None:
-    reverse = orientation in (3, 4, 6, 7)
-    vertical = orientation >= 5
+    width, height = size
+    reverse = metadata.orientation in (3, 4, 6, 7)
+    vertical = metadata.orientation >= 5
     offset = 0
     while offset < height:
         rows = min(TILE_SIZE, height - offset)
@@ -79,20 +90,23 @@ def _strips(
             rows = height % TILE_SIZE or TILE_SIZE
         start = height - offset - rows if reverse else offset
         with Image.frombytes("RGB", (width, rows), raw.read(width * rows * 3)) as band:
-            with _oriented(band, orientation) as strip:
-                for pos in range(0, width, TILE_SIZE):
-                    end = min(pos + TILE_SIZE, width)
-                    box = (0, pos, rows, end) if vertical else (pos, 0, end, rows)
-                    x, y = (start, pos) if vertical else (pos, start)
+            with _oriented(band, metadata.orientation) as strip:
+                for left in range(0, width, TILE_SIZE):
+                    end = min(left + TILE_SIZE, width)
+                    box = (0, left, rows, end) if vertical else (left, 0, end, rows)
+                    x, y = (start, left) if vertical else (left, start)
                     with strip.crop(box) as tile, io.BytesIO() as data:
-                        tile.save(data, "PNG", compress_level=2, icc_profile=profile)
+                        tile.save(
+                            data, "PNG", compress_level=2, icc_profile=metadata.profile
+                        )
                         emit(divisor, x // TILE_SIZE, y // TILE_SIZE, data.getvalue())
         offset += rows
 
 
 def _decode(
-    source: BinaryIO, raw: IO[bytes], divisor: int, width: int, height: int
+    source: BinaryIO, raw: IO[bytes], divisor: int, size: tuple[int, int]
 ) -> None:
+    width, height = size
     source.seek(0, 2)
     source.seek(0)
     subprocess.run(
@@ -127,44 +141,50 @@ def _decode(
     raw.seek(start)
 
 
-def _overview(
-    raw: IO[bytes], width: int, height: int, orientation: int, profile: bytes | None
-) -> tuple[bytes, int, int]:
-    if width * height > MAX_RASTER_PIXELS:
-        raise ValueError("Preview decode budget exceeded")
-    with Image.frombytes(
-        "RGB", (width, height), raw.read(width * height * 3)
-    ) as decoded:
-        with _oriented(decoded, orientation) as view:
-            view.thumbnail((5120, 5120), Image.LANCZOS)
+def _overview(raw: IO[bytes], size: tuple[int, int], metadata: _Metadata) -> _Overview:
+    resampling = getattr(Image, "Resampling", None)
+    assert resampling is not None, "Tile generation requires Pillow with Resampling"
+    width, height = size
+    with Image.frombytes("RGB", size, raw.read(width * height * 3)) as decoded:
+        with _oriented(decoded, metadata.orientation) as view:
+            view.thumbnail((5120, 5120), resampling.LANCZOS)
             with io.BytesIO() as data:
-                view.save(data, "JPEG", quality=92, subsampling=0, icc_profile=profile)
-                if data.tell() > 14 * 1024 * 1024:
+                view.save(
+                    data,
+                    "JPEG",
+                    quality=92,
+                    subsampling=0,
+                    icc_profile=metadata.profile,
+                )
+                if data.tell() > MAX_OVERVIEW_BYTES:
                     raise ValueError("Overview exceeds the cache document limit")
-                return data.getvalue(), view.width, view.height
+                return _Overview(data.getvalue(), view.width, view.height)
+
+
+def _scaled_size(representation: MediaRepresentation, divisor: int) -> tuple[int, int]:
+    return (
+        (representation.width + divisor - 1) // divisor,
+        (representation.height + divisor - 1) // divisor,
+    )
 
 
 def _prepare_overview(
     source: BinaryIO,
     representation: MediaRepresentation,
-    orientation: int,
-    profile: bytes | None,
-) -> tuple[bytes, int, int]:
+    metadata: _Metadata,
+) -> _Overview:
     for divisor in (2, 4, 8):
-        scaled_width, scaled_height = (
-            (v + divisor - 1) // divisor
-            for v in (representation.width, representation.height)
-        )
-        if scaled_width * scaled_height <= MAX_RASTER_PIXELS:
+        size = _scaled_size(representation, divisor)
+        if size[0] * size[1] <= MAX_RASTER_PIXELS:
             with TemporaryFile() as raw:
-                _decode(source, raw, divisor, scaled_width, scaled_height)
-                return _overview(raw, scaled_width, scaled_height, orientation, profile)
+                _decode(source, raw, divisor, size)
+                return _overview(raw, size, metadata)
     raise ValueError("No bounded overview")
 
 
 def build_tiles(
     original: BinaryIO, representation: MediaRepresentation, emit: TileSink
-) -> tuple[TileSet, bytes]:
+) -> BuiltTiles:
     checksum = representation.checksum
     if (
         checksum is None
@@ -192,37 +212,23 @@ def build_tiles(
             representation.height,
         ) or header.frames != 1:
             raise ValueError("Unexpected JPEG geometry")
-        orientation, profile = _metadata(source, representation.file_size)
-        overview, display_width, display_height = _prepare_overview(
-            source, representation, orientation, profile
-        )
+        metadata = _metadata(source, representation.file_size)
+        overview = _prepare_overview(source, representation, metadata)
         width, height = (
             (representation.height, representation.width)
-            if orientation >= 5
+            if metadata.orientation >= 5
             else (representation.width, representation.height)
         )
         maximum = 1
         for divisor in (1, 2, 4, 8):
-            scaled_width, scaled_height = (
-                (v + divisor - 1) // divisor
-                for v in (representation.width, representation.height)
-            )
-            if divisor > 1 and max(scaled_width, scaled_height) <= max(
-                display_width, display_height
-            ):
+            size = _scaled_size(representation, divisor)
+            if divisor > 1 and max(size) <= max(overview.width, overview.height):
                 break
             with TemporaryFile() as raw:
-                _decode(source, raw, divisor, scaled_width, scaled_height)
-                _strips(
-                    raw,
-                    scaled_width,
-                    scaled_height,
-                    orientation,
-                    profile,
-                    divisor,
-                    emit,
-                )
+                _decode(source, raw, divisor, size)
+                _strips(raw, size, metadata, divisor, emit)
             maximum = divisor
-        return TileSet(
-            width, height, maximum, display_width, display_height, TILE_SIZE
-        ), overview
+        info = TileSet(
+            width, height, maximum, overview.width, overview.height, TILE_SIZE
+        )
+        return BuiltTiles(info, overview.content)
