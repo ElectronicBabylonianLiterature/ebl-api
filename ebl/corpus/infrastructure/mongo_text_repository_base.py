@@ -46,7 +46,12 @@ class MongoTextRepositoryBase(TextRepository):
     ) -> None:
         self._database = database
         self._positions = SearchSnapshot(
-            database[CHAPTERS_COLLECTION], build_corpus_index
+            database[CHAPTERS_COLLECTION],
+            build_corpus_index,
+            indexed_fields=frozenset(
+                {"textId", "stage", "name", "lines", "signs", "manuscripts"}
+            ),
+            editable_fields=frozenset({"signs", "lines", "manuscripts"}),
         )
         self._texts = MongoCollection(database, TEXTS_COLLECTION)
         self._chapters = MongoCollection(database, CHAPTERS_COLLECTION)

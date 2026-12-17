@@ -48,7 +48,7 @@ class MongoTextRepositoryQuery(MongoTextRepositoryQueryFragment):
         self, query: TransliterationQuery, pagination_index: int
     ) -> Tuple[Sequence[Chapter], int]:
         LIMIT = 30
-        mongo_query = matching_stream(query.lines)
+        mongo_query = matching_stream(query.lines, manuscripts="$manuscripts")
         cursor = self._chapters.aggregate(
             [
                 {"$match": mongo_query},

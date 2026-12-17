@@ -1,4 +1,5 @@
 from ebl.common.query.query_result import LemmaQueryType
+from ebl.fragmentarium.infrastructure.fragment_sign_matcher import line_lemmas
 from ebl.common.query.util import flatten_field, drop_duplicates, ngrams
 from typing import List, Dict
 
@@ -51,7 +52,7 @@ class LemmaMatcher:
                     "museumNumber": 1,
                     "_sortKey": 1,
                     "_scriptSortKey": "$script.sortKey",
-                    self.flat_path: f"${self.unique_lemma_path}",
+                    self.flat_path: line_lemmas(),
                 }
             },
             {

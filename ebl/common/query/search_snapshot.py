@@ -2,9 +2,9 @@
 
 import logging
 import os
-from threading import Lock, Thread
+from threading import Condition, Lock, Thread
 from contextlib import suppress
-from time import monotonic, sleep
+from time import monotonic, monotonic_ns, sleep
 from typing import Callable
 
 from pymongo import ReadPreference
@@ -20,12 +20,22 @@ logger = logging.getLogger(__name__)
 
 class SearchSnapshot:
     def __init__(
-        self, source: Collection, build: Callable[[Collection], PositionIndex]
+        self,
+        source: Collection,
+        build: Callable[..., PositionIndex],
+        *,
+        indexed_fields: frozenset[str] | None = None,
+        editable_fields: frozenset[str] = frozenset(),
     ):
         self._source = source
+        self._indexed_fields = indexed_fields
+        self._editable_fields = editable_fields
+        self._checked_since = 0
         self._build = build
         self._enabled = os.getenv("EBL_SEARCH_SNAPSHOTS") == "1"
         self._lock = Lock()
+        self._ready = Condition(self._lock)
+        self._checking = False
         self._building = False
         self._retry_after = 0.0
         self._identity: tuple | None = None
@@ -57,16 +67,51 @@ class SearchSnapshot:
                 return None
         return identity
 
-    def _current(self) -> bool:
-        # Watch the whole source, including edits that change only permissions
-        # or line structure. A replica transition invalidates the entire build.
-        return (
-            self._changes is not None
-            and self._identity is not None
-            and self._primary() == self._identity
-            and self._changes.try_next() is None
-            and self._changes.alive
-        )
+    def _validate(self, index: PositionIndex) -> PositionIndex | None:
+        # A patch can only change line data at an existing rank. Scope,
+        # ordering, insertion, deletion and replacement require a full scan.
+        changes, indexed_fields = self._changes, self._indexed_fields
+        if changes is None or self._identity is None:
+            return None
+        for _ in range(3):
+            if self._primary() != self._identity:
+                return None
+            keys = set()
+            for _ in range(64):
+                event = changes.try_next()
+                if not changes.alive:
+                    return None
+                if event is None:
+                    break
+                if event["operationType"] != "update" or indexed_fields is None:
+                    return None
+                diff = event["updateDescription"]
+                paths = [
+                    *diff["updatedFields"],
+                    *diff["removedFields"],
+                    *(entry["field"] for entry in diff.get("truncatedArrays", [])),
+                ]
+                if not paths or diff.get("disambiguatedPaths"):
+                    return None
+                fields = {path.split(".", 1)[0] for path in paths} & indexed_fields
+                if fields - self._editable_fields:
+                    return None
+                if fields:
+                    keys.add(event["documentKey"]["_id"])
+            else:
+                return None
+            if not keys:
+                return index
+            if len(keys) > 16 or not keys <= index.keys.keys():
+                return None
+            source = self._source.with_options(read_concern=ReadConcern("majority"))
+            patch = self._build(source, keys=list(keys))
+            updated = index.updated(patch, keys)
+            if updated is None:
+                return None
+            index = updated
+            # Recheck the stream after fetching the changed rows.
+        return None
 
     def _discard(self) -> None:
         self._index = None
@@ -86,11 +131,12 @@ class SearchSnapshot:
             if self._primary() != self._identity:
                 return
             index = self._build(source)
-            with self._lock:
-                if self._current():
-                    self._index = index
-                    logger.info("Prepared positional index for %s", source.name)
-        except (PyMongoError, KeyError, TypeError, ValueError):
+            validated = self._validate(index)
+            if validated is not None:
+                with self._lock:
+                    self._index = validated
+                logger.info("Prepared positional index for %s", source.name)
+        except (PyMongoError, KeyError, TypeError, ValueError, AttributeError):
             logger.warning(
                 "Cannot prepare %s search snapshot", self._source.name, exc_info=True
             )
@@ -101,19 +147,55 @@ class SearchSnapshot:
                     self._retry_after = monotonic() + 30
                     self._discard()
 
+    def _check_exclusively(self, index: PositionIndex) -> PositionIndex | None:
+        # Called with the state lock held. Let other readers register while
+        # one thread owns the cursor. Only share a check that began after
+        # the caller arrived, even when another check has since started.
+        self._checking = True
+        self._lock.release()
+        try:
+            return self._validate(index)
+        finally:
+            self._lock.acquire()
+            self._checking = False
+            self._ready.notify_all()
+
     def current(self) -> PositionIndex | None:
         if not self._enabled:
             return None
-        with self._lock:
+        requested = monotonic_ns()
+        if not self._lock.acquire(timeout=0.01):
+            logger.debug("Search validation busy for %s", self._source.name)
+            return None
+        try:
+            if self._checking and not self._ready.wait_for(
+                lambda: not self._checking or requested < self._checked_since,
+                timeout=0.1,
+            ):
+                return None
             if self._building or monotonic() < self._retry_after:
                 return None
-            if self._index is not None:
+            index = self._index
+            if index is not None:
+                if requested < self._checked_since:
+                    return index
                 try:
-                    if self._current():
-                        return self._index
-                except (PyMongoError, KeyError):
+                    started = monotonic_ns()
+                    validated = self._check_exclusively(index)
+                    if validated is not None:
+                        self._checked_since = started
+                        self._index = validated
+                        return validated
+                except (PyMongoError, KeyError, TypeError, ValueError, AttributeError):
                     logger.warning("Search snapshot validation failed", exc_info=True)
                 self._discard()
             self._building = True
-            Thread(target=self._warm, daemon=True).start()
+            try:
+                Thread(target=self._warm, daemon=True).start()
+            except RuntimeError:
+                self._building = False
+                self._retry_after = monotonic() + 30
+                logger.warning("Cannot start search index builder", exc_info=True)
             return None
+        finally:
+            self._lock.release()

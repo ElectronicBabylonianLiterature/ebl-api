@@ -20,6 +20,7 @@ from ebl.fragmentarium.infrastructure.canonical_signs import (
     candidate_stages,
 )
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository_get_summary import (
+    FragmentPageChanged,
     MongoFragmentRepositoryGetSummary,
     load_museum_number,
     load_query_result,
@@ -138,14 +139,24 @@ class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
         if lines and (index := self._positions.current()) is not None:
             data = fragment_page(index, lines, query)
             try:
-                result = self._load_fragment_query_result(data, public_only=True)
-            except NotFoundError:
+                result = self._load_fragment_query_result(data, user_scopes=user_scopes)
+            except FragmentPageChanged:
                 # A delete or scope change raced the page read.
                 pass
             else:
                 if self._positions.current() is index:
                     return result
 
+        try:
+            return self._query_mongo(query, user_scopes)
+        except FragmentPageChanged:
+            # Recompute the page and its exact counts once. A second race
+            # fails closed instead of returning partially authorized data.
+            return self._query_mongo(query, user_scopes)
+
+    def _query_mongo(
+        self, query: dict, user_scopes: Sequence[Scope]
+    ) -> Union[QueryResult, FragmentQueryResult]:
         candidates = candidate_stages(
             self._raw_fragments, query.get("transliteration", ())
         )
@@ -158,6 +169,7 @@ class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
                         self._provenance_service,
                         user_scopes,
                         indexed=bool(candidates),
+                        verify_page="limit" in query,
                     ).build_pipeline(),
                 ],
                 collation=FRAGMENT_QUERY_COLLATION,
@@ -167,7 +179,9 @@ class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
             else iter([])
         )
         return (
-            self._load_fragment_query_result(next(cursor, None))
+            self._load_fragment_query_result(
+                next(cursor, None), user_scopes=user_scopes
+            )
             if "limit" in query
             else load_query_result(cursor)
         )

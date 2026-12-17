@@ -96,13 +96,11 @@ def _classify_record(record: dict) -> tuple[str, Optional[dict]]:
     if record["newerVersion"]:
         return "incompatible", None
     derived = canonical_fields(record.get("signs"))
-    if (
-        record.get(FIELD) == derived[FIELD]
-        and record.get(REVISION) == derived[REVISION]
-    ):
-        version = record[FIELD]["version"]
-        if isinstance(version, int) and not isinstance(version, bool):
-            return "current", None
+    # Python considers False == 0 and True == 1, even inside nested lists.
+    # MongoDB rejects Boolean row offsets in $slice, so check BSON types too.
+    stored = {key: record.get(key) for key in derived}
+    if BSON.encode(stored) == BSON.encode(derived):
+        return "current", None
     return "needsBackfill", derived
 
 

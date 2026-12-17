@@ -4,7 +4,10 @@ from dataclasses import dataclass, field
 from typing import Mapping, NamedTuple, Sequence
 
 from ebl.errors import DataError
-from ebl.transliteration.domain.atf_parsers.lark_parser import parse_line
+from ebl.transliteration.domain.atf_parsers.lark_parser import (
+    parse_compound_grapheme,
+    parse_line,
+)
 from ebl.transliteration.domain.atf_parsers.lark_parser_errors import PARSE_ERRORS
 from ebl.transliteration.domain.tokens import (
     NullSignsCollectingVisitor,
@@ -43,6 +46,43 @@ def _literal(text: str, visitor: SignsCollectingVisitor) -> LinePattern:
     return tuple(Step("sign", sign) for sign in visitor.result_string)
 
 
+def _compound_end(text: str, opening: int, start: int) -> int | None:
+    # A pipe immediately after a reading separates choices, as in [a|b|c].
+    if opening > start and text[opening - 1] not in " \t-./({[<⸢⌈":
+        return None
+    closing = text.find("|", opening + 1)
+    if closing <= opening + 1:
+        return None
+    try:
+        parse_compound_grapheme(text[opening : closing + 1])
+    except PARSE_ERRORS:
+        return None
+    return closing + 1
+
+
+def _choice_branches(inner: str) -> list[str]:
+    # ATF restored text can contain complete compounds, e.g. [ma |U.BA| ta].
+    branches = []
+    start = cursor = 0
+    while (pipe := inner.find("|", cursor)) >= 0:
+        end = _compound_end(inner, pipe, start)
+        # Preserve whitespace-tolerant choices such as [ma |ti| ta].
+        # A plain reading between two nonempty branches remains a choice.
+        if (
+            end is not None
+            and inner[pipe + 1 : end - 1].isalnum()
+            and inner[start:pipe].strip()
+            and inner[end:].strip()
+        ):
+            end = None
+        if end is not None:
+            cursor = end
+        else:
+            branches.append(inner[start:pipe])
+            start = cursor = pipe + 1
+    return [*branches, inner[start:]]
+
+
 def _compile_line(
     text: str,
     visitor: SignsCollectingVisitor,
@@ -62,15 +102,22 @@ def _compile_line(
     start = cursor = 0
     while cursor < len(text):
         char = text[cursor]
+        if char == "|":
+            end = _compound_end(text, cursor, start)
+            if end is not None:
+                # Flags within a compound belong to ATF, even '?' and '*'.
+                cursor = end
+                continue
         if char == "[":
             closing = text.find("]", cursor + 1)
             inner = text[cursor + 1 : closing] if closing >= 0 else ""
-            if "|" in inner and not inner.startswith("|"):
+            branches = _choice_branches(inner)
+            if len(branches) > 1:
                 if in_choice or "[" in inner:
                     raise DataError("Nested sign alternatives are not supported.")
                 result.extend(literal(text[start:cursor]))
                 result.append(Step("begin"))
-                for i, branch in enumerate(inner.split("|")):
+                for i, branch in enumerate(branches):
                     if i:
                         result.append(Step("or"))
                     steps = _compile_line(

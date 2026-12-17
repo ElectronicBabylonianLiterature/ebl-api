@@ -1,6 +1,7 @@
 from typing import Callable, Dict, List, Optional, Sequence
 from ebl.common.domain.scopes import Scope
 from ebl.common.query.collation_identity import collation_safe_identity
+from ebl.common.query.util import flatten_field
 from ebl.fragmentarium.infrastructure.queries import (
     match_user_scopes,
     number_is,
@@ -14,7 +15,10 @@ from ebl.fragmentarium.infrastructure.fragment_lemma_matcher import (
     EmptyMatcher,
 )
 from ebl.common.query.query_result import LemmaQueryType
-from ebl.fragmentarium.infrastructure.fragment_sign_matcher import SignMatcher
+from ebl.fragmentarium.infrastructure.fragment_sign_matcher import (
+    SignMatcher,
+    source_revision,
+)
 from ebl.fragmentarium.infrastructure.fragment_query_result_projection import (
     count_is_exact,
     count_pipeline,
@@ -35,8 +39,12 @@ class PatternMatcher:
         user_scopes: Sequence[Scope] = (),
         *,
         indexed: bool = False,
+        verify_page: bool = False,
     ):
         self._query = query
+        self._verify_page = verify_page and bool(
+            query.keys() & {"transliteration", "lemmas"}
+        )
         self._scopes = user_scopes
         self._provenance_service = provenance_service
 
@@ -170,6 +178,12 @@ class PatternMatcher:
         ]
 
     def _merge_pipelines(self) -> List[Dict]:
+        if (
+            len(self._query["lemmas"]) == 1
+            and self._query.get("lemmaOperator", LemmaQueryType.AND)
+            == LemmaQueryType.AND
+        ):
+            return self._single_lemma_and_signs(self._query["lemmas"][0])
         branches = {
             "transliteration": self._sign_matcher.build_pipeline(False),
             "lemmas": self._lemma_matcher.build_pipeline(False),
@@ -217,6 +231,40 @@ class PatternMatcher:
             {"$match": {"matchCount": {"$gt": 0}}},
         ]
 
+    def _single_lemma_and_signs(self, lemma: str) -> List[Dict]:
+        # Intersect documents, then union the line numbers from both matches.
+        # Avoid unwinding all lemma lines and materializing two whole facets.
+        lemma_lines = {
+            "$filter": {
+                "input": {"$range": [0, {"$size": "$lemmas"}]},
+                "as": "n",
+                "cond": {
+                    "$in": [
+                        {"$literal": lemma},
+                        {
+                            "$ifNull": [
+                                flatten_field({"$arrayElemAt": ["$lemmas", "$$n"]}),
+                                [],
+                            ]
+                        },
+                    ]
+                },
+            }
+        }
+        return [
+            {"$match": {LemmaMatcher.unique_lemma_path: {"$all": [lemma]}}},
+            *self._sign_matcher.build_pipeline(False, include_lemmas=True),
+            {"$set": {"lemmaLines": lemma_lines}},
+            {"$match": {"lemmaLines.0": {"$exists": True}}},
+            {
+                "$set": {
+                    "matchingLines": {"$setUnion": ["$matchingLines", "$lemmaLines"]}
+                }
+            },
+            {"$set": {"matchCount": {"$size": "$matchingLines"}}},
+            {"$unset": ["lemmas", "lemmaLines"]},
+        ]
+
     def _get_pipeline_components(self) -> List[Dict]:
         dispatcher: dict[tuple[bool, bool], Callable[[], List[Dict]]] = {
             (True, True): self._merge_pipelines,
@@ -232,16 +280,25 @@ class PatternMatcher:
         facet = {
             "items": [
                 *self._sort_by({"_scriptSortKey": 1, "_sortKey": 1, "_id": 1}),
-                *items_pipeline(self._query),
+                *items_pipeline(self._query, verify_page=self._verify_page),
             ],
         }
         if count_is_exact(self._query):
             facet["count"] = count_pipeline()
 
+        stages = dispatcher[key]()
+        filters = self._prefilter()
+        identity = collation_safe_identity("$_id")
+        if self._verify_page:
+            # Keep the source fingerprint through each branch and grouping
+            # without copying text into the result facet. Filter parents first.
+            while stages and "$match" in stages[0]:
+                filters.append(stages.pop(0))
+            identity = {"key": identity, "revision": source_revision(key[0])}
         return [
-            *self._prefilter(),
-            {"$set": {"_id": collation_safe_identity("$_id")}},
-            *dispatcher[key](),
+            *filters,
+            {"$set": {"_id": identity}},
+            *stages,
             {"$facet": facet},
             {"$project": result_projection(self._query)},
         ]

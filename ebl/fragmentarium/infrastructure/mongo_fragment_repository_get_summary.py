@@ -1,6 +1,10 @@
 from typing import Any, Dict, Iterator, Optional, Sequence, Union, cast
 
+from ebl.common.domain.scopes import Scope
 from ebl.fragmentarium.infrastructure.queries import match_user_scopes
+from ebl.fragmentarium.infrastructure.fragment_sign_matcher import (
+    source_revision,
+)
 from ebl.errors import NotFoundError
 from ebl.fragmentarium.infrastructure.fragment_preview_projection import (
     preview_lines_projection,
@@ -63,9 +67,13 @@ def load_query_result(cursor: Iterator) -> QueryResult:
     )
 
 
+class FragmentPageChanged(NotFoundError):
+    """A selected fragment changed or became inaccessible before hydration."""
+
+
 class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
     def _find_fragment_query_summary_data(
-        self, items: Sequence[dict], *, public_only: bool = False
+        self, items: Sequence[dict], *, user_scopes: Sequence[Scope] = ()
     ) -> Dict[Any, dict]:
         return {
             fragment["_id"]: fragment
@@ -74,12 +82,21 @@ class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
                     {
                         "$match": {
                             "_id": {"$in": [item["_id"] for item in items]},
-                            **(match_user_scopes() if public_only else {}),
+                            **match_user_scopes(user_scopes),
                         }
                     },
                     {
                         "$project": {
                             **FRAGMENT_QUERY_SUMMARY_PROJECTION,
+                            **(
+                                {
+                                    "sourceRevision": source_revision(
+                                        "lemmas" in items[0]["sourceRevision"]
+                                    )
+                                }
+                                if any("sourceRevision" in item for item in items)
+                                else {}
+                            ),
                             "text.lines": preview_lines_projection(items),
                         }
                     },
@@ -149,17 +166,22 @@ class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
         }
 
     def _load_fragment_query_result(
-        self, data: Optional[dict], *, public_only: bool = False
+        self, data: Optional[dict], *, user_scopes: Sequence[Scope] = ()
     ) -> FragmentQueryResult:
         if not data:
             return FragmentQueryResult.create_empty()
 
         items = data.get("items", [])
-        fragments_by_id = (
-            self._find_fragment_query_summary_data(items, public_only=True)
-            if public_only
-            else self._find_fragment_query_summary_data(items)
+        fragments_by_id = self._find_fragment_query_summary_data(
+            items, user_scopes=user_scopes
         )
+        if any(
+            item["_id"] not in fragments_by_id
+            or item.get("sourceRevision")
+            != fragments_by_id[item["_id"]].get("sourceRevision")
+            for item in items
+        ):
+            raise FragmentPageChanged("Fragment summary data changed during search.")
         schema = (
             TextLineSchema()
             if any(item.get("matchingLines") for item in items)

@@ -22,7 +22,21 @@ class MongoFragmentRepositoryBase(FragmentRepository):
     ) -> None:
         self._prepared_lines = PreparedLines()
         self._raw_fragments = database[FRAGMENTS_COLLECTION]
-        self._positions = SearchSnapshot(self._raw_fragments, build_fragment_index)
+        self._positions = SearchSnapshot(
+            self._raw_fragments,
+            build_fragment_index,
+            indexed_fields=frozenset(
+                {
+                    "authorizedScopes",
+                    "museumNumber",
+                    "script",
+                    "_sortKey",
+                    "signs",
+                    "text",
+                }
+            ),
+            editable_fields=frozenset({"signs", "text"}),
+        )
         self._fragments = MongoCollection(database, FRAGMENTS_COLLECTION)
         self._joins = MongoCollection(database, JOINS_COLLECTION)
         self._photo_files = MongoCollection(database, "photos.files")

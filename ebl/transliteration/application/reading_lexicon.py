@@ -26,17 +26,31 @@ def compile_readings(repository: SignRepository, query: str) -> dict[str, Step]:
     if not requested:
         return {}
 
+    # Keep MongoDB's numeric equality semantics before ValueSchema can coerce
+    # a legacy string or truncate a fractional subscript to an integer.
+    subscripts = sorted({key[1] for key in requested})
     # A single indexed lookup also detects ambiguity after edits and imports.
     try:
         signs = repository.find_many(
             {
                 "values": {
                     "$elemMatch": {
-                        "value": {"$in": sorted({key[0] for key in requested})}
+                        "value": {"$in": sorted({key[0] for key in requested})},
+                        "subIndex": {"$in": subscripts},
                     }
                 }
             },
-            projection={"values": 1, "lists": 1, "unicode": 1},
+            projection={
+                "values": {
+                    "$filter": {
+                        "input": "$values",
+                        "as": "reading",
+                        "cond": {"$in": ["$$reading.subIndex", subscripts]},
+                    }
+                },
+                "lists": 1,
+                "unicode": 1,
+            },
         )
     except ValidationError:
         # A malformed record for a different subscript can share this base.

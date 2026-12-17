@@ -145,17 +145,41 @@ def sign_stream(value: str) -> dict:
     return {"$cond": [{"$eq": [{"$type": value}, "string"]}, value, ""]}
 
 
+def array_or_empty(value: str) -> dict:
+    return {"$cond": [{"$isArray": value}, value, []]}
+
+
+def is_text_line_type(value: str | dict) -> dict:
+    # The display collation ignores punctuation. Structural tags must
+    # match the exact bytes used by the parser and the in-memory index.
+    return {
+        "$cond": [
+            {"$eq": [{"$type": value}, "string"]},
+            {
+                "$and": [
+                    {"$eq": [{"$strLenBytes": value}, len("TextLine")]},
+                    {"$eq": [{"$indexOfBytes": [value, "TextLine"]}, 0]},
+                ]
+            },
+            False,
+        ]
+    }
+
+
 def matching_starts(
     patterns: Sequence[LinePattern | str],
     stream: str,
     *,
     candidate_rows: dict | None = None,
+    exclude_tail: dict | None = None,
 ) -> dict:
     """Find every matching window start, including overlapping windows."""
     if not patterns:
         return {"$literal": []}
     lines = [as_pattern(p) for p in patterns]
     stop = {"$subtract": [{"$size": "$$rows"}, len(lines) - 1]}
+    if exclude_tail is not None:
+        stop = {"$subtract": [stop, exclude_tail]}
     rows = (
         {
             "$filter": {
@@ -185,22 +209,46 @@ def matching_starts(
     }
 
 
-def matching_stream(patterns: Sequence[LinePattern]) -> dict:
+def matching_stream(
+    patterns: Sequence[LinePattern], *, manuscripts: str | None = None
+) -> dict:
     """Legacy Corpus chapter list. Each window must stay in one manuscript."""
     if not patterns:
         # The repository can list chapters with a sign stream. The public
         # service returns no results for blank searches before reaching here.
         return {"signs": {"$type": "string"}}
+    streams = array_or_empty("$signs")
+    starts = matching_starts(patterns, "$$stream")
+    if manuscripts:
+        # /textsearch can display literary and colophon lines. Each stored
+        # stream also has an unplaced suffix, excluded before pagination.
+        streams = {"$zip": {"inputs": [streams, array_or_empty(manuscripts)]}}
+        unplaced = {
+            "$size": {
+                "$filter": {
+                    "input": array_or_empty("$$manuscript.unplacedLines.lines"),
+                    "as": "line",
+                    "cond": is_text_line_type("$$line.type"),
+                }
+            }
+        }
+        starts = {
+            "$let": {
+                "vars": {
+                    "signs": {"$first": "$$stream"},
+                    "manuscript": {"$last": "$$stream"},
+                },
+                "in": matching_starts(patterns, "$$signs", exclude_tail=unplaced),
+            }
+        }
     return {
         "$expr": {
             "$anyElementTrue": [
                 {
                     "$map": {
-                        "input": {"$ifNull": ["$signs", []]},
+                        "input": streams,
                         "as": "stream",
-                        "in": {
-                            "$gt": [{"$size": matching_starts(patterns, "$$stream")}, 0]
-                        },
+                        "in": {"$gt": [{"$size": starts}, 0]},
                     }
                 }
             ]

@@ -6,6 +6,7 @@ from threading import Lock
 from time import monotonic
 from typing import Any, Mapping, Optional, Sequence
 
+from bson import BSON
 from bson.code import Code
 from pymongo import ReadPreference
 from pymongo.collation import Collation
@@ -153,35 +154,95 @@ def _row_codes(stream: dict) -> dict:
 
 
 def _valid_postings(stream: dict) -> dict:
+    """Prove exact coverage without scanning every line for every code.
+
+    Strictly increasing row ordinals and distinct non-empty codes make each
+    stored (code, row) pair unique. Every pair must exist in the source.
+    Equal cardinalities then rule out missing pairs.
+    """
     codes = "$" + CODES
-    all_codes = {
-        "$reduce": {
-            "input": "$$rows",
-            "initialValue": [],
-            "in": {"$setUnion": ["$$value", "$$this"]},
+    postings = "$" + FIELD + ".lineNumbers"
+    source_count = {
+        "$sum": {
+            "$map": {
+                "input": "$$rows",
+                "as": "row",
+                "in": {"$size": {"$setDifference": ["$$row", [""]]}},
+            }
         }
     }
-    expected = {
-        "$map": {
-            "input": codes,
-            "as": "code",
+    stored_count = {
+        "$sum": {
+            "$map": {
+                "input": postings,
+                "as": "hits",
+                "in": {"$size": "$$hits"},
+            }
+        }
+    }
+    # A rejected ordinal becomes the sentinel size. It cannot be followed
+    # by any larger valid ordinal, so the entire list stays rejected.
+    size = {"$size": "$$rows"}
+    last = {
+        "$reduce": {
+            "input": "$$hits",
+            "initialValue": -1,
             "in": {
-                "$filter": {
-                    "input": {"$range": [0, {"$size": "$$rows"}]},
-                    "as": "i",
-                    "cond": {"$in": ["$$code", {"$arrayElemAt": ["$$rows", "$$i"]}]},
-                }
+                "$cond": [
+                    {
+                        "$and": [
+                            {"$eq": [{"$type": "$$this"}, "int"]},
+                            {"$gt": ["$$this", "$$value"]},
+                            {"$lt": ["$$this", size]},
+                        ]
+                    },
+                    {
+                        "$cond": [
+                            {"$in": ["$$code", {"$arrayElemAt": ["$$rows", "$$this"]}]},
+                            "$$this",
+                            size,
+                        ]
+                    },
+                    size,
+                ]
             },
         }
+    }
+    valid_lists = {
+        "$allElementsTrue": [
+            {
+                "$map": {
+                    "input": {"$range": [0, {"$size": codes}]},
+                    "as": "i",
+                    "in": {
+                        "$let": {
+                            "vars": {
+                                "hits": {"$arrayElemAt": [postings, "$$i"]},
+                                "code": {"$arrayElemAt": [codes, "$$i"]},
+                            },
+                            "in": {
+                                "$and": [
+                                    {"$eq": [{"$type": "$$code"}, "string"]},
+                                    {"$ne": ["$$code", ""]},
+                                    {"$gt": [{"$size": "$$hits"}, 0]},
+                                    {"$lt": [last, size]},
+                                ]
+                            },
+                        }
+                    },
+                }
+            },
+        ]
     }
     return {
         "$let": {
             "vars": {"rows": _row_codes(stream)},
             "in": {
                 "$and": [
-                    {"$setEquals": [codes, {"$setDifference": [all_codes, [""]]}]},
                     {"$eq": [{"$size": codes}, {"$size": {"$setUnion": [codes, []]}}]},
-                    {"$eq": ["$" + FIELD + ".lineNumbers", expected]},
+                    {"$eq": [{"$size": codes}, {"$size": postings}]},
+                    {"$eq": [source_count, stored_count]},
+                    valid_lists,
                 ]
             },
         }
@@ -197,8 +258,20 @@ def write_validator(ready: bool) -> dict:
             {"$in": [stream_type, ["string", "null", "missing"]]},
             {"$eq": [{"$type": "$" + REVISION}, "string"]},
             {"$eq": ["$" + REVISION, "$" + FIELD + ".fromRevision"]},
+            {"$eq": [{"$type": "$" + FIELD + ".version"}, "int"]},
             {"$eq": ["$" + FIELD + ".version", VERSION]},
-            {"$cond": [{"$isArray": "$" + CODES}, _valid_postings(stream), False]},
+            {
+                "$cond": [
+                    {
+                        "$and": [
+                            {"$isArray": "$" + CODES},
+                            {"$isArray": "$" + FIELD + ".lineNumbers"},
+                        ]
+                    },
+                    _valid_postings(stream),
+                    False,
+                ]
+            },
         ]
     }
     return (
@@ -208,7 +281,8 @@ def write_validator(ready: bool) -> dict:
 
 def has_write_guard(options: Mapping[str, Any], ready: bool) -> bool:
     return (
-        options.get("validator") == write_validator(ready)
+        BSON.encode(options.get("validator") or {})
+        == BSON.encode(write_validator(ready))
         and options.get("validationLevel", "strict") == "strict"
         and options.get("validationAction", "error") == "error"
         and options.get("collation", {}).get("locale", "simple") == "simple"

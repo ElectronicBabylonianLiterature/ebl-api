@@ -17,6 +17,36 @@ class CorpusLemmaMatcher:
         self.query_type = query_type
 
     def build_pipeline(self, count_matches_per_item=True) -> List[Dict]:
+        if len(self.pattern) == 1 and self.query_type == LemmaQueryType.AND:
+            # A single term needs no chapter-level vocabulary union. Matching
+            # a variant directly also avoids multiplying it by manuscript count.
+            return [
+                {"$match": self._create_chapter_prefilter()},
+                {
+                    "$project": {
+                        self.reconstruction_lemma_path: 1,
+                        self.manuscriptlines_lemma_path: 1,
+                        "textId": 1,
+                        "stage": 1,
+                        "name": 1,
+                    }
+                },
+                *self._unwind_lines(),
+                {"$unwind": {"path": "$variants", "includeArrayIndex": "variantIndex"}},
+                {
+                    "$match": {
+                        "$or": [
+                            {"variants.reconstruction.uniqueLemma": self.pattern[0]},
+                            {
+                                "variants.manuscripts.line.content.uniqueLemma": self.pattern[
+                                    0
+                                ]
+                            },
+                        ]
+                    }
+                },
+                *self._rejoin_lines(count_matches_per_item),
+            ]
         _dispatcher = {
             LemmaQueryType.AND: self._and,
             LemmaQueryType.OR: self._or,

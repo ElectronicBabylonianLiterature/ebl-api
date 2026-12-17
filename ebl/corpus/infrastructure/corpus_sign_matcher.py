@@ -1,7 +1,30 @@
 from typing import List, Dict
 from ebl.common.query.util import flatten_field
-from ebl.common.query.sign_positions import matching_starts
+from ebl.common.query.sign_positions import (
+    array_or_empty,
+    is_text_line_type,
+    matching_starts,
+)
 from ebl.transliteration.domain.transliteration_query import LinePattern
+
+
+def manuscript_streams() -> Dict:
+    # Pair before filtering so missing IDs and malformed streams never
+    # shift the sign stream of a following manuscript.
+    ids = {"$map": {"input": array_or_empty("$manuscripts"), "as": "m", "in": "$$m.id"}}
+    pairs = {"$zip": {"inputs": [ids, array_or_empty("$signs")]}}
+    return {
+        "$filter": {
+            "input": pairs,
+            "as": "pair",
+            "cond": {
+                "$and": [
+                    {"$in": [{"$type": {"$first": "$$pair"}}, ["int", "long"]]},
+                    {"$eq": [{"$type": {"$last": "$$pair"}}, "string"]},
+                ]
+            },
+        },
+    }
 
 
 class CorpusSignMatcher:
@@ -14,9 +37,7 @@ class CorpusSignMatcher:
         return [
             {
                 "$project": {
-                    "manuscriptsWithSigns": {
-                        "$zip": {"inputs": ["$manuscripts.id", "$signs"]}
-                    },
+                    "manuscriptsWithSigns": manuscript_streams(),
                     "textId": True,
                     "stage": True,
                     "name": True,
@@ -39,7 +60,19 @@ class CorpusSignMatcher:
                     "textId": True,
                     "stage": True,
                     "name": True,
-                    "lines": "$lines.variants.manuscripts",
+                    # Preserve the ordinal of sparse lines and variants.
+                    "lines": {
+                        "$map": {
+                            "input": array_or_empty("$lines"),
+                            "as": "line",
+                            "in": {
+                                "$map": {
+                                    "input": array_or_empty("$$line.variants"),
+                                    "in": array_or_empty("$$this.manuscripts"),
+                                }
+                            },
+                        }
+                    },
                 }
             },
             {
@@ -111,7 +144,13 @@ class CorpusSignMatcher:
                                             "$_id.manuscriptId",
                                         ]
                                     },
-                                    {"$eq": ["$$line.line.type", "TextLine"]},
+                                    {
+                                        "$in": [
+                                            {"$type": "$$line.manuscriptId"},
+                                            ["int", "long"],
+                                        ]
+                                    },
+                                    is_text_line_type("$$line.line.type"),
                                 ]
                             },
                         }
@@ -123,18 +162,28 @@ class CorpusSignMatcher:
         ]
 
     def _filter_line_variants_to_include(self) -> List[Dict]:
+        # Keep whole windows only. A window that extends into a colophon
+        # or unplaced suffix has no complete literary line/variant mapping.
+        complete = {
+            "$filter": {
+                "input": "$textLinesToInclude",
+                "as": "i",
+                "cond": {
+                    "$lt": [
+                        {"$last": "$$i"} if self._is_multiline else "$$i",
+                        "$_maxLength",
+                    ]
+                },
+            }
+        }
         return [
             {
                 "$project": {
                     "lineVariantsToInclude": {
                         "$map": {
-                            "input": {
-                                "$filter": {
-                                    "input": "$textLinesToInclude",
-                                    "as": "i",
-                                    "cond": {"$lt": ["$$i", "$_maxLength"]},
-                                }
-                            },
+                            "input": flatten_field(complete)
+                            if self._is_multiline
+                            else complete,
                             "as": "t",
                             "in": [
                                 {"$arrayElemAt": ["$lineIndex", "$$t"]},
@@ -214,17 +263,6 @@ class CorpusSignMatcher:
             {"$set": {"signLineIndex": matching_starts(self.pattern, "$signs")}},
             {"$unwind": "$signLineIndex"},
             *self._merge_manuscripts_to_include(),
-            *(
-                [
-                    {
-                        "$addFields": {
-                            "textLinesToInclude": flatten_field("$textLinesToInclude")
-                        }
-                    }
-                ]
-                if self._is_multiline
-                else []
-            ),
             *self._flatten_variants(),
             *self._filter_textlines(),
             *self._regroup_chapters(count_matches_per_item),
