@@ -135,6 +135,41 @@
       "path": "uruk/uruk-tafeln-2025-07-24.ods",
       "originalPath": "Uruk Tafeln aktualisiert 24-07-25.ods",
       "sha256": "b84c2ea42346d4fdcece2c8dafe0e504c7cc33dfd74042fbe57dd399d7ce862f"
+    },
+    {
+      "path": "emar/Findspots/Findspots.cpg",
+      "originalPath": "Emar georeferencing package 2026-12-16/Findspots.cpg",
+      "sha256": "3ad3031f5503a4404af825262ee8232cc04d4ea6683d42c5dd0a2f2a27ac9824"
+    },
+    {
+      "path": "emar/Findspots/Findspots.dbf",
+      "originalPath": "Emar georeferencing package 2026-12-16/Findspots.dbf",
+      "sha256": "55da8ee93f515f2e47b9d4d897607d8072990c086f202e9886d6ad696118f273"
+    },
+    {
+      "path": "emar/Findspots/Findspots.prj",
+      "originalPath": "Emar georeferencing package 2026-12-16/Findspots.prj",
+      "sha256": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4"
+    },
+    {
+      "path": "emar/Findspots/Findspots.shp",
+      "originalPath": "Emar georeferencing package 2026-12-16/Findspots.shp",
+      "sha256": "c1d443cb493f9be4fc629c946c7df7272824116ec23e78caa076ce87e4b2c3a5"
+    },
+    {
+      "path": "emar/Findspots/Findspots.shx",
+      "originalPath": "Emar georeferencing package 2026-12-16/Findspots.shx",
+      "sha256": "41a89d6e3f21f1f3f45ffb096e6af342e0e77417de7fd2778f854491659d0212"
+    },
+    {
+      "path": "emar/emar-curated-mappings.json",
+      "originalPath": "Emar georeferencing package 2026-12-16/emar-curated-mappings.json",
+      "sha256": "c579333b7a3c17ed514f42290e6413f03da068935f9f0100d9201c83f66416e1"
+    },
+    {
+      "path": "emar/emar-tafeln.ods",
+      "originalPath": "Emar georeferencing package 2026-12-16/emar-tafeln.ods",
+      "sha256": "e86a8e415c36aa54006ae8eddd5a157b39882bfb773ac9be9573a9581a55e9d3"
     }
   ],
   "sourceArchive": {
@@ -168,6 +203,11 @@
       "archiveRecord": "https://commons.library.stonybrook.edu/amar/257/",
       "relatedRecord": "https://commons.library.stonybrook.edu/amar/552/",
       "status": "catalogue-match; exact figure and contributors not independently verified"
+    },
+    {
+      "site": "EMAR",
+      "publication": "U. Finkbeiner, BaM 32 (2001) Plan 1; U. Finkbeiner, BaM 33 (2002) Plan 1; B. Faist & U. Finkbeiner 2002, general plan; M. Rutz, AMD 9 (2013), fig. 10",
+      "status": "polygons digitised by eBL from the georeferenced plans; georeferencing checked by Moritz Kellerer (LMU); 8 m offset applied 2026-12-15"
     }
   ]
 }

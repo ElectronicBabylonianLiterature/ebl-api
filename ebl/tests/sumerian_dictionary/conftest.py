@@ -25,9 +25,11 @@ def insert_words(
     sumerian_word_repository: MongoSumerianWordRepository,
 ) -> InsertWords:
     def insert(*words: SumerianWord) -> None:
-        sumerian_word_repository._collection.insert_many(
-            [cast(dict, SumerianWordDocumentSchema().dump(word)) for word in words]
-        )
+        schema = SumerianWordDocumentSchema()
+        documents = [cast(dict, schema.dump(word)) for word in words]
+        for document in documents:
+            schema.load(document)
+        sumerian_word_repository._collection.insert_many(documents)
 
     return insert
 

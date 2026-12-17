@@ -17,7 +17,7 @@ from ebl.tests.fragmentarium.fragment_query_preview_test_helpers import (
 from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def long_text():
     return parse_atf_lark(numbered_atf(30))
 

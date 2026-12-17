@@ -25,7 +25,13 @@ def map_client(tmp_path: Path, context: Context) -> testing.TestClient:
 
 @pytest.mark.parametrize(
     "site",
-    [("ASSUR", "Aššur"), ("KALHU", "Kalḫu"), ("NIPPUR", "Nippur"), ("URUK", "Uruk")],
+    [
+        ("ASSUR", "Aššur"),
+        ("KALHU", "Kalḫu"),
+        ("NIPPUR", "Nippur"),
+        ("URUK", "Uruk"),
+        ("EMAR", "Emar"),
+    ],
 )
 def test_map_data_uses_canonical_artifact_site_identity(
     tmp_path: Path,

@@ -4,19 +4,15 @@ from ebl.sumerian_dictionary.domain.sumerian_word import (
     AttingerHeadword,
     AttingerSource,
     Epsd2Source,
-    HeadwordMark,
     Match,
     Sources,
 )
 from ebl.sumerian_dictionary.infrastructure.sumerian_schema_base import AttrsSchema
-
-
-class HeadwordMarkSchema(AttrsSchema):
-    model = HeadwordMark
-
-    start = fields.Integer(required=True)
-    end = fields.Integer(required=True)
-    style = fields.String(required=True)
+from ebl.sumerian_dictionary.infrastructure.sumerian_word_mark_schemas import (
+    HeadwordMarkSchema,
+    NoteCallSchema,
+    nested_list,
+)
 
 
 class AttingerHeadwordSchema(AttrsSchema):
@@ -24,7 +20,8 @@ class AttingerHeadwordSchema(AttrsSchema):
 
     text = fields.String(required=True)
     display = fields.String(required=True)
-    marks = fields.List(fields.Nested(HeadwordMarkSchema), load_default=list)
+    marks = nested_list(HeadwordMarkSchema)
+    note_calls = nested_list(NoteCallSchema, "noteCalls")
 
 
 class AttingerSourceSchema(AttrsSchema):

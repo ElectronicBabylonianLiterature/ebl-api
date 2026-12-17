@@ -6,9 +6,9 @@ from marshmallow import ValidationError
 from ebl.sumerian_dictionary.domain.sumerian_word import (
     AttingerHeadword,
     AttingerSource,
-    HeadwordMark,
     SumerianWord,
 )
+from ebl.sumerian_dictionary.domain.sumerian_word_marks import HeadwordMark
 from ebl.sumerian_dictionary.infrastructure.sumerian_word_schemas import (
     SumerianWordDocumentSchema,
     SumerianWordSchema,

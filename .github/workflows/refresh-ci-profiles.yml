@@ -1,0 +1,100 @@
+name: Refresh CI timing profiles
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Open a pull request if the projected savings qualify
+        type: boolean
+        default: false
+
+concurrency:
+  group: refresh-ci-profiles
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select successful master pushes with the current CI configuration
+        id: history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(date -u -d '14 days ago' +%FT%TZ)
+          gh run list --workflow main.yml --branch master --event push --status success \
+            --created ">=$since" --limit 50 --json databaseId,headSha \
+            --jq '.[] | [.databaseId, .headSha] | @tsv' > "$RUNNER_TEMP/runs"
+          workflow=$(git rev-parse HEAD:.github/workflows/main.yml)
+          history="$RUNNER_TEMP/history"
+          touch "$history"
+          while read -r run revision; do
+            if grep -Fq "$revision" "$history"; then continue; fi
+            source=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/main.yml?ref=$revision" --jq .sha)
+            if [[ "$source" != "$workflow" ]]; then continue; fi
+            echo "$run $revision" >> "$history"
+            if [[ $(wc -l < "$history") == 5 ]]; then break; fi
+          done < "$RUNNER_TEMP/runs"
+          if [[ $(wc -l < "$history") != 5 ]]; then
+            echo "Waiting for five compatible master runs within the last 14 days." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ $(awk 'NR == 1 {print $2}' "$history") != "$GITHUB_SHA" ]]; then
+            echo "The latest successful run does not cover the current master revision." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify evidence and compare module assignments
+        if: steps.history.outputs.ready == 'true'
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          revisions=()
+          while read -r run revision; do
+            gh run download "$run" --pattern 'shard-*' --dir "$RUNNER_TEMP/evidence/$revision"
+            revisions+=("$revision")
+          done < "$RUNNER_TEMP/history"
+          report="$RUNNER_TEMP/balance.md"
+          python3 -m scripts.refresh_ci_profiles "$RUNNER_TEMP/evidence" "${revisions[@]}" > "$report"
+          echo >> "$report"
+          while read -r run revision; do
+            echo "- [Run $run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run) at \`${revision:0:8}\`" >> "$report"
+          done < "$RUNNER_TEMP/history"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          if ! git diff --quiet -- scripts/ci_profiles; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Propose updated profiles for review
+        if: steps.compare.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open=$(gh pr list --base master --state open --limit 1000 --json headRefName,isCrossRepository,url \
+            --jq '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("automation/ci-profiles-")))][0].url // empty')
+          if [[ -n "$open" ]]; then
+            echo "An update is already open at $open" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="automation/ci-profiles-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- scripts/ci_profiles/{cp311,cp312,pypy311}.json
+          git commit -m "Refresh verified CI shard timings"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --base master --head "$branch" --title "Refresh CI shard timings" \
+            --body-file "$RUNNER_TEMP/balance.md" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "2026-12-16",
+  "files": {
+    "emar_findspot_polygon_curation_report.json": "414a57b8c699e93d5c5577bf2bd8255a2841faf77cbe6f21521d29e16586c59e",
+    "emar_findspot_polygon_curation_template.json": "fca938ab7fe87aade020f31d3befc501addfa653ce3bf2a53b762d5926a22bca",
+    "emar_findspot_polygon_mappings.json": "31f812929bad4fa2f5f7e23402a540f13c73d3328cecf4eb74d67d50d9c783ce",
+    "emar_polygon_inventory.json": "9336e7a0d2171181d52cf29f394f7d2607dbc117722b60010d669298527ea343"
+  }
+}

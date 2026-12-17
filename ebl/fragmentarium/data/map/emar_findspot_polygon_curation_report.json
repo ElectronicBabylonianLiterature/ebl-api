@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "siteId": "EMAR",
+  "siteName": "Emar",
+  "membershipSourceRevision": "sha256:84a809f4568656850a72d2b62d5f8df72598506ba8da1c88b8de3825c719bbb9",
+  "counts": {
+    "sourceRows": 39,
+    "sourceGroups": 39,
+    "verifiedMappings": 0,
+    "curatedMappings": 37,
+    "curatedMappingsWithoutSourceGroups": 0,
+    "unresolvedRows": 2,
+    "unresolvedGroups": 2,
+    "conflictRows": 0,
+    "conflictGroups": 0,
+    "invalidRows": 0
+  },
+  "deterministicRule": "normalize(ODS.area) == normalize(shapefile.Name without leading digits)",
+  "normalization": "Unicode NFKC, whitespace trimming and case folding; uncertainty markers preserved.",
+  "unresolvedLabels": [
+    {
+      "label": "<blank>",
+      "count": 2
+    }
+  ]
+}

@@ -39,6 +39,7 @@ class MapSiteConfig:
     report_title: str
     derivation_rule_text: str
     unresolved_heading: str = "Unresolved primary-field values:"
+    curated_path: Path | None = None
 
     def __post_init__(self) -> None:
         unknown_columns = set(self.ods_header) - set(ODS_COLUMN_TO_FIELD)
@@ -131,5 +132,22 @@ SITE_CONFIGS: dict[str, MapSiteConfig] = {
             "polygon identifiers."
         ),
         unresolved_heading="Unresolved area/sector values:",
+    ),
+    "EMAR": MapSiteConfig(
+        site_id="EMAR",
+        site_name=SITE_NAMES["EMAR"],
+        shp_base=MAP_SOURCE_DIR / "emar/Findspots/Findspots",
+        ods_path=MAP_SOURCE_DIR / "emar/emar-tafeln.ods",
+        ods_header=("_id", "site", "sector", "area", "building", "map"),
+        crs_kind="geographic-wgs84",
+        polygon_id_prefix="emar",
+        match_fields=("area",),
+        source_label="Emar Tafeln.ods",
+        report_title="# Emar Map Curation Report",
+        curated_path=MAP_SOURCE_DIR / "emar/emar-curated-mappings.json",
+        derivation_rule_text=(
+            "normalize(ODS.area) == normalize(shapefile.Name without leading digits)"
+        ),
+        unresolved_heading="Unresolved area labels:",
     ),
 }
