@@ -4,8 +4,22 @@ import attr
 
 from ebl.sumerian_dictionary.domain.sumerian_word_links import (
     Alias,
+    CompoundLink,
     CrossReference,
     WordLink,
+)
+from ebl.sumerian_dictionary.domain.sumerian_word_marks import (
+    AttingerNote,
+    HeadwordMark,
+    NoteCall,
+    PartNoteCall,
+)
+from ebl.sumerian_dictionary.domain.sumerian_word_meanings import Division, Work
+from ebl.sumerian_dictionary.domain.sumerian_word_renderings import (
+    AttingerVariantRendering,
+    Epsd2BaseRendering,
+    Rendering,
+    SignedRendering,
 )
 
 
@@ -28,6 +42,23 @@ class AttingerForm:
     spelling: str
     non_standard: bool
     attestations: str = ""
+    heading: str = ""
+    form: str = ""
+    note_calls: Sequence[PartNoteCall] = ()
+
+
+@attr.s(frozen=True, auto_attribs=True)
+class FormTagCode:
+    code: str
+    meaning: str = ""
+    label: str = ""
+
+
+@attr.s(frozen=True, auto_attribs=True)
+class FormTag:
+    form: str
+    count: int
+    codes: Sequence[FormTagCode]
 
 
 @attr.s(frozen=True, auto_attribs=True)
@@ -35,60 +66,13 @@ class Epsd2Form:
     spelling: str
     count: int
     percent: float
+    tags: Sequence[FormTag] = ()
 
 
 @attr.s(frozen=True, auto_attribs=True)
 class EmesalForm:
     form: str
     source: str
-
-
-@attr.s(frozen=True, auto_attribs=True)
-class SignSpelling:
-    source: str
-    spelling: str
-
-
-@attr.s(frozen=True, auto_attribs=True)
-class SignEntry:
-    reading: str
-    name: str
-    utf8: str
-    ambiguous: bool
-    sources: Sequence[SignSpelling]
-    sign_list: str = ""
-    character_list: str = ""
-    known_wrong_character: bool = False
-    determinative: bool = False
-    unresolved: bool = False
-    form_of: Sequence[str] = ()
-
-
-@attr.s(frozen=True, auto_attribs=True)
-class UnrenderedToken:
-    token: str
-    reason: str
-
-
-@attr.s(frozen=True, auto_attribs=True)
-class Rendering:
-    spelling: str
-    cuneiform: Sequence[str]
-    complete: bool
-    sign_lists: Sequence[str] = ()
-    unrendered: Sequence[UnrenderedToken] = ()
-    known_wrong_characters: Sequence[str] = ()
-
-
-@attr.s(frozen=True, auto_attribs=True)
-class AttingerVariantRendering:
-    spelling: str
-    cuneiform: Sequence[str]
-    complete: bool
-    printed: str = ""
-    sign_lists: Sequence[str] = ()
-    unrendered: Sequence[UnrenderedToken] = ()
-    known_wrong_characters: Sequence[str] = ()
 
 
 @attr.s(frozen=True, auto_attribs=True)
@@ -107,16 +91,16 @@ class AkkadianEquivalent:
 
 
 @attr.s(frozen=True, auto_attribs=True)
-class Attestation:
-    count: int = 0
-    periods: Sequence[str] = ()
+class AttestationPeriod:
+    name: str
+    epsd2: Sequence[str]
+    ebl: bool
 
 
 @attr.s(frozen=True, auto_attribs=True)
-class HeadwordMark:
-    start: int
-    end: int
-    style: str
+class Attestation:
+    count: int = 0
+    periods: Sequence[AttestationPeriod] = ()
 
 
 @attr.s(frozen=True, auto_attribs=True)
@@ -124,6 +108,7 @@ class AttingerHeadword:
     text: str
     display: str
     marks: Sequence[HeadwordMark] = ()
+    note_calls: Sequence[NoteCall] = ()
 
 
 @attr.s(frozen=True, auto_attribs=True)
@@ -181,19 +166,23 @@ class SumerianWord:
     epsd2_senses: Sequence[Epsd2Sense]
     attinger_forms: Sequence[AttingerForm]
     epsd2_forms: Sequence[Epsd2Form]
-    signs: Sequence[SignEntry]
-    attinger_key_renderings: Sequence[Rendering]
+    attinger_key_renderings: Sequence[SignedRendering]
     attinger_variant_renderings: Sequence[AttingerVariantRendering]
+    epsd2_base_renderings: Sequence[Epsd2BaseRendering]
     epsd2_form_renderings: Sequence[Rendering]
     head: Optional[WordLink]
-    compounds: Sequence[WordLink]
-    name_compounds: Sequence[WordLink]
+    compounds: Sequence[CompoundLink]
+    name_compounds: Sequence[CompoundLink]
     cross_references: Sequence[CrossReference]
     aliases: Sequence[Alias]
     akkadian_equivalents: Sequence[AkkadianEquivalent]
     citations: Sequence[Citation]
+    attinger_notes: Sequence[AttingerNote]
     attestation: Attestation
     sources: Sources
     match: Match
     atf: str = ""
     truncated: bool = False
+    attinger_verb_class: str = ""
+    attinger_meanings: Sequence[Division] = ()
+    attinger_works: Sequence[Work] = ()

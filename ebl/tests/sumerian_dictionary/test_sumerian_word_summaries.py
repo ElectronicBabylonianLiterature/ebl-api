@@ -2,10 +2,11 @@ from typing import Mapping, Sequence
 
 import pytest
 
-from ebl.sumerian_dictionary.domain.sumerian_word import (
+from ebl.sumerian_dictionary.domain.sumerian_word import Epsd2Sense
+from ebl.sumerian_dictionary.domain.sumerian_word_renderings import (
     AttingerVariantRendering,
-    Epsd2Sense,
     Rendering,
+    SignedRendering,
 )
 from ebl.sumerian_dictionary.domain.sumerian_word_summary import SumerianWordSummary
 from ebl.sumerian_dictionary.infrastructure.mongo_sumerian_word_repository import (
@@ -22,7 +23,7 @@ def _rendering(spelling: str, cuneiform: str, complete: bool = True) -> Renderin
     return Rendering(spelling, (cuneiform, "other"), complete)
 
 
-KEY_A = _rendering("a", "𒀀")
+KEY_A = SignedRendering("a", ("𒀀", "other"), True, ())
 FORM_LUGAL = _rendering("lugal", "𒈗")
 
 
@@ -44,7 +45,7 @@ def test_summary_of_a_complete_word(
         pos="N",
         attinger_pos="N",
         language="EMESAL",
-        cuneiform="𒈗",
+        cuneiform="𒆗",
         french_senses=("roi",),
         english_senses=("king",),
         has_attinger=True,
@@ -80,7 +81,12 @@ def test_summary_of_an_empty_word(
     [
         ({"attinger_key_renderings": (KEY_A,)}, "𒀀"),
         (
-            {"attinger_key_renderings": (_rendering("a", "𒀉", complete=False), KEY_A)},
+            {
+                "attinger_key_renderings": (
+                    SignedRendering("a", ("𒀉",), False, ()),
+                    KEY_A,
+                )
+            },
             "𒀀",
         ),
         (
@@ -94,7 +100,7 @@ def test_summary_of_an_empty_word(
         (
             {
                 "attinger_variant_renderings": (
-                    AttingerVariantRendering("lugal", ("𒈗",), True),
+                    AttingerVariantRendering("lugal", ("𒈗",), True, ()),
                 )
             },
             "",

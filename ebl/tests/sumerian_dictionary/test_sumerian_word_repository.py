@@ -4,6 +4,7 @@ import pytest
 from ebl.errors import NotFoundError
 from ebl.sumerian_dictionary.domain.sumerian_word import AkkadianEquivalent, Sources
 from ebl.sumerian_dictionary.domain.sumerian_word_links import (
+    CompoundLink,
     CrossReference,
     WordLink,
 )
@@ -45,8 +46,8 @@ def test_find_resolves_every_link(
     expected = attr.evolve(
         word,
         head=WordLink("o0000001", "lu₂", "I", "man"),
-        compounds=(WordLink("o0000002", "lugal-ĝu₁₀", "", "my king"),),
-        name_compounds=(WordLink("o0000003", "Lugal-banda", "", "Lugalbanda"),),
+        compounds=(attr.evolve(word.compounds[0], guide_word="my king"),),
+        name_compounds=(attr.evolve(word.name_compounds[0], guide_word="Lugalbanda"),),
         cross_references=(
             attr.evolve(
                 word.cross_references[0],
@@ -64,7 +65,7 @@ def test_find_keeps_links_whose_target_is_missing(
 ) -> None:
     word = SumerianWordFactory.build(
         head=WordLink("gone", "ignored"),
-        compounds=(WordLink("gone-too", "lugal-x", "II", "stale"),),
+        compounds=(CompoundLink("gone-too", "lugal-x", "II", "stale"),),
         cross_references=(
             CrossReference("see", "x", "unresolved", (WordLink("gone", "x"),), ()),
         ),
@@ -74,7 +75,7 @@ def test_find_keeps_links_whose_target_is_missing(
     found = sumerian_word_repository.find(word.id)
 
     assert found.head == WordLink("gone", "")
-    assert found.compounds == (WordLink("gone-too", "lugal-x", "II", "stale"),)
+    assert found.compounds == (CompoundLink("gone-too", "lugal-x", "II", "stale"),)
     assert found.cross_references[0].targets == (WordLink("gone", "x"),)
 
 

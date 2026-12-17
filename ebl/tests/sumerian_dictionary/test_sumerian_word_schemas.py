@@ -32,9 +32,9 @@ LIST_FIELDS = (
     "epsd2Senses",
     "attingerForms",
     "epsd2Forms",
-    "signs",
     "attingerKeyRenderings",
     "attingerVariantRenderings",
+    "epsd2BaseRenderings",
     "epsd2FormRenderings",
     "compounds",
     "nameCompounds",
@@ -42,6 +42,7 @@ LIST_FIELDS = (
     "aliases",
     "akkadianEquivalents",
     "citations",
+    "attingerNotes",
 )
 
 MINIMAL_MATCH = {
@@ -182,15 +183,13 @@ def test_unknown_fields_are_excluded_at_every_level() -> None:
         ("akkadianEquivalents", [{"wordId": "a I", "source": "attinger"}]),
         ("emesal", [{"form": "a", "source": "epsd2"}]),
         (
-            "signs",
+            "attingerKeyRenderings",
             [
                 {
-                    "reading": "a",
-                    "name": "A",
-                    "utf8": "",
-                    "ambiguous": False,
-                    "sources": [],
-                    "signList": "x",
+                    "spelling": "a",
+                    "cuneiform": [],
+                    "complete": True,
+                    "signs": [{"reading": "a", "kind": "word"}],
                 }
             ],
         ),
@@ -210,7 +209,9 @@ def test_values_outside_the_vocabulary_are_rejected(field: str, value: object) -
         "match",
         "attingerKeyRenderings",
         "attingerVariantRenderings",
+        "epsd2BaseRenderings",
         "epsd2FormRenderings",
+        "attingerNotes",
     ],
 )
 def test_required_fields_are_enforced(field: str) -> None:
@@ -226,3 +227,51 @@ def test_schema_without_a_model_refuses_to_load() -> None:
 
     with pytest.raises(NotImplementedError, match="The schema declares no model."):
         ModelLessSchema().load({})
+
+
+def _complete_document() -> Dict[str, object]:
+    return cast(
+        Dict[str, object], SumerianWordDocumentSchema().dump(build_complete_word())
+    )
+
+
+def _set(document: Dict[str, object], path: str, key: str, value: object) -> None:
+    target: object = document
+    for step in path.split("."):
+        target = cast(list, target)[int(step)] if step.isdigit() else target[step]
+    cast(dict, target)[key] = value
+
+
+FOREIGN_FIELDS = [
+    ("attingerKeyRenderings.0.signs.0", "listNumber", None),
+    ("attingerKeyRenderings.0", "doubtful", True),
+    ("attingerKeyRenderings.0", "printed", "kala-g"),
+    ("epsd2FormRenderings.0", "signs", []),
+    ("epsd2BaseRenderings.0", "printed", "ak-lu"),
+    ("compounds.0.rendering", "signs", []),
+    ("crossReferences.0.targets.0", "meanings", []),
+    ("aliases.0", "citationForm", "lugal"),
+]
+
+
+@pytest.mark.parametrize("path,key,value", FOREIGN_FIELDS)
+def test_a_field_of_another_nested_type_is_rejected(
+    path: str, key: str, value: object
+) -> None:
+    document = _complete_document()
+    SumerianWordDocumentSchema().load(document)
+    _set(document, path, key, value)
+
+    with pytest.raises(ValidationError, match="Field belongs to another type."):
+        SumerianWordDocumentSchema().load(document)
+
+
+def test_extension_fields_are_still_dropped() -> None:
+    document = _complete_document()
+    expected = SumerianWordDocumentSchema().load(document)
+    document["searchKeys"] = ["kala-g"]
+    document["signs"] = []
+    _set(document, "attingerKeyRenderings.0.signs.0", "note", "extension")
+    _set(document, "compounds.0", "score", 1)
+
+    assert SumerianWordDocumentSchema().load(document) == expected
