@@ -1,31 +1,20 @@
-from typing import Dict, List, Optional, Sequence
+from typing import Optional, Sequence
 
-import attr
-
-from ebl.errors import ConflictError, NotFoundError
-from ebl.fragmentarium.application.annotation_target import (
-    AnnotationForbidden,
-    AnnotationTarget,
-)
+from ebl.fragmentarium.application.annotation_target import AnnotationTarget
 from ebl.fragmentarium.application.annotations_repository import (
     AnnotationsRepository,
     SignMatch,
 )
 from ebl.fragmentarium.application.annotations_schema import PcaClusteringSchema
-from ebl.fragmentarium.application.annotations_service import read_snapshot
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
 from ebl.fragmentarium.application.cropped_sign_images_repository import (
     CroppedSignImagesRepository,
 )
-from ebl.fragmentarium.application.fragment_repository import FragmentRepository
-from ebl.fragmentarium.domain.annotation import (
-    Annotation,
-    Annotations,
-    AnnotationValueType,
-)
-from ebl.fragmentarium.domain.date import DateSchema
+from ebl.fragmentarium.domain.annotation import Annotation, AnnotationValueType
 from ebl.media.application.media_runtime import MediaRuntime
 from ebl.users.domain.user import User
+
+BATCH_SIZE = 32
 
 
 class CroppedAnnotationService:
@@ -33,48 +22,11 @@ class CroppedAnnotationService:
         self,
         annotations_repository: AnnotationsRepository,
         cropped_sign_images_repository: CroppedSignImagesRepository,
-        fragment_repository: FragmentRepository,
         runtime: MediaRuntime | None,
     ):
         self._annotations_repository = annotations_repository
         self._runtime = runtime
-        self._fragment_repository = fragment_repository
         self._cropped_sign_image_repository = cropped_sign_images_repository
-
-    def _filter_has_sign_annotations(self, annotations: SignMatch) -> SignMatch:
-        return attr.evolve(
-            annotations,
-            annotations=[
-                annotation
-                for annotation in annotations.annotations
-                if annotation.data.type == AnnotationValueType.HAS_SIGN
-            ],
-        )
-
-    def _find_fragment_date(
-        self, annotations: Annotations, date_cache: Dict[str, dict]
-    ) -> dict:
-        fragment_number = str(annotations.fragment_number)
-        if fragment_number not in date_cache:
-            date_cache[fragment_number] = DateSchema().dump(
-                self._fragment_repository.fetch_date(annotations.fragment_number)
-            )
-        return date_cache[fragment_number]
-
-    def _find_cropped_sign_image(
-        self,
-        target: AnnotationTarget,
-        image_id: str,
-        image_cache: Dict[str, CroppedSignImage],
-    ) -> Optional[CroppedSignImage]:
-        try:
-            if image_id not in image_cache:
-                image_cache[image_id] = self._cropped_sign_image_repository.query_by_id(
-                    target, image_id
-                )
-            return image_cache[image_id]
-        except NotFoundError:
-            return None
 
     def _build_response(
         self,
@@ -102,17 +54,6 @@ class CroppedAnnotationService:
 
         return response
 
-    def _visible(self, group: SignMatch, user: User) -> bool:
-        if not self._runtime:
-            return False
-        try:
-            snapshot = read_snapshot(
-                self._annotations_repository, self._runtime, group.target, user
-            )
-            return snapshot.version == group.version
-        except (NotFoundError, ConflictError, AnnotationForbidden):
-            return False
-
     def find_annotations_by_sign(
         self,
         sign: str,
@@ -122,43 +63,55 @@ class CroppedAnnotationService:
         cluster_id: Optional[str] = None,
         script_filter: Optional[str] = None,
     ) -> Sequence[dict]:
-        if not self._runtime:
+        runtime = self._runtime
+        if not runtime:
             return []
         annotations = self._annotations_repository.find_by_sign(
             sign, centroids_only, include_unclustered, cluster_id, script_filter
         )
-        cropped_image_annotations: List[dict] = []
-        date_cache: Dict[str, dict] = {}
+        results = []
+        for offset in range(0, len(annotations), BATCH_SIZE):
+            stop = offset + BATCH_SIZE
+            batch = annotations[offset:stop]
+            results.extend(self._batch(batch, user, runtime))
+        return results
 
-        for annotation_group in annotations:
-            if not self._visible(annotation_group, user):
+    @staticmethod
+    def _requests(
+        groups: Sequence[SignMatch], visible: dict[AnnotationTarget, dict]
+    ) -> dict[AnnotationTarget, set[str]]:
+        requests: dict[AnnotationTarget, set[str]] = {}
+        for group in groups:
+            if group.target not in visible:
                 continue
-            group_results = []
-            image_cache: Dict[str, CroppedSignImage] = {}
-            filtered_annotations = self._filter_has_sign_annotations(annotation_group)
-            date = self._find_fragment_date(filtered_annotations, date_cache)
+            for entry in group.annotations:
+                crop = entry.cropped_sign
+                if entry.data.type == AnnotationValueType.HAS_SIGN and crop:
+                    requests.setdefault(group.target, set()).add(crop.image_id)
+        return requests
 
-            for annotation in filtered_annotations.annotations:
-                cropped_sign = annotation.cropped_sign
-                if cropped_sign is None:
-                    continue
-
-                image = self._find_cropped_sign_image(
-                    annotation_group.target, cropped_sign.image_id, image_cache
-                )
-                if image is None:
-                    continue
-
-                group_results.append(
-                    self._build_response(
-                        filtered_annotations,
-                        annotation,
-                        image,
-                        cropped_sign.label,
-                        date,
-                    )
-                )
-
-            if group_results and self._visible(annotation_group, user):
-                cropped_image_annotations.extend(group_results)
-        return cropped_image_annotations
+    def _batch(
+        self, groups: Sequence[SignMatch], user: User, runtime: MediaRuntime
+    ) -> list[dict]:
+        visible = self._annotations_repository.visible_signs(groups, user, runtime)
+        requests = self._requests(groups, visible)
+        if not requests:
+            return []
+        images = self._cropped_sign_image_repository.query_batch(requests)
+        selected = [group for group in groups if group.target in images]
+        current = self._annotations_repository.visible_signs(selected, user, runtime)
+        result = []
+        for group in selected:
+            if group.target not in current:
+                continue
+            for entry in group.annotations:
+                crop = entry.cropped_sign
+                if crop and entry.data.type == AnnotationValueType.HAS_SIGN:
+                    image = images[group.target].get(crop.image_id)
+                    if image is not None:
+                        result.append(
+                            self._build_response(
+                                group, entry, image, crop.label, current[group.target]
+                            )
+                        )
+        return result

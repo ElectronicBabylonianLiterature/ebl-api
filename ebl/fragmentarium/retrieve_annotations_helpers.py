@@ -51,6 +51,7 @@ def filter_annotation(
 
 TYPES_MATCHED_BY_NAME = (
     AnnotationValueType.SURFACE_AT_LINE,
+    AnnotationValueType.RULING_DOLLAR_LINE,
     AnnotationValueType.BLANK,
     AnnotationValueType.ColumnAtLine,
     AnnotationValueType.STRUCT,
@@ -75,6 +76,8 @@ MANUAL_SIGN_NAME_FIXES = {
 
 def _match_ground_truth(annotation_data: AnnotationData) -> str:
     annotation_type = annotation_data.type
+    if annotation_type == AnnotationValueType.PREDICTED:
+        return AnnotationValueType.UnclearSign.name
     if annotation_type in TYPES_MATCHED_BY_NAME:
         return annotation_type.name
     suffix = "?" if annotation_type == AnnotationValueType.PARTIALLY_BROKEN else ""
@@ -143,19 +146,26 @@ def create_annotations(
     output_folder_images: str,
     context: Context,
     to_filter: Sequence[AnnotationValueType] = (),
-) -> None:
+) -> dict[AnnotationTarget, int]:
     """The offline exporter has no authenticated user. Only export public data."""
     runtime = context.media
     if runtime is None:
         raise RuntimeError("Enable the media API for annotation export.")
+    for folder in (output_folder_annotations, output_folder_images):
+        create_directory(folder)
+        if any(Path(folder).iterdir()):
+            raise ValueError("Choose empty directories for this export.")
+    versions = {}
     for target in annotation_collection:
         snapshot = read_snapshot(
             context.annotations_repository, runtime, target, Guest()
         )
-        if not snapshot.previous:
+        if not snapshot.previous or not snapshot.previous["annotations"]:
             raise ValueError("Annotation set no longer available.")
         entries = parse_boxes(snapshot.previous["annotations"])
-        validate_annotations(entries, snapshot.text)
+        validate_annotations(
+            entries, snapshot.text, context.annotations_repository.verify_readings
+        )
         handle = snapshot.stored.representations.original
         rep = handle.representation
         if rep.width * rep.height > MAX_RASTER_PIXELS or not runtime.store.is_owned(
@@ -180,19 +190,26 @@ def create_annotations(
                         raise ValueError("Annotation set changed during export.")
                     fragment = quote(str(target.number), safe="")
                     name = f"{fragment}-{target.media_id}-{target.revision}-{snapshot.version}"
-                    image.save(join(output_folder_images, f"{name}.png"))
+                    with open(
+                        join(output_folder_images, f"{name}.png"), "xb"
+                    ) as output:
+                        image.save(output, format="PNG")
                     write_annotations(
                         join(output_folder_annotations, f"gt_{name}.txt"), boxes, signs
                     )
+                    versions[target] = snapshot.version
+    return versions
 
 
 def write_annotations(
     path: Union[str, Path], bounding_boxes: Sequence[BoundingBox], signs: Sequence[str]
 ) -> None:
-    with open(path, "w+") as file:
+    with open(path, "x", encoding="utf-8") as file:
         for bounding_box, sign in zip_longest(bounding_boxes, signs):
             if bounding_box is None or sign is None:
                 raise ValueError("Bounding boxes and signs must match.")
+            if any(character in sign for character in ",\r\n\x00"):
+                raise ValueError("Invalid training label.")
             rectangle_attributes = [
                 str(int(rectangle_attribute))
                 for rectangle_attribute in bounding_box.to_list()
@@ -205,11 +222,14 @@ def create_directory(path: str) -> None:
 
 
 def write_fragment_numbers(
-    annotation_collection: Sequence[AnnotationTarget], path: Union[str, Path]
+    annotation_collection: Sequence[AnnotationTarget],
+    path: Union[str, Path],
+    versions: dict[AnnotationTarget, int] | None = None,
 ) -> None:
-    with open(path, "w+") as file:
+    with open(path, "x", encoding="utf-8") as file:
         file.write(f"Total of {len(annotation_collection)} Annotations\n")
         for annotation in annotation_collection:
+            version = f"\t{versions[annotation]}" if versions is not None else ""
             file.write(
-                f"{annotation.number}\t{annotation.media_id}\t{annotation.revision}\n"
+                f"{annotation.number}\t{annotation.media_id}\t{annotation.revision}{version}\n"
             )

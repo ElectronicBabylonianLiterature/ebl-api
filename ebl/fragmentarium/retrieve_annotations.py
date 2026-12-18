@@ -2,6 +2,7 @@ import argparse
 import json
 from datetime import date
 from pathlib import Path
+from uuid import uuid4
 
 
 from ebl.app import create_context
@@ -123,7 +124,7 @@ def main(argv=None):
     print(f"Following Annotation Types are filtered: {TO_FILTER}")
 
     output_annotations = str(args.output_annotations)
-    create_annotations(
+    versions = create_annotations(
         annotation_collection,
         output_annotations,
         args.output_imgs,
@@ -131,10 +132,13 @@ def main(argv=None):
         to_filter=TO_FILTER,
     )
     annotations_parent = Path(output_annotations).parent
-    annotations_file = annotations_parent / f"Annotations_{date.today()}.txt"
+    annotations_file = (
+        annotations_parent / f"Annotations_{date.today()}_{uuid4().hex}.txt"
+    )
     write_fragment_numbers(
         annotation_collection,
         str(annotations_file),
+        versions,
     )
     print("Done")
 

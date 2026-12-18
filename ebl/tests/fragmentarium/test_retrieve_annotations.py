@@ -25,7 +25,17 @@ def database(transactional_database):
 def test_create_annotations(context, database, tmp_path):
     editor = Editor(database, context)
     editor.post([box()])
-    create_annotations([editor.target], str(tmp_path), str(tmp_path), editor.context)
+    versions = create_annotations(
+        [editor.target], str(tmp_path), str(tmp_path), editor.context
+    )
+    assert versions == {editor.target: 1}
+    manifest = tmp_path / "manifest.txt"
+    retrieve_annotations_helpers.write_fragment_numbers(
+        [editor.target], manifest, versions
+    )
+    assert manifest.read_text().endswith(f"{editor.target.revision}\t1\n")
+    with pytest.raises(ValueError, match="empty directories"):
+        create_annotations([], str(tmp_path), str(tmp_path), editor.context)
     assert next(tmp_path.glob("gt_K.1-*.txt")).read_text() == "10,24,10,24,KU\n"
     with Image.open(next(tmp_path.glob("*.png"))) as image:
         assert image.size == (100, 120)
@@ -34,7 +44,10 @@ def test_create_annotations(context, database, tmp_path):
     )
     with pytest.raises(AnnotationForbidden):
         create_annotations(
-            [editor.target], str(tmp_path), str(tmp_path), editor.context
+            [editor.target],
+            str(tmp_path / "fresh"),
+            str(tmp_path / "fresh"),
+            editor.context,
         )
 
 

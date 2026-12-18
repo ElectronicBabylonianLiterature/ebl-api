@@ -659,6 +659,9 @@ the application context, an authenticated curator, an explicit
 `AnnotationTarget` and the current set revision. The old bulk deletion
 command is disabled. The offline training export supports only verified
 public originals up to 40 MP. It stops on unresolved sets.
+Use empty image and annotation directories for each export. A successful
+run writes a separate manifest with the media and annotation revisions.
+Keep incomplete runs isolated and use fresh directories after any failure.
 
 #### Prepare owned photographs before enabling Tag Signs
 
@@ -676,8 +679,10 @@ public originals up to 40 MP. It stops on unresolved sets.
    check, review the result and capacity, then apply one ID at a time.
 
    ```sh
-   poetry run python -m scripts.migrate_media_originals --database "$DB" --media-id "$ID"
-   poetry run python -m scripts.migrate_media_originals --database "$DB" --media-id "$ID" --apply
+   poetry run python -m scripts.migrate_media_originals \
+     --database "$DB" --media-id "$ID"
+   poetry run python -m scripts.migrate_media_originals \
+     --database "$DB" --media-id "$ID" --apply
    ```
 
    Use `--all-photos` instead of `--media-id` for an inventory. Record the
@@ -693,8 +698,10 @@ public originals up to 40 MP. It stops on unresolved sets.
    the dry run before adding `--apply`.
 
    ```sh
-   poetry run python -m scripts.build_media_tiles --database "$DB" --media-id "$ID"
-   poetry run python -m scripts.build_media_tiles --database "$DB" --media-id "$ID" --apply
+   poetry run python -m scripts.build_media_tiles \
+     --database "$DB" --media-id "$ID"
+   poetry run python -m scripts.build_media_tiles \
+     --database "$DB" --media-id "$ID" --apply
    ```
 
 4. Start the new API with `MEDIA_API_ENABLED=true`. Check authenticated
@@ -707,6 +714,9 @@ public originals up to 40 MP. It stops on unresolved sets.
    compare its crop with the upright original, and confirm a stale writer
    receives a conflict. For rollback, freeze writes and retain the new
    data and binaries. Never resume fragment-wide writes over bound sets.
+   If any media have restricted scopes, keep legacy photo and thumbnail
+   routes disabled or deny access to those files in legacy storage before
+   rolling back the media API. Older deployments only check fragment access.
    Keep archival originals and unresolved records protected. Retiring other
    consumers of legacy storage requires a separate inventory.
 
@@ -733,6 +743,20 @@ public originals up to 40 MP. It stops on unresolved sets.
    Verify the result and changelog before resuming editing. Keep the old
    crops and archive. On failure or an uncertain result re-read first.
    Sets exceeding the service's count or pixel budget require separate review.
+   An archived empty set may be verified with a count of zero under the same
+   evidence requirements. This allows other photographs to be annotated.
+
+#### Review paths after a transliteration change
+
+Keep the editor closed until a curator compares the archived annotation
+set against the current edition. Verify each updated path and reading.
+In the trusted offline process, construct `TextReview` with the archive
+reference, current annotation revision, previous text digest from the set
+and reviewed text digest from the fragment. Call
+`service.review_edition(target, user, review, entries)` with the original
+photo binding and the complete reviewed list of boxes. This preserves
+unchanged crops and records the review alongside the new revision. Repeat
+the review if either the edition or annotation set changes before publication.
 
 ### Steps to update the production database
 

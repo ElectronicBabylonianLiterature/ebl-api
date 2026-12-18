@@ -22,12 +22,16 @@ def test_query_requires_original_and_binding(database):
         {"_id": "image", "image": "abc", **target.crop_key}
     )
     assert repository.query_by_id(target, "image").image == "abc"
+    assert repository.query_batch({}) == {}
     for other in (
         AnnotationTarget.parse(number, SECOND_PHOTO_MEDIA_ID, "revision"),
         AnnotationTarget.parse(number, DEFAULT_MEDIA_ID, "other"),
     ):
         with pytest.raises(NotFoundError):
             repository.query_by_id(other, "image")
+        images = repository.query_batch({other: {"image"}, target: {"image"}})
+        assert images[target]["image"].image == "abc"
+        assert not images[other]
 
 
 def test_cropped_sign_image_schema_with_fragment_number():
@@ -40,6 +44,7 @@ def test_cropped_sign_image_schema_with_fragment_number():
     assert dumped == expected
 
     loaded = schema.load(expected)
+    assert isinstance(loaded, CroppedSignImage)
     assert loaded.image_id == "test-id"
     assert loaded.image == "test-data"
     assert loaded.fragment_number == fragment_number

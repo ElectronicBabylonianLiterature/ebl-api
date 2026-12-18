@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Sequence, cast
 
 from gridfs.errors import CorruptGridFile
 
@@ -7,7 +7,10 @@ from ebl.changelog import Changelog
 from ebl.common.domain.scopes import Scope
 from ebl.ebl_ai_client import EblAiClient
 from ebl.errors import ConflictError, DataError
-from ebl.fragmentarium.application.annotation_history import HistoricalReview
+from ebl.fragmentarium.application.annotation_history import (
+    HistoricalReview,
+    TextReview,
+)
 from ebl.fragmentarium.application.annotation_images import AnnotationImages
 from ebl.fragmentarium.application.annotation_target import (
     STALE,
@@ -23,7 +26,7 @@ from ebl.fragmentarium.application.annotations_repository import (
     AnnotationSnapshot,
     AnnotationsRepository,
 )
-from ebl.fragmentarium.application.annotations_schema import AnnotationSchema
+from ebl.fragmentarium.application.annotations_schema import AnnotationSchema, response
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
 from ebl.fragmentarium.domain.annotation import Annotation
 from ebl.media.application.media_errors import StoredRepresentationMissingError
@@ -36,17 +39,16 @@ def read_snapshot(
     runtime: MediaRuntime,
     target: AnnotationTarget,
     user: User,
-    *,
-    historical=False,
+    review: HistoricalReview | TextReview | None = None,
 ) -> AnnotationSnapshot:
     fragment = repository.fragment(target.number)
     stored = target.authorize(runtime, user, fragment)
-    old = repository.current(target, historical=historical)
+    old = repository.current(target, historical=isinstance(review, HistoricalReview))
     require_ready(runtime, stored)
     snapshot = AnnotationSnapshot(target, stored, fragment, old)
     if (
         old
-        and not historical
+        and review is None
         and any(row["data"]["path"] for row in old["annotations"])
     ):
         if old.get("textRevision") != snapshot.text_revision:
@@ -54,33 +56,6 @@ def read_snapshot(
                 "Transliteration changed. Review sign paths before editing."
             )
     return snapshot
-
-
-def response(document: dict) -> dict:
-    return {
-        key: document[key]
-        for key in (
-            "fragmentNumber",
-            "mediaId",
-            "revision",
-            "annotationRevision",
-            "annotations",
-            "provenance",
-            "textRevision",
-        )
-        if key in document
-    }
-
-
-def _envelope(snapshot: AnnotationSnapshot) -> dict:
-    return {
-        **(snapshot.previous or {"annotations": []}),
-        **snapshot.target.key,
-        "revision": snapshot.target.revision,
-        "frame": "upright-percent-v1",
-        "annotationRevision": snapshot.version,
-        "textRevision": snapshot.text_revision,
-    }
 
 
 @dataclass(frozen=True)
@@ -91,19 +66,20 @@ class AnnotationsService:
     changelog: Changelog
 
     def _read(
-        self, target: AnnotationTarget, user: User, *, historical=False
+        self,
+        target: AnnotationTarget,
+        user: User,
+        review: HistoricalReview | TextReview | None = None,
     ) -> AnnotationSnapshot:
         if not user.has_scope(Scope.ANNOTATE_FRAGMENTS):
             raise AnnotationForbidden()
-        return read_snapshot(
-            self.repository, self.runtime, target, user, historical=historical
-        )
+        return read_snapshot(self.repository, self.runtime, target, user, review)
 
     def find(
         self, target: AnnotationTarget, user: User, generate: bool = False
     ) -> dict:
         snapshot = self._read(target, user)
-        document = _envelope(snapshot)
+        document = snapshot.envelope()
         if generate:
             try:
                 predictions = AnnotationImages(self.runtime, self.client).generate(
@@ -160,7 +136,7 @@ class AnnotationsService:
     def bind_reviewed(
         self, target: AnnotationTarget, user: User, review: HistoricalReview
     ) -> dict:
-        snapshot = self._read(target, user, historical=True)
+        snapshot = self._read(target, user, review)
         evidence = review.verify(snapshot)
         assert snapshot.previous is not None
         return self._publish(
@@ -168,7 +144,19 @@ class AnnotationsService:
             user,
             parse_annotations(snapshot.previous["annotations"]),
             rebuild=True,
-            evidence=evidence,
+            evidence={"historicalReview": evidence},
+        )
+
+    def review_edition(
+        self, target: AnnotationTarget, user: User, review: TextReview, entries: list
+    ) -> dict:
+        snapshot = self._read(target, user, review)
+        evidence = review.verify(snapshot)
+        return self._publish(
+            snapshot,
+            user,
+            parse_annotations(entries),
+            evidence={"textReview": evidence},
         )
 
     def _publish(
@@ -177,12 +165,12 @@ class AnnotationsService:
         user: User,
         entries: Sequence[Annotation],
         *,
-        rebuild=False,
+        rebuild: bool = False,
         evidence: dict | None = None,
     ) -> dict:
         text = snapshot.text
-        labels = validate_annotations(entries, text)
-        document = _envelope(snapshot)
+        labels = validate_annotations(entries, text, self.repository.verify_readings)
+        document = snapshot.envelope()
         previous = {row["data"]["id"]: row for row in document["annotations"]}
         if len(previous) != len(document["annotations"]):
             raise ConflictError("Duplicate stored IDs require curator review.")
@@ -190,7 +178,7 @@ class AnnotationsService:
         changed = []
         schema = AnnotationSchema()
         for entry in entries:
-            editable = schema.dump(entry)
+            editable = cast(dict, schema.dump(entry))
             identifier = entry.data.id
             old = previous.get(identifier, {})
             row = {**old, **editable}
@@ -216,7 +204,7 @@ class AnnotationsService:
             textRevision=snapshot.text_revision,
         )
         if evidence:
-            document["historicalReview"] = evidence
+            document.update(evidence)
         require_ready(self.runtime, snapshot.stored)
         self.repository.publish(
             snapshot, document, list(crops.values()), self.changelog, user.profile

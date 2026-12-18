@@ -7,12 +7,18 @@ import attr
 
 from ebl.changelog import Changelog
 from ebl.fragmentarium.application.annotation_target import AnnotationTarget
-from ebl.fragmentarium.application.annotation_validation import revision_of, text_of
+from ebl.fragmentarium.application.annotation_readings import ReadingLabel
+from ebl.fragmentarium.application.annotation_validation import (
+    revision_of,
+    text_of,
+)
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
 from ebl.fragmentarium.domain.annotation import Annotations
+from ebl.media.application.media_runtime import MediaRuntime
 from ebl.media.application.media_stored import StoredMedia
 from ebl.transliteration.domain.museum_number import MuseumNumber
 from ebl.transliteration.domain.text import Text
+from ebl.users.domain.user import User
 
 
 @attr.s(auto_attribs=True, frozen=True, kw_only=True)
@@ -40,8 +46,28 @@ class AnnotationSnapshot:
     def version(self) -> int:
         return self.previous.get("annotationRevision", 0) if self.previous else 0
 
+    def envelope(self) -> dict:
+        return {
+            **(self.previous or {"annotations": []}),
+            **self.target.key,
+            "revision": self.target.revision,
+            "frame": "upright-percent-v1",
+            "annotationRevision": self.version,
+            "textRevision": self.text_revision,
+        }
+
 
 class AnnotationsRepository(ABC):
+    @abstractmethod
+    def verify_readings(self, readings: set[ReadingLabel]) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def visible_signs(
+        self, groups: Sequence[SignMatch], user: User, runtime: MediaRuntime
+    ) -> dict[AnnotationTarget, dict]:
+        raise NotImplementedError
+
     @abstractmethod
     def create_indexes(self) -> None:
         raise NotImplementedError

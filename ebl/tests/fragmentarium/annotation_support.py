@@ -1,5 +1,6 @@
 from hashlib import sha256
 from io import BytesIO
+from typing import Protocol, cast
 
 import attr
 import falcon
@@ -74,9 +75,20 @@ def seed(repository, runtime, number, identifier=DEFAULT_MEDIA_ID, color="red"):
     return AnnotationTarget(number, media.id, revision_for(media))
 
 
+class AnnotationResponse(Protocol):
+    status_code: int
+    headers: dict
+    json: dict
+
+
 class Editor:
     def __init__(self, database, context, number="K.1"):
         self.database = database
+        database["signs"].update_one(
+            {"_id": "KU"},
+            {"$setOnInsert": {"lists": [], "values": [{"value": "ku", "subIndex": 1}]}},
+            upsert=True,
+        )
         self.repository = MongoMediaRepository(database)
         self.repository.create_indexes()
         self.runtime = create_media_runtime(database)
@@ -92,9 +104,9 @@ class Editor:
         self.client = testing.TestClient(create_app(self.context))
         self.service = self.context.get_annotations_service()
 
-    def get(self, target=None, generate=False):
+    def get(self, target=None, generate=False) -> AnnotationResponse:
         target = target or self.target
-        return self.client.simulate_get(
+        result = self.client.simulate_get(
             self.url,
             params={
                 "mediaId": str(target.media_id),
@@ -103,9 +115,20 @@ class Editor:
             },
         )
 
-    def post(self, entries, version=0, target=None, **extra):
+        assert isinstance(result, testing.Result)
+        return cast(AnnotationResponse, result)
+
+    def sign_images(self, name: str) -> list[dict]:
+        result = self.client.simulate_get(f"/signs/{name}/images")
+        assert isinstance(result, testing.Result)
+        assert result.status_code == 200
+        images = result.json
+        assert isinstance(images, list)
+        return images
+
+    def post(self, entries, version=0, target=None, **extra) -> AnnotationResponse:
         target = target or self.target
-        return self.client.simulate_post(
+        result = self.client.simulate_post(
             self.url,
             json={
                 **target.key,
@@ -116,6 +139,9 @@ class Editor:
                 **extra,
             },
         )
+
+        assert isinstance(result, testing.Result)
+        return cast(AnnotationResponse, result)
 
     def state(self):
         return [
@@ -159,3 +185,18 @@ def disable_legacy(context, monkeypatch):
     monkeypatch.setattr(Collection, "find", guarded)
     for method in ("query_by_file_name", "query_if_file_exists"):
         monkeypatch.setattr(context.photo_repository, method, deny)
+
+
+def insert_bound(database, records):
+    database["annotations"].insert_many(
+        [
+            {
+                **row,
+                "mediaId": DEFAULT_MEDIA_ID,
+                "revision": "a" * 64,
+                "annotationRevision": 1,
+                "frame": "upright-percent-v1",
+            }
+            for row in records
+        ]
+    )

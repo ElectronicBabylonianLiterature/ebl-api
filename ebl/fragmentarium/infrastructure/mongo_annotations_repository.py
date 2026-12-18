@@ -1,5 +1,4 @@
-import re
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, cast
 
 import pymongo
 from marshmallow import EXCLUDE
@@ -8,6 +7,7 @@ from pymongo.database import Database
 from ebl.changelog import Changelog
 from ebl.errors import ConflictError, DataError
 from ebl.fragmentarium.application.annotation_target import HISTORICAL, AnnotationTarget
+from ebl.fragmentarium.application.annotation_readings import ReadingLabel
 from ebl.fragmentarium.application.annotations_repository import (
     AnnotationSnapshot,
     AnnotationsRepository,
@@ -17,9 +17,13 @@ from ebl.fragmentarium.application.annotations_schema import (
     AnnotationsWithScriptSchema,
 )
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
+from ebl.fragmentarium.domain.annotation import Annotations
 from ebl.fragmentarium.infrastructure import mongo_annotation_publication as publication
+from ebl.fragmentarium.infrastructure.mongo_sign_visibility import visible_signs
+from ebl.media.application.media_runtime import MediaRuntime
 from ebl.mongo_collection import MongoCollection
 from ebl.transliteration.domain.museum_number import MuseumNumber
+from ebl.users.domain.user import User
 
 COLLECTION = "annotations"
 
@@ -31,7 +35,6 @@ class MongoAnnotationsRepository(AnnotationsRepository):
 
     def create_indexes(self) -> None:
         self._collection.create_index([("fragmentNumber", pymongo.ASCENDING)])
-        # Media retention checks references independently of the fragment.
         self._collection.create_index([("mediaId", pymongo.ASCENDING)])
         self._database[COLLECTION].create_index(
             [("fragmentNumber", 1), ("mediaId", 1)],
@@ -44,6 +47,26 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         self._collection.create_index(
             [("annotations.pcaClustering.clusterId", pymongo.ASCENDING)]
         )
+
+    def verify_readings(self, readings: set[ReadingLabel]) -> None:
+        records = self._database["signs"].find(
+            {"_id": {"$in": list({item.sign_name for item in readings})}},
+            {"values": 1},
+        )
+        known = {
+            ReadingLabel(record["_id"], value["value"], value.get("subIndex"))
+            for record in records
+            for value in record["values"]
+        }
+        if readings - known:
+            raise DataError(
+                "Sign name does not match the selected reading and subindex."
+            )
+
+    def visible_signs(
+        self, groups: Sequence[SignMatch], user: User, runtime: MediaRuntime
+    ) -> dict[AnnotationTarget, dict]:
+        return visible_signs(self._database, groups, user, runtime)
 
     def current(
         self, target: AnnotationTarget, *, historical: bool = False
@@ -90,16 +113,15 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         cluster_id: Optional[str] = None,
         script_filter: Optional[str] = None,
     ) -> Sequence[SignMatch]:
-        query: Dict[str, str] = {"$regex": re.escape(sign), "$options": "i"}
-
         match_conditions: Dict[str, Any] = {
-            "annotations.data.signName": query,
+            "annotations.data.signName": sign,
             "frame": "upright-percent-v1",
             "annotationRevision": {"$gte": 1},
         }
 
         annotation_filter_conditions: List[Dict[str, Any]] = [
-            {"$eq": ["$$annotation.data.signName", {"$literal": sign}]}
+            {"$eq": ["$$annotation.data.signName", {"$literal": sign}]},
+            {"$eq": ["$$annotation.data.type", "HasSign"]},
         ]
 
         if centroids_only:
@@ -134,7 +156,8 @@ class MongoAnnotationsRepository(AnnotationsRepository):
                 }
             )
 
-        lookup_stages = [
+        pipeline: list[dict] = [
+            {"$match": match_conditions},
             {
                 "$lookup": {
                     "from": "fragments",
@@ -147,16 +170,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         ]
 
         if script_filter:
-            match_conditions["fragment.script.period"] = script_filter
-            pipeline = [
-                *lookup_stages,
-                {"$match": match_conditions},
-            ]
-        else:
-            pipeline = [
-                {"$match": match_conditions},
-                *lookup_stages,
-            ]
+            pipeline.append({"$match": {"fragment.script.period": script_filter}})
 
         pipeline.append(
             {
@@ -186,7 +200,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         for row in result:
             if not row["annotations"]:
                 continue
-            group = schema.load(row, unknown=EXCLUDE)
+            group = cast(Annotations, schema.load(row, unknown=EXCLUDE))
             target = AnnotationTarget.parse(
                 group.fragment_number, row["mediaId"], row["revision"]
             )

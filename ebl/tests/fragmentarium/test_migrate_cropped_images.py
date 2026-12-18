@@ -3,10 +3,14 @@ from hashlib import sha256
 
 import bson
 import pytest
+from falcon import testing
 
-from ebl.errors import ConflictError
+from ebl.errors import ConflictError, DataError
 from ebl.fragmentarium import migrate_cropped_images as module
-from ebl.fragmentarium.application.annotation_history import HistoricalReview
+from ebl.fragmentarium.application.annotation_history import (
+    HistoricalReview,
+    TextReview,
+)
 from ebl.fragmentarium.application.annotation_images import AnnotationImages
 from ebl.tests.fragmentarium.annotation_support import Editor, box
 
@@ -89,3 +93,71 @@ def test_audited_historical_review_requires_trusted_evidence_and_cas(
     assert editor.get().json == result
     with pytest.raises(ConflictError):
         editor.service.bind_reviewed(editor.target, user, review)
+
+
+def test_empty_historical_set_requires_attestation(context, database, user):
+    editor = Editor(database, context)
+    database["annotations"].insert_one({"fragmentNumber": "K.1", "annotations": []})
+    assert editor.get().status_code == 409
+    old = database["annotations"].find_one()
+    media = database["media"].find_one()
+    review = HistoricalReview(
+        "archive-empty",
+        f"str:{editor.target.media_id}",
+        media["representations"]["original"]["representation"]["checksum"],
+        sha256(bson.encode(old)).hexdigest(),
+        editor.text_revision,
+        0,
+        "upright-percent-v1",
+    )
+    with pytest.raises(ConflictError):
+        editor.service.bind_reviewed(
+            editor.target, user, replace(review, archive_reference="")
+        )
+    database["media"].update_one({}, {"$set": {"importSource.container": "other"}})
+    with pytest.raises(ConflictError):
+        editor.service.bind_reviewed(editor.target, user, review)
+    database["media"].update_one({}, {"$set": {"importSource.container": "photos"}})
+    editor.service.bind_reviewed(editor.target, user, review)
+    assert editor.post([box()], 1).status_code == 200
+
+
+def test_review_stale_paths_keeps_crops_and_records_new_digest(context, database, user):
+    editor = Editor(database, context)
+    original = editor.post([box()]).json
+    before = original["annotations"][0]["croppedSign"]["imageId"]
+    edited = editor.client.simulate_post(
+        "/fragments/K.1/edition", json={"transliteration": "@obverse\n1. ku"}
+    )
+    assert edited.status_code == 200
+    assert editor.get().status_code == 409
+    response = editor.client.simulate_get("/fragments/K.1")
+    assert isinstance(response, testing.Result)
+    fragment = response.json
+    assert isinstance(fragment, dict)
+    current = fragment["textRevision"]
+    review = TextReview("edition-2", 1, editor.text_revision, current)
+    restore = editor.service.review_edition
+    with pytest.raises(ConflictError):
+        restore(editor.target, user, replace(review, archive_reference=""), [box()])
+    with pytest.raises(ConflictError):
+        restore(
+            editor.target, user, replace(review, reviewed_text_sha256="stale"), [box()]
+        )
+    with pytest.raises(ConflictError):
+        restore(editor.target, user, replace(review, annotation_revision=2), [box()])
+    with pytest.raises(DataError):
+        restore(editor.target, user, review, [box()])
+    moved = box()
+    moved["data"]["path"][0] = 1
+    result = restore(editor.target, user, review, [moved])
+    assert result["annotationRevision"] == 2
+    assert result["textRevision"] == current
+    assert result["annotations"][0]["croppedSign"]["imageId"] == before
+    assert editor.get().json == result
+    assert (
+        database["annotations"].find_one()["textReview"]["archive_reference"]
+        == "edition-2"
+    )
+    with pytest.raises(ConflictError):
+        restore(editor.target, user, review, [moved])

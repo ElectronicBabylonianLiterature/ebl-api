@@ -37,7 +37,7 @@ def test_media_only_end_to_end(context, database, monkeypatch, user):
     assert saved.headers["cache-control"] == "private, no-store"
     assert saved.json["annotations"][0]["croppedSign"]["label"] == "1"
     assert editor.get().json == saved.json
-    assert len(editor.client.simulate_get("/signs/KU/images").json) == 1
+    assert len(editor.sign_images("KU")) == 1
     editor.service.regenerate(editor.target, user, 1)
     assert editor.post([], 2).json["annotationRevision"] == 3
     assert editor.get().json["annotations"] == []
@@ -95,7 +95,7 @@ def test_vat_269_181_unbound_boxes_never_reassigned(context, database, monkeypat
     for result in (editor.get(), editor.get(generate=True), editor.post([])):
         assert result.status_code == 409
         assert "curator" in result.json["description"]
-    assert editor.client.simulate_get("/signs/KU/images").json == []
+    assert editor.sign_images("KU") == []
     assert editor.state() == before
 
 
@@ -115,7 +115,7 @@ def test_access_required_on_every_operation(
     before = editor.state()
     for result in (editor.get(), editor.get(generate=True), editor.post([], 1)):
         assert result.status_code == status
-    assert editor.client.simulate_get("/signs/KU/images").json == []
+    assert editor.sign_images("KU") == []
     assert editor.state() == before
 
 
@@ -150,6 +150,26 @@ def test_edition_change_preserves_set_for_review(context, database, monkeypatch)
     assert editor.state()[:2] == before
 
 
+def test_standalone_boxes_survive_edition_changes_outside_sign_search(
+    context, database
+):
+    editor = Editor(database, context)
+    entries = []
+    for kind, value in (("UnclearSign", "x"), ("Predicted", ""), ("Blank", "")):
+        entry = box(kind)
+        entry["data"].update(type=kind, value=value, path=[])
+        entries.append(entry)
+    saved = editor.post(entries)
+    assert saved.status_code == 200
+    assert not editor.context.annotations_repository.find_by_sign("KU")
+    assert editor.sign_images("KU") == []
+    edited = editor.client.simulate_post(
+        "/fragments/K.1/edition", json={"transliteration": "$ single ruling"}
+    )
+    assert edited.status_code == 200
+    assert editor.get().json["annotations"] == saved.json["annotations"]
+
+
 def test_corrupt_source_fails_without_losing_crops(context, database):
     editor = Editor(database, context)
     assert editor.post([box()]).status_code == 200
@@ -163,3 +183,35 @@ def test_corrupt_source_fails_without_losing_crops(context, database):
     assert result.status_code in (409, 422)
     assert result.json["description"]
     assert editor.state() == before
+
+
+def test_sign_name_must_match_reading_and_sub_index(context, database):
+    editor = Editor(database, context)
+    database["signs"].insert_one(
+        {"_id": "SECOND", "values": [{"value": "ku", "subIndex": 2}]}
+    )
+    annotation = box()
+    annotation["data"]["signName"] = "SECOND"
+    assert editor.post([annotation]).status_code == 422
+    assert not database["annotations"].find_one()
+    database["signs"].update_one(
+        {"_id": "SECOND"}, {"$push": {"values": {"value": "ku", "subIndex": 1}}}
+    )
+    assert editor.post([annotation]).status_code == 200
+    assert len(editor.sign_images("SECOND")) == 1
+
+
+def test_sign_images_require_all_photo_bindings_to_be_resolved(context, database):
+    editor = Editor(database, context)
+    assert not editor.context.annotations_repository.visible_signs(
+        [], Guest(), editor.runtime
+    )
+    assert editor.post([box()]).status_code == 200
+    assert len(editor.sign_images("KU")) == 1
+    annotations = database["annotations"]
+    unresolved = annotations.insert_one({"fragmentNumber": "K.1", "annotations": []})
+    assert editor.sign_images("KU") == []
+    annotations.update_one(
+        {"_id": unresolved.inserted_id}, {"$set": {"mediaId": SECOND_PHOTO_MEDIA_ID}}
+    )
+    assert editor.sign_images("KU") == []

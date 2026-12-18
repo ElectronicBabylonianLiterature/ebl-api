@@ -48,7 +48,7 @@ def _tiles(path: Path, pinned: PinnedTiles, geometry: Sequence[GeometryValues]) 
     info = pinned.info
     size = info.width, info.height
     step = info.tile_size
-    required = set()
+    required: set[tuple[int, int]] = set()
     for box in regions(size, geometry):
         required.update(positions(box, step))
         if len(required) * step * step > MAX_TILE_PIXELS:
@@ -135,11 +135,13 @@ class AnnotationImages:
     def _pin(self, stored: StoredMedia) -> PinnedTiles | None:
         handle = stored.representations.original
         rep = handle.representation
+        exceeds_budget = (
+            rep.file_size > MAX_BYTES or rep.width * rep.height > MAX_PIXELS
+        )
         if (
             stored.media.type is not MediaType.PHOTO
             or not rep.checksum
-            or rep.file_size > MAX_BYTES
-            or rep.width * rep.height > MAX_PIXELS
+            or exceeds_budget
             or not self.runtime.store.is_owned(handle)
         ):
             raise ValueError("An owned, checksummed photo is required.")

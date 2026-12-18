@@ -1,6 +1,6 @@
 import pytest
 
-from ebl.fragmentarium.domain.annotation import AnnotationValueType
+from ebl.fragmentarium.domain.annotation import AnnotationValueType, BoundingBox
 from ebl.fragmentarium.retrieve_annotations_helpers import (
     MANUAL_SIGN_NAME_FIXES,
     MINIMUM_BOUNDING_BOX_SIZE,
@@ -39,6 +39,7 @@ def test_filter_empty_annotation_keeps_a_box_at_or_above_the_minimum() -> None:
     "annotation_type",
     [
         AnnotationValueType.SURFACE_AT_LINE,
+        AnnotationValueType.RULING_DOLLAR_LINE,
         AnnotationValueType.BLANK,
         AnnotationValueType.ColumnAtLine,
         AnnotationValueType.STRUCT,
@@ -49,6 +50,13 @@ def test_sign_to_sign_ground_truth_returns_the_type_name(annotation_type) -> Non
     data = AnnotationDataFactory.build(type=annotation_type)
 
     assert sign_to_sign_ground_truth(data) == annotation_type.name
+
+
+def test_unconfirmed_prediction_cannot_supply_a_training_label() -> None:
+    data = AnnotationDataFactory.build(
+        type=AnnotationValueType.PREDICTED, sign_name="NUN", value=""
+    )
+    assert sign_to_sign_ground_truth(data) == AnnotationValueType.UnclearSign.name
 
 
 def test_sign_to_sign_ground_truth_marks_a_partially_broken_sign() -> None:
@@ -171,6 +179,12 @@ def test_create_directory_creates_a_missing_directory(tmp_path) -> None:
     create_directory(str(target))
 
     assert target.is_dir()
+
+
+@pytest.mark.parametrize("label", ["KU,NU", "KU\nNU", "KU\rNU"])
+def test_training_labels_cannot_add_fields_or_rows(tmp_path, label):
+    with pytest.raises(ValueError, match="training label"):
+        write_annotations(tmp_path / "out.txt", [BoundingBox(0, 0, 1, 1)], [label])
 
 
 def test_create_directory_preserves_an_existing_directory(tmp_path) -> None:

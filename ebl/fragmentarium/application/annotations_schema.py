@@ -96,3 +96,19 @@ class AnnotationsWithScriptSchema(AnnotationsSchema):
         fields.Nested(AnnotationSchema(), unknown=EXCLUDE, required=True)
     )
     script = fields.Nested(ScriptSchema(), load_default=Script())
+
+
+def response(document: dict) -> dict:
+    return {
+        key: document[key]
+        for key in (
+            "fragmentNumber",
+            "mediaId",
+            "revision",
+            "annotationRevision",
+            "annotations",
+            "provenance",
+            "textRevision",
+        )
+        if key in document
+    }
