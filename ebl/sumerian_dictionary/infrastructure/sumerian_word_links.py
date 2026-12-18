@@ -1,10 +1,21 @@
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import (
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeVar,
+    Union,
+)
 
 import attr
 
 from ebl.mongo_collection import MongoCollection
 from ebl.sumerian_dictionary.domain.sumerian_word import SumerianWord
 from ebl.sumerian_dictionary.domain.sumerian_word_links import (
+    CompoundLink,
     CrossReference,
     WordLink,
 )
@@ -12,9 +23,10 @@ from ebl.sumerian_dictionary.domain.sumerian_word_links import (
 LINK_PROJECTION = {"citationForm": 1, "homonym": 1, "guideWord": 1}
 
 LinkTargets = Mapping[str, Mapping[str, object]]
+Link = TypeVar("Link", WordLink, CompoundLink)
 
 
-def _links(word: SumerianWord) -> Iterable[WordLink]:
+def _links(word: SumerianWord) -> Iterable[Union[WordLink, CompoundLink]]:
     if word.head is not None:
         yield word.head
     yield from word.compounds
@@ -44,7 +56,7 @@ def _text(target: Mapping[str, object], key: str) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _resolve(link: WordLink, targets: LinkTargets) -> WordLink:
+def _resolve(link: Link, targets: LinkTargets) -> Link:
     target = targets.get(link.id)
     if target is None:
         return link
@@ -56,9 +68,7 @@ def _resolve(link: WordLink, targets: LinkTargets) -> WordLink:
     )
 
 
-def _resolve_all(
-    links: Sequence[WordLink], targets: LinkTargets
-) -> Tuple[WordLink, ...]:
+def _resolve_all(links: Sequence[Link], targets: LinkTargets) -> Tuple[Link, ...]:
     return tuple(_resolve(link, targets) for link in links)
 
 

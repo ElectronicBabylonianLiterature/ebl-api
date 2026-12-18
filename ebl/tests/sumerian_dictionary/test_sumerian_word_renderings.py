@@ -28,8 +28,9 @@ def _dumped_renderings(field: str) -> Sequence[Mapping[str, object]]:
 @pytest.mark.parametrize(
     "field,expected_keys",
     [
-        ("attingerKeyRenderings", RENDERING_KEYS),
-        ("attingerVariantRenderings", {*RENDERING_KEYS, "printed"}),
+        ("attingerKeyRenderings", {*RENDERING_KEYS, "signs"}),
+        ("attingerVariantRenderings", {*RENDERING_KEYS, "signs", "printed"}),
+        ("epsd2BaseRenderings", {*RENDERING_KEYS, "signs", "doubtful"}),
         ("epsd2FormRenderings", RENDERING_KEYS),
     ],
 )
@@ -46,28 +47,43 @@ def test_printed_is_kept_on_attinger_variants() -> None:
     )
 
 
-def test_the_old_mixed_renderings_array_is_rejected() -> None:
-    split_fields = (
-        "attingerKeyRenderings",
-        "attingerVariantRenderings",
-        "epsd2FormRenderings",
-    )
+SPLIT_FIELDS = (
+    "attingerKeyRenderings",
+    "attingerVariantRenderings",
+    "epsd2BaseRenderings",
+    "epsd2FormRenderings",
+)
+OLD_RENDERINGS = [
+    {
+        "spelling": "a",
+        "source": "attinger",
+        "kind": "key",
+        "cuneiform": ["𒀀"],
+        "complete": True,
+    }
+]
+
+
+def test_a_document_with_only_the_old_renderings_array_is_refused() -> None:
     document = {
         **{
             key: value
             for key, value in MINIMAL_DOCUMENT.items()
-            if key not in split_fields
+            if key not in SPLIT_FIELDS
         },
-        "renderings": [
-            {
-                "spelling": "a",
-                "source": "attinger",
-                "kind": "key",
-                "cuneiform": ["𒀀"],
-                "complete": True,
-            }
-        ],
+        "renderings": OLD_RENDERINGS,
     }
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as error:
         SumerianWordDocumentSchema().load(document)
+
+    assert set(error.value.messages) == set(SPLIT_FIELDS)
+
+
+def test_a_stray_old_renderings_array_is_ignored() -> None:
+    schema = SumerianWordDocumentSchema()
+
+    word = schema.load({**MINIMAL_DOCUMENT, "renderings": OLD_RENDERINGS})
+
+    assert word == schema.load(MINIMAL_DOCUMENT)
+    assert "renderings" not in cast(dict, schema.dump(word))

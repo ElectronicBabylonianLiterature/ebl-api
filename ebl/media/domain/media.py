@@ -5,6 +5,7 @@ from typing import Optional, Sequence, Union
 import attr
 
 from ebl.common.domain.project import ResearchProject
+from ebl.common.domain.scopes import Scope
 from ebl.media.domain.mime import is_supported_raster_mime_type, is_svg_mime_type
 from ebl.media.domain.representations import MediaRepresentations
 from ebl.media.domain.validation import (
@@ -140,6 +141,12 @@ class MediaAssociation:
 @attr.s(auto_attribs=True, frozen=True)
 class MediaReference:
     bibliography_id: str = attr.ib(validator=not_blank)
+    pages: Optional[str] = attr.ib(
+        default=None, kw_only=True, validator=attr.validators.optional(not_blank)
+    )
+    notes: Optional[str] = attr.ib(
+        default=None, kw_only=True, validator=attr.validators.optional(not_blank)
+    )
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -155,6 +162,14 @@ class MediaImportSource:
     container: Optional[str] = attr.ib(
         default=None, kw_only=True, validator=attr.validators.optional(not_blank)
     )
+
+
+def _scopes_of(value: object) -> tuple[Scope, ...]:
+    if not isinstance(value, (list, tuple)):
+        raise TypeError(
+            f"authorized_scopes must be a list or tuple of scopes, got {value!r}"
+        )
+    return tuple(value)
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -184,6 +199,12 @@ class Media:
     )
     import_source: Optional[MediaImportSource] = attr.ib(
         default=None, validator=optional_instance_of(MediaImportSource)
+    )
+    authorized_scopes: Sequence[Scope] = attr.ib(
+        factory=tuple,
+        kw_only=True,
+        converter=_scopes_of,
+        validator=items_instance_of(Scope),
     )
 
     def __attrs_post_init__(self) -> None:

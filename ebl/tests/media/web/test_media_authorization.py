@@ -1,9 +1,10 @@
 from typing import Callable
 
+import attr
 import pytest
 from falcon import testing
 
-from ebl.tests.media.web.helpers import get
+from ebl.tests.media.web.helpers import body, get
 
 from ebl.common.domain.scopes import Scope
 from ebl.context import Context
@@ -113,3 +114,50 @@ def test_duplicate_fragment_parameter_is_rejected(
     media_client: testing.TestClient,
 ) -> None:
     assert get(media_client, "/media?fragment=K.1&fragment=K.2").status_code == 422
+
+
+def _with_scopes(
+    media_repository: InMemoryMediaRepository, stored: StoredMedia, *scopes: Scope
+) -> StoredMedia:
+    restricted = StoredMedia(
+        attr.evolve(stored.media, authorized_scopes=scopes), stored.representations
+    )
+    return media_repository.replace(restricted)
+
+
+@pytest.mark.parametrize("suffix", ["/file", "/display", "/thumbnail/small"])
+def test_restricted_media_binaries_are_hidden_without_the_scope(
+    media_client: testing.TestClient,
+    media_repository: InMemoryMediaRepository,
+    create_media: Callable[..., StoredMedia],
+    suffix: str,
+) -> None:
+    stored = _with_scopes(media_repository, create_media(), Scope.READ_ARNAUD_MEDIA)
+    path = f"/media/{stored.media.id}{suffix}?fragment=K.1"
+    assert get(media_client, path).status_code == 404
+
+
+def test_restricted_media_is_left_out_of_the_fragment_list(
+    media_client: testing.TestClient,
+    media_repository: InMemoryMediaRepository,
+    create_media: Callable[..., StoredMedia],
+) -> None:
+    _with_scopes(media_repository, create_media(), Scope.READ_ARNAUD_MEDIA)
+    response = get(media_client, "/media?fragment=K.1")
+    assert response.status_code == 200
+    assert body(response)["media"] == []
+
+
+@pytest.mark.parametrize("suffix", ["", "/file", "/display", "/thumbnail/small"])
+def test_media_restricted_to_a_held_scope_stays_readable(
+    media_client: testing.TestClient,
+    media_repository: InMemoryMediaRepository,
+    create_media: Callable[..., StoredMedia],
+    suffix: str,
+) -> None:
+    stored = _with_scopes(media_repository, create_media(), Scope.READ_CAIC_FRAGMENTS)
+    path = f"/media/{stored.media.id}{suffix}" if suffix else "/media"
+    response = get(media_client, path + "?fragment=K.1")
+    assert response.status_code == 200
+    if not suffix:
+        assert len(body(response)["media"]) == 1

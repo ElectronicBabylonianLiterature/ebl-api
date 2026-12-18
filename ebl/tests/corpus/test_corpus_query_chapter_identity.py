@@ -4,7 +4,13 @@ import attr
 import pytest
 
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
-from ebl.tests.corpus.corpus_query_route_fixtures import CHAPTER_WITH_SIGNS_AND_LEMMAS
+from ebl.common.query.query_result import LemmaQueryType
+from ebl.tests.corpus.corpus_query_route_fixtures import (
+    CHAPTER_WITH_SIGNS_AND_LEMMAS,
+    LINE_1,
+    VARIANT_1,
+    word_with_lemma,
+)
 
 
 @pytest.fixture
@@ -65,3 +71,31 @@ def test_browsing_and_matchers_count_the_same_chapter_identities(
     matched = text_repository.query({"lemmas": ["ina I"], "limit": 100})
     assert browse.total_chapters == matched.total_chapters == len(exact_chapter_names)
     assert {item.name for item in browse.items} == {item.name for item in matched.items}
+
+
+def test_overlapping_phrase_counts_each_original_chapter_and_variant_once(
+    text_repository: MongoTextRepository,
+) -> None:
+    repeated = attr.evolve(VARIANT_1, reconstruction=(word_with_lemma("ina I"),) * 3)
+    for name, variants in [("I", (repeated,)), ("I.", (VARIANT_1, repeated))]:
+        text_repository.create_chapter(
+            attr.evolve(
+                CHAPTER_WITH_SIGNS_AND_LEMMAS,
+                name=name,
+                lines=(attr.evolve(LINE_1, variants=variants),),
+            )
+        )
+
+    result = text_repository.query(
+        {
+            "lemmas": ["ina I", "ina I"],
+            "lemmaOperator": LemmaQueryType.PHRASE,
+            "limit": 2,
+        }
+    )
+
+    assert result.total_chapters == result.match_count_total == len(result.items) == 2
+    assert {
+        item.name: (item.lines, item.variants, item.match_count)
+        for item in result.items
+    } == {"I": ((0,), (0,), 1), "I.": ((0,), (1,), 1)}

@@ -1,0 +1,673 @@
+[
+  {
+    "findspotId": 5095,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-c-approximate-40c526774c1d"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area C (approximate)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area C",
+    "building": "",
+    "map": ""
+  },
+  {
+    "findspotId": 5096,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-n-approximate-d2d66eb6ee81"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area N (approximate)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area N",
+    "building": "",
+    "map": ""
+  },
+  {
+    "findspotId": 5097,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-p-approximate-47f1df0ab815"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area P (approximate)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area P",
+    "building": "",
+    "map": ""
+  },
+  {
+    "findspotId": 5098,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-r-approximate-71760b4883d1"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area R (approximate)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area R",
+    "building": "",
+    "map": ""
+  },
+  {
+    "findspotId": 5099,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-t-approximate-ad948f120ca8"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area T (approximate)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area T",
+    "building": "",
+    "map": ""
+  },
+  {
+    "findspotId": 5100,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-e-temple-of-ba-al-cella-ffd909245bbe"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area E, Temple of Baʿal, cella",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area E",
+    "building": "South Temple (Temple of the Storm-god)",
+    "map": ""
+  },
+  {
+    "findspotId": 5101,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-a-bd7f385b417a"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area A",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area A",
+    "building": "House A V",
+    "map": ""
+  },
+  {
+    "findspotId": 5102,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-upper-town-plq-73-52-room-with-floor-fs-15-73d7fe5bc27c"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Upper Town, Plq. 73/52, room with floor FS 15",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Upper Town (Oberstadt)",
+    "building": "House, Upper Town I",
+    "map": ""
+  },
+  {
+    "findspotId": 5103,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-temple-du-devin-c146eb43c1f8"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1 (temple du devin)",
+    "siteName": "Emar",
+    "area": "(clearing)",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5104,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-locus-1-main-room-4386c8188599",
+      "emar-area-m-temple-m1-locus-3-dea0beaf21ed"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, Locus 1 (main room); Area M, ‘Temple’ M1, Locus 3",
+    "siteName": "Emar",
+    "area": "(former R)",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5105,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-ne-d3717e64f783"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M I NE",
+    "siteName": "Emar",
+    "area": "M I NE",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5106,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-nw-52b73484031d"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M I NW",
+    "siteName": "Emar",
+    "area": "M I NW",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5107,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-se-c38eb8a3b094"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M I SE",
+    "siteName": "Emar",
+    "area": "M I SE",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5108,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-sw-cf4672e68de3"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M I SW",
+    "siteName": "Emar",
+    "area": "M I SW",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5109,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-sw-cf4672e68de3",
+      "emar-area-m-temple-m1-m-ii-nw-5c16624393f1"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M I SW; Area M, ‘Temple’ M1, M II NW",
+    "siteName": "Emar",
+    "area": "M I SW-II NW",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5110,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-sw-cf4672e68de3",
+      "emar-area-m-temple-m1-m-i-se-c38eb8a3b094"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M I SW; Area M, ‘Temple’ M1, M I SE",
+    "siteName": "Emar",
+    "area": "M I SW-SE",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5111,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-ii-ne-b22f19012e97"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M II NE",
+    "siteName": "Emar",
+    "area": "M II NE",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5112,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iii-ne-401e11cb75e0"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M III NE",
+    "siteName": "Emar",
+    "area": "M III NE",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5113,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iii-ne-401e11cb75e0",
+      "emar-area-m-temple-m1-m-iii-se-e2722abbdeea"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M III NE; Area M, ‘Temple’ M1, M III SE",
+    "siteName": "Emar",
+    "area": "M III NE–III SE",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5114,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iii-se-e2722abbdeea"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M III SE",
+    "siteName": "Emar",
+    "area": "M III SE",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5115,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iv-nw-b963b530a20c"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M IV NW",
+    "siteName": "Emar",
+    "area": "M IV NW",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5116,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iv-sw-06ee9f18696c"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, M IV SW",
+    "siteName": "Emar",
+    "area": "M IV SW (surface clearing)",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5117,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-temple-du-devin-c146eb43c1f8"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1 (temple du devin)",
+    "siteName": "Emar",
+    "area": "NE",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5118,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-locus-1-main-room-4386c8188599",
+      "emar-area-m-temple-m1-locus-3-dea0beaf21ed"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1, Locus 1 (main room); Area M, ‘Temple’ M1, Locus 3",
+    "siteName": "Emar",
+    "area": "R.",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5119,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-temple-du-devin-c146eb43c1f8"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1 (temple du devin)",
+    "siteName": "Emar",
+    "area": "surface",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5120,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m1-temple-du-devin-c146eb43c1f8"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, ‘Temple’ M1 (temple du devin)",
+    "siteName": "Emar",
+    "area": "unclear",
+    "sector": "Area M (Lower Town)",
+    "building": "‘Temple’ M1",
+    "map": ""
+  },
+  {
+    "findspotId": 5121,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-e-north-west-of-the-temple-of-astart-approximate-37e5560d65ae"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area E, north-west of the Temple of Aštart (approximate)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area E",
+    "building": "",
+    "map": ""
+  },
+  {
+    "findspotId": 5123,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-t-approximate-ad948f120ca8"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area T (approximate)",
+    "siteName": "Emar",
+    "area": "T I NE",
+    "sector": "Area T",
+    "building": "",
+    "map": ""
+  },
+  {
+    "findspotId": 5124,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-m-temple-m2-9b5dffe5ab89"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area M, Temple M2",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area M (Lower Town)",
+    "building": "Temple M2",
+    "map": ""
+  },
+  {
+    "findspotId": 5125,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-e-temple-of-astart-north-temple-f5e706e04d79"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area E, Temple of Aštart (North Temple)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area E",
+    "building": "North Temple (Temple of Aštart)",
+    "map": ""
+  },
+  {
+    "findspotId": 5126,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-e-temple-of-ba-al-south-temple-673f3b7be65f"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area E, Temple of Baʿal (South Temple)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area E",
+    "building": "South Temple (Temple of the Storm-god)",
+    "map": ""
+  },
+  {
+    "findspotId": 5128,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-v-approximate-40d9b793f07c"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area V (approximate)",
+    "siteName": "Emar",
+    "area": "V I SE",
+    "sector": "Area V",
+    "building": "",
+    "map": ""
+  },
+  {
+    "findspotId": 5129,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-v-approximate-40d9b793f07c"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area V (approximate)",
+    "siteName": "Emar",
+    "area": "V I SW",
+    "sector": "Area V",
+    "building": "",
+    "map": ""
+  },
+  {
+    "findspotId": 5130,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-a-palace-bit-hilani-9833268bcf5d"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area A, ‘Palace’ (bīt ḫilāni)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area A",
+    "building": "“Palace” (bīt ḫilāni)",
+    "map": ""
+  },
+  {
+    "findspotId": 5131,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-a-palace-bit-hilani-9833268bcf5d"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area A, ‘Palace’ (bīt ḫilāni)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area A",
+    "building": "“Palace” (bīt ḫilāni)",
+    "map": ""
+  },
+  {
+    "findspotId": 5132,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-a-palace-bit-hilani-9833268bcf5d"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area A, ‘Palace’ (bīt ḫilāni)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area A",
+    "building": "“Palace” (bīt ḫilāni)",
+    "map": ""
+  },
+  {
+    "findspotId": 5133,
+    "siteId": "EMAR",
+    "polygonIds": [
+      "emar-area-a-palace-bit-hilani-9833268bcf5d"
+    ],
+    "matchMethod": "curated",
+    "reviewer": "Farhan",
+    "reviewDate": "2026-12-16",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16",
+    "note": "Area A, ‘Palace’ (bīt ḫilāni)",
+    "siteName": "Emar",
+    "area": "",
+    "sector": "Area A",
+    "building": "“Palace” (bīt ḫilāni)",
+    "map": ""
+  }
+]

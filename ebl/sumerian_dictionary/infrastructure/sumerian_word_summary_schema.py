@@ -9,6 +9,7 @@ from ebl.sumerian_dictionary.infrastructure.sumerian_schema_base import AttrsSch
 
 class SumerianWordSummarySchema(AttrsSchema):
     model = SumerianWordSummary
+    top_level = True
 
     id = fields.String(required=True, data_key="_id")
     citation_form = fields.String(required=True, data_key="citationForm")
@@ -43,6 +44,7 @@ class SearchResultSchema(Schema):
 
 class StatisticsSchema(AttrsSchema):
     model = Statistics
+    top_level = True
 
     lemmas = fields.Integer(required=True)
     attinger = fields.Integer(required=True)

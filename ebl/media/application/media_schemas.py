@@ -26,8 +26,10 @@ class MediaRepresentationDtoSchema(Schema):
     height = fields.Integer(required=True)
 
 
-class MediaReferenceDtoSchema(Schema):
+class MediaReferenceDtoSchema(OmitEmptyMixin, Schema):
     id = fields.String(required=True)
+    pages = fields.String()
+    notes = fields.String()
 
 
 class MediaRepresentationsDtoSchema(OmitEmptyMixin, Schema):
@@ -69,6 +71,7 @@ class MediaSummaryDtoSchema(OmitEmptyMixin, Schema):
     count = fields.Integer(required=True)
     types = fields.List(NameEnumField(MediaType), required=True)
     primary = fields.Nested(MediaSummaryPrimaryDtoSchema)
+    thumbnail_media_id = fields.String(data_key="thumbnailMediaId")
     thumbnail = fields.Nested(MediaRepresentationDtoSchema)
 
 

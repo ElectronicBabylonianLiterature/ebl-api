@@ -3,4 +3,5 @@ SITE_NAMES: dict[str, str] = {
     "URUK": "Uruk",
     "KALHU": "Kalḫu",
     "NIPPUR": "Nippur",
+    "EMAR": "Emar",
 }

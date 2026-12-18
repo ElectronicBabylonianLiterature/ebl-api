@@ -83,6 +83,7 @@ def test_media_summary_without_primary_uses_fragment_scoped_thumbnail() -> None:
     assert mapped(result["mediaSummary"]) == {
         "count": 1,
         "types": ["PHOTO"],
+        "thumbnailMediaId": DEFAULT_MEDIA_ID,
         "thumbnail": {
             "url": f"/media/{DEFAULT_MEDIA_ID}/thumbnail/small?fragment=K.1",
             "mimeType": "image/jpeg",
@@ -134,6 +135,7 @@ def test_media_summary_uses_first_ordered_thumbnail_if_primary_has_none() -> Non
     summary = mapped(dump((later, earlier, primary))["mediaSummary"])
 
     assert summary["primary"] == {"id": DEFAULT_MEDIA_ID, "type": "PHOTO"}
+    assert summary["thumbnailMediaId"] == DEFAULT_COPY_MEDIA_ID
     assert mapped(summary["thumbnail"])["url"] == (
         f"/media/{DEFAULT_COPY_MEDIA_ID}/thumbnail/small?fragment=K.1"
     )

@@ -32,6 +32,8 @@ def test_get_words(client, saved_word, another_saved_word):
 
     assert result.json == [saved_word, another_saved_word]
     assert result.status == falcon.HTTP_OK
+    assert result.headers["Deprecation"] == "@1797292800"
+    assert result.headers["Link"] == '</words/batch>; rel="successor-version"'
 
 
 def test_word_not_found(client):
@@ -44,6 +46,7 @@ def test_search_word(client, saved_word):
     lemma = " ".join(saved_word["lemma"])
     result = client.simulate_get("/words", params={"query": lemma})
 
+    assert "Deprecation" not in result.headers
     assert result.json == [saved_word]
     assert result.status == falcon.HTTP_OK
 
@@ -52,6 +55,7 @@ def test_search_word_lemma(client, saved_word):
     lemma = saved_word["lemma"][0][:2]
     result = client.simulate_get("/words", params={"lemma": lemma})
 
+    assert "Deprecation" not in result.headers
     assert result.status == falcon.HTTP_OK
     assert result.json == [saved_word]
 

@@ -1,0 +1,377 @@
+[
+  {
+    "findspotId": 5095,
+    "polygonIds": [
+      "emar-area-c-approximate-40c526774c1d"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5096,
+    "polygonIds": [
+      "emar-area-n-approximate-d2d66eb6ee81"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5097,
+    "polygonIds": [
+      "emar-area-p-approximate-47f1df0ab815"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5098,
+    "polygonIds": [
+      "emar-area-r-approximate-71760b4883d1"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5099,
+    "polygonIds": [
+      "emar-area-t-approximate-ad948f120ca8"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5100,
+    "polygonIds": [
+      "emar-area-e-temple-of-ba-al-cella-ffd909245bbe"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5101,
+    "polygonIds": [
+      "emar-area-a-bd7f385b417a"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5102,
+    "polygonIds": [
+      "emar-upper-town-plq-73-52-room-with-floor-fs-15-73d7fe5bc27c"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5103,
+    "polygonIds": [
+      "emar-area-m-temple-m1-temple-du-devin-c146eb43c1f8"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5104,
+    "polygonIds": [
+      "emar-area-m-temple-m1-locus-1-main-room-4386c8188599",
+      "emar-area-m-temple-m1-locus-3-dea0beaf21ed"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5105,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-ne-d3717e64f783"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5106,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-nw-52b73484031d"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5107,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-se-c38eb8a3b094"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5108,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-sw-cf4672e68de3"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5109,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-sw-cf4672e68de3",
+      "emar-area-m-temple-m1-m-ii-nw-5c16624393f1"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5110,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-i-sw-cf4672e68de3",
+      "emar-area-m-temple-m1-m-i-se-c38eb8a3b094"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5111,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-ii-ne-b22f19012e97"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5112,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iii-ne-401e11cb75e0"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5113,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iii-ne-401e11cb75e0",
+      "emar-area-m-temple-m1-m-iii-se-e2722abbdeea"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5114,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iii-se-e2722abbdeea"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5115,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iv-nw-b963b530a20c"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5116,
+    "polygonIds": [
+      "emar-area-m-temple-m1-m-iv-sw-06ee9f18696c"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5117,
+    "polygonIds": [
+      "emar-area-m-temple-m1-temple-du-devin-c146eb43c1f8"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5118,
+    "polygonIds": [
+      "emar-area-m-temple-m1-locus-1-main-room-4386c8188599",
+      "emar-area-m-temple-m1-locus-3-dea0beaf21ed"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5119,
+    "polygonIds": [
+      "emar-area-m-temple-m1-temple-du-devin-c146eb43c1f8"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5120,
+    "polygonIds": [
+      "emar-area-m-temple-m1-temple-du-devin-c146eb43c1f8"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5121,
+    "polygonIds": [
+      "emar-area-e-north-west-of-the-temple-of-astart-approximate-37e5560d65ae"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5123,
+    "polygonIds": [
+      "emar-area-t-approximate-ad948f120ca8"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5124,
+    "polygonIds": [
+      "emar-area-m-temple-m2-9b5dffe5ab89"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5125,
+    "polygonIds": [
+      "emar-area-e-temple-of-astart-north-temple-f5e706e04d79"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5126,
+    "polygonIds": [
+      "emar-area-e-temple-of-ba-al-south-temple-673f3b7be65f"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5128,
+    "polygonIds": [
+      "emar-area-v-approximate-40d9b793f07c"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5129,
+    "polygonIds": [
+      "emar-area-v-approximate-40d9b793f07c"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5130,
+    "polygonIds": [
+      "emar-area-a-palace-bit-hilani-9833268bcf5d"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5131,
+    "polygonIds": [
+      "emar-area-a-palace-bit-hilani-9833268bcf5d"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5132,
+    "polygonIds": [
+      "emar-area-a-palace-bit-hilani-9833268bcf5d"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  },
+  {
+    "findspotId": 5133,
+    "polygonIds": [
+      "emar-area-a-palace-bit-hilani-9833268bcf5d"
+    ],
+    "locationPrecision": "excavation-area",
+    "matchMethod": "curated",
+    "source": "Emar georeferencing (BaM 32/33 Plan 1; Faist & Finkbeiner 2002; Rutz 2013); georeferencing checked by Moritz Kellerer",
+    "sourceRevision": "2026-12-16"
+  }
+]

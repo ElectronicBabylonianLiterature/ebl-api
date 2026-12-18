@@ -110,7 +110,9 @@ class FragmentsRetrieveAllResource:
             fragments_.append(fragment)
         resp.media = {
             "totalCount": total_count,
-            "fragments": self._media.enrich_rows(fragments_),
+            "fragments": self._media.enrich_rows(
+                fragments_, cast(User, req.context["user"])
+            ),
         }
 
 
@@ -159,6 +161,7 @@ class FragmentsQueryResource:
         )
 
     def on_get(self, req: Request, resp: Response):
+        resp.cache_control = ["private", "no-store"]
         parameters = {
             key: value
             for key, value in req.params.items()
@@ -196,7 +199,9 @@ class FragmentsQueryResource:
         )
         if isinstance(result, FragmentQueryResult):
             document = cast(dict, resp.media)
-            document["items"] = self._media.enrich_rows(document["items"])
+            document["items"] = self._media.enrich_rows(
+                document["items"], cast(User, req.context["user"])
+            )
 
 
 class FragmentAuthorizedScopesResource:

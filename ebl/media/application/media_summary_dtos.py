@@ -37,6 +37,7 @@ class MediaSummaryDto:
     types: Sequence[MediaType]
     primary: Optional[MediaSummaryPrimaryDto] = None
     thumbnail: Optional[MediaRepresentationDto] = None
+    thumbnail_media_id: Optional[str] = None
 
     @classmethod
     def of(cls, fragment_id: MuseumNumber, media: Sequence[Media]) -> "MediaSummaryDto":
@@ -47,14 +48,17 @@ class MediaSummaryDto:
             if primary_media is not None
             else None
         )
-        thumbnail = None
-        if primary is None or primary.thumbnail is None:
-            thumbnail = _first_small_thumbnail(fragment_id, ordered_media)
+        fallback = (
+            _first_small_thumbnail(fragment_id, ordered_media)
+            if primary is None or primary.thumbnail is None
+            else None
+        )
         return cls(
             count=len(ordered_media),
             types=tuple(dict.fromkeys(item.type for item in ordered_media)),
             primary=primary,
-            thumbnail=thumbnail,
+            thumbnail=fallback.thumbnail if fallback else None,
+            thumbnail_media_id=fallback.id if fallback else None,
         )
 
 
@@ -88,9 +92,9 @@ class FragmentMediaSummaryDto:
 
 def _first_small_thumbnail(
     fragment_id: MuseumNumber, media: Sequence[Media]
-) -> Optional[MediaRepresentationDto]:
-    thumbnails = (_small_thumbnail_for(fragment_id, item) for item in media)
-    return next((thumbnail for thumbnail in thumbnails if thumbnail is not None), None)
+) -> Optional[MediaSummaryPrimaryDto]:
+    candidates = (MediaSummaryPrimaryDto.of(fragment_id, item) for item in media)
+    return next((item for item in candidates if item.thumbnail is not None), None)
 
 
 def _small_thumbnail_for(

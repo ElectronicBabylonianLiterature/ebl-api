@@ -1,0 +1,218 @@
+[
+  {
+    "polygonId": "emar-area-a-bd7f385b417a",
+    "name": "Area A",
+    "areaName": "Area A",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "bd7f385b417a"
+  },
+  {
+    "polygonId": "emar-area-a-palace-bit-hilani-9833268bcf5d",
+    "name": "Area A, ‘Palace’ (bīt ḫilāni)",
+    "areaName": "Area A, ‘Palace’ (bīt ḫilāni)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "9833268bcf5d"
+  },
+  {
+    "polygonId": "emar-area-c-approximate-40c526774c1d",
+    "name": "Area C (approximate)",
+    "areaName": "Area C (approximate)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "40c526774c1d"
+  },
+  {
+    "polygonId": "emar-area-e-north-west-of-the-temple-of-astart-approximate-37e5560d65ae",
+    "name": "Area E, north-west of the Temple of Aštart (approximate)",
+    "areaName": "Area E, north-west of the Temple of Aštart (approximate)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "37e5560d65ae"
+  },
+  {
+    "polygonId": "emar-area-e-temple-of-astart-north-temple-f5e706e04d79",
+    "name": "Area E, Temple of Aštart (North Temple)",
+    "areaName": "Area E, Temple of Aštart (North Temple)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "f5e706e04d79"
+  },
+  {
+    "polygonId": "emar-area-e-temple-of-ba-al-cella-ffd909245bbe",
+    "name": "Area E, Temple of Baʿal, cella",
+    "areaName": "Area E, Temple of Baʿal, cella",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "ffd909245bbe"
+  },
+  {
+    "polygonId": "emar-area-e-temple-of-ba-al-south-temple-673f3b7be65f",
+    "name": "Area E, Temple of Baʿal (South Temple)",
+    "areaName": "Area E, Temple of Baʿal (South Temple)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "673f3b7be65f"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-locus-1-main-room-4386c8188599",
+    "name": "Area M, ‘Temple’ M1, Locus 1 (main room)",
+    "areaName": "Area M, ‘Temple’ M1, Locus 1 (main room)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "4386c8188599"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-locus-3-dea0beaf21ed",
+    "name": "Area M, ‘Temple’ M1, Locus 3",
+    "areaName": "Area M, ‘Temple’ M1, Locus 3",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "dea0beaf21ed"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-i-ne-d3717e64f783",
+    "name": "Area M, ‘Temple’ M1, M I NE",
+    "areaName": "Area M, ‘Temple’ M1, M I NE",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "d3717e64f783"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-i-nw-52b73484031d",
+    "name": "Area M, ‘Temple’ M1, M I NW",
+    "areaName": "Area M, ‘Temple’ M1, M I NW",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "52b73484031d"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-i-se-c38eb8a3b094",
+    "name": "Area M, ‘Temple’ M1, M I SE",
+    "areaName": "Area M, ‘Temple’ M1, M I SE",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "c38eb8a3b094"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-i-sw-cf4672e68de3",
+    "name": "Area M, ‘Temple’ M1, M I SW",
+    "areaName": "Area M, ‘Temple’ M1, M I SW",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "cf4672e68de3"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-ii-ne-b22f19012e97",
+    "name": "Area M, ‘Temple’ M1, M II NE",
+    "areaName": "Area M, ‘Temple’ M1, M II NE",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "b22f19012e97"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-ii-nw-5c16624393f1",
+    "name": "Area M, ‘Temple’ M1, M II NW",
+    "areaName": "Area M, ‘Temple’ M1, M II NW",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "5c16624393f1"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-iii-ne-401e11cb75e0",
+    "name": "Area M, ‘Temple’ M1, M III NE",
+    "areaName": "Area M, ‘Temple’ M1, M III NE",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "401e11cb75e0"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-iii-se-e2722abbdeea",
+    "name": "Area M, ‘Temple’ M1, M III SE",
+    "areaName": "Area M, ‘Temple’ M1, M III SE",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "e2722abbdeea"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-iv-nw-b963b530a20c",
+    "name": "Area M, ‘Temple’ M1, M IV NW",
+    "areaName": "Area M, ‘Temple’ M1, M IV NW",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "b963b530a20c"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-m-iv-sw-06ee9f18696c",
+    "name": "Area M, ‘Temple’ M1, M IV SW",
+    "areaName": "Area M, ‘Temple’ M1, M IV SW",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "06ee9f18696c"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m1-temple-du-devin-c146eb43c1f8",
+    "name": "Area M, ‘Temple’ M1 (temple du devin)",
+    "areaName": "Area M, ‘Temple’ M1 (temple du devin)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "c146eb43c1f8"
+  },
+  {
+    "polygonId": "emar-area-m-temple-m2-9b5dffe5ab89",
+    "name": "Area M, Temple M2",
+    "areaName": "Area M, Temple M2",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "9b5dffe5ab89"
+  },
+  {
+    "polygonId": "emar-area-n-approximate-d2d66eb6ee81",
+    "name": "Area N (approximate)",
+    "areaName": "Area N (approximate)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "d2d66eb6ee81"
+  },
+  {
+    "polygonId": "emar-area-p-approximate-47f1df0ab815",
+    "name": "Area P (approximate)",
+    "areaName": "Area P (approximate)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "47f1df0ab815"
+  },
+  {
+    "polygonId": "emar-area-r-approximate-71760b4883d1",
+    "name": "Area R (approximate)",
+    "areaName": "Area R (approximate)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "71760b4883d1"
+  },
+  {
+    "polygonId": "emar-area-t-approximate-ad948f120ca8",
+    "name": "Area T (approximate)",
+    "areaName": "Area T (approximate)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "ad948f120ca8"
+  },
+  {
+    "polygonId": "emar-area-v-approximate-40d9b793f07c",
+    "name": "Area V (approximate)",
+    "areaName": "Area V (approximate)",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "40d9b793f07c"
+  },
+  {
+    "polygonId": "emar-upper-town-plq-73-52-room-with-floor-fs-15-73d7fe5bc27c",
+    "name": "Upper Town, Plq. 73/52, room with floor FS 15",
+    "areaName": "Upper Town, Plq. 73/52, room with floor FS 15",
+    "siteId": "EMAR",
+    "siteName": "Emar",
+    "geometryChecksum": "73d7fe5bc27c"
+  }
+]

@@ -1,5 +1,5 @@
 from marshmallow import fields, Schema, pre_dump, post_load
-from marshmallow.validate import Length
+from marshmallow.validate import Length, Range
 
 from ebl.schemas import ValueEnumField
 from ebl.dictionary.domain.word import WordOrigin
@@ -84,6 +84,7 @@ class WordSchema(Schema):
     homonym = homonym()
     attested = attested()
     legacyLemma = fields.String(required=True)
+    spellingRevision = fields.Integer(strict=True, validate=Range(min=1))
     forms = fields.Nested(FormSchema, required=True, many=True)
     meaning = meaning()
     logograms = fields.Nested(LogogramSchema, required=True, many=True)
