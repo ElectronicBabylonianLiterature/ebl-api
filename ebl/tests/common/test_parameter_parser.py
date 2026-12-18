@@ -158,7 +158,7 @@ def test_parse_transliteration(sign_repository):
     assert parse(PARAMS) == {
         **PARAMS,
         "transliteration": [
-            factory.create(line).regexp
+            factory.create(line).lines[0]
             for line in PARAMS["transliteration"].splitlines()
         ],
     }
@@ -179,7 +179,7 @@ def test_pipeline(sign_repository):
         "limit": 42,
         "pages": "3",
         "transliteration": [
-            factory.create(line).regexp
+            factory.create(line).lines[0]
             for line in PARAMS["transliteration"].splitlines()
         ],
     }

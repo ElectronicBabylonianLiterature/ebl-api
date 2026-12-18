@@ -1,4 +1,6 @@
 from typing import Any, Dict, Iterable, List, Mapping, Tuple
+from bson.code import Code
+from ebl.corpus.domain.chapter_query import searchable_signs
 from ebl.transliteration.domain.transliteration_query import TransliterationQuery
 
 
@@ -7,6 +9,10 @@ def filter_query_by_transliteration(
 ) -> List:
     _cursor = []
     for chapter in cursor:
+        chapter["signs"] = [
+            signs if isinstance(signs, str) and not isinstance(signs, Code) else None
+            for signs in chapter["signs"]
+        ]
         manuscript_matches = find_manuscript_matches(query, chapter)
         text_lines, colophon_lines = find_chapter_query_lines(
             manuscript_matches, chapter["lines"]
@@ -21,29 +27,32 @@ def filter_query_by_transliteration(
 
 
 def find_manuscript_matches(query: TransliterationQuery, chapter: Mapping) -> List:
-    match_indexes = [
-        (query.match(signs), idx) for idx, signs in enumerate(chapter["signs"])
-    ]
-    return [
-        (
-            chapter["manuscripts"][idx]["id"],
-            dict.fromkeys(match),
-            get_line_indexes(chapter, idx),
-        )
-        for match, idx in match_indexes
-        if match
-    ]
+    results = []
+    for idx, signs in enumerate(chapter["signs"]):
+        if signs is None or idx >= len(chapter["manuscripts"]):
+            continue
+        manuscript = chapter["manuscripts"][idx]
+        unplaced = (manuscript.get("unplacedLines") or {}).get("lines") or []
+        count = sum(line.get("type") == "TextLine" for line in unplaced)
+        matches = query.match(searchable_signs(signs, count))
+        if matches:
+            results.append(
+                (
+                    manuscript["id"],
+                    dict.fromkeys(matches),
+                    get_line_indexes(chapter, idx),
+                )
+            )
+    return results
 
 
 def get_line_indexes(chapter: Mapping, idx: int) -> List:
-    return remove_duplicates(
-        [
-            lineIdx
-            for lineIdx, manuscript in get_all_line_manuscript_indexes(chapter)
-            if manuscript["manuscriptId"] == chapter["manuscripts"][idx]["id"]
-            and manuscript["line"]["type"] == "TextLine"
-        ]
-    )
+    return [
+        line_idx
+        for line_idx, manuscript in get_all_line_manuscript_indexes(chapter)
+        if manuscript["manuscriptId"] == chapter["manuscripts"][idx]["id"]
+        and manuscript["line"]["type"] == "TextLine"
+    ]
 
 
 def get_all_line_manuscript_indexes(chapter: Mapping) -> List:
@@ -115,7 +124,3 @@ def collect_matching_lines(
             manuscript_line_idx - manuscript_text_lines_length
         )
     return text_lines, colophon_lines
-
-
-def remove_duplicates(lst: List) -> List:
-    return list(dict.fromkeys(lst))

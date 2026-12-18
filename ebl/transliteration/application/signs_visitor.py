@@ -1,4 +1,3 @@
-import re
 from typing import (
     Callable,
     MutableSequence,
@@ -46,9 +45,11 @@ from ebl.transliteration.domain.unknown_sign_tokens import UnknownSign
 from ebl.transliteration.domain.word_tokens import Word
 
 
+_FLAGS = str.maketrans("", "", "".join(flag.value for flag in Flag))
+
+
 def strip_flags(name: str) -> str:
-    pattern = f"[{''.join([re.escape(flag.value) for flag in Flag])}]"
-    return re.sub(pattern, "", name)
+    return name.translate(_FLAGS)
 
 
 VisitorMethod = TypeVar("VisitorMethod", bound=Callable[..., None])

@@ -1,3 +1,4 @@
+import attr
 import falcon
 import pytest
 
@@ -86,3 +87,20 @@ def test_query_chapter_lemmas_and_signs(client, text_repository, params, expecte
 
     assert result.status == falcon.HTTP_OK
     assert result.json == query_response_of(CHAPTER_WITH_SIGNS_AND_LEMMAS, *expected)
+
+
+@pytest.mark.usefixtures("registered_sign_repository")
+def test_alternate_readings_stay_at_one_position_in_one_manuscript(
+    client, text_repository
+):
+    chapter = attr.evolve(
+        CHAPTER_WITH_SIGNS,
+        signs=("MA", "ŠU", "MA/TI ŠU X\nTI BA X"),
+    )
+    text_repository.create_chapter(chapter)
+    for query in ("ma šu", "ti šu", "[ma|ti] šu", "ma ? x"):
+        response = client.simulate_get(
+            "/corpus/query", params={"transliteration": query}
+        )
+        assert response.status == falcon.HTTP_OK
+        assert response.json == query_response_of(chapter, [2], [1]), query

@@ -1,121 +1,177 @@
-from typing import List, Dict
-from ebl.common.query.util import flatten_field, ngrams
+from typing import Sequence
+
+from ebl.common.query.sign_positions import (
+    array_or_empty,
+    expanded_rows,
+    is_text_line_type,
+    mandatory_signs,
+    matching_starts,
+    sign_stream,
+)
+from ebl.fragmentarium.infrastructure.canonical_signs import (
+    candidate_code,
+    indexable,
+    indexed_rows,
+)
+from ebl.transliteration.domain.transliteration_query import LinePattern, as_pattern
+
+
+def fragment_line_types() -> dict:
+    return {
+        "$map": {
+            "input": array_or_empty("$text.lines"),
+            "as": "line",
+            "in": "$$line.type",
+        }
+    }
+
+
+def line_lemmas() -> dict:
+    return {
+        "$map": {
+            "input": array_or_empty("$text.lines"),
+            "in": {"$ifNull": ["$$this.content.uniqueLemma", []]},
+        }
+    }
+
+
+def source_revision(query: dict) -> dict:
+    """Track sort keys and only the fields that can invalidate this search."""
+    fields = {
+        "number": {
+            "number": "$museumNumber",
+            "accession": "$accession",
+            "excavation": "$archaeology.excavationNumber",
+            "cdli": "$externalNumbers.cdliNumber",
+        },
+        "scriptPeriod": "$script.period",
+        "scriptPeriodModifier": "$script.periodModifier",
+        "genre": "$genres.category",
+        "museum": "$museum",
+        "project": "$projects",
+        "site": "$archaeology.site",
+        "bibId": "$references",
+        "dossier": "$dossiers.dossierId",
+        "findspotId": "$archaeology.findspotId",
+        "findspotIds": "$archaeology.findspotId",
+        "transliteration": {"signs": "$signs", "types": fragment_line_types()},
+        "lemmas": {"values": line_lemmas(), "types": fragment_line_types()},
+    }
+    return {
+        "order": {
+            "$toHashedIndexKey": {"script": "$script.sortKey", "number": "$_sortKey"}
+        },
+        **{
+            key: {"$toHashedIndexKey": {"value": value}}
+            for key, value in fields.items()
+            if key in query
+        },
+    }
 
 
 class SignMatcher:
-    def __init__(self, pattern: List[str]):
-        self.pattern = pattern
-        self._pattern_length = len(pattern)
-        self._is_multiline = self._pattern_length > 1
+    def __init__(
+        self,
+        pattern: Sequence[LinePattern] | Sequence[str],
+        *,
+        indexed: bool = False,
+    ) -> None:
+        self.pattern = [as_pattern(line) for line in pattern]
+        self._indexed = indexed
 
-    def _match_multiline(self) -> List[Dict]:
-        return [
-            {"$addFields": {"ngram": ngrams("$signLines", self._pattern_length)}},
-            {"$unwind": {"path": "$ngram", "includeArrayIndex": "ngramIndex"}},
-            {
-                "$match": {
-                    f"ngram.{i}": {"$regex": line_pattern}
-                    for i, line_pattern in enumerate(self.pattern)
-                }
-            },
-        ]
-
-    def _match_single_line(self) -> List[Dict]:
+    def _prefilter_signs(self) -> list[dict]:
+        terms = mandatory_signs(self.pattern)
+        if self._indexed or not terms:
+            return []
+        anchor = max(terms, key=len)
         return [
             {
-                "$unwind": {
-                    "path": "$signLines",
-                    "includeArrayIndex": "signLineIndex",
-                }
-            },
-            {
                 "$match": {
-                    "signLines": {"$regex": self.pattern[0]},
+                    "$expr": {
+                        "$gte": [
+                            {
+                                "$indexOfBytes": [
+                                    sign_stream("$signs"),
+                                    {"$literal": anchor},
+                                ]
+                            },
+                            0,
+                        ]
+                    }
                 }
-            },
+            }
         ]
 
-    def _prefilter_signs(self) -> List[Dict]:
-        predicates = [{"signs": {"$regex": pattern}} for pattern in self.pattern]
-        return [{"$match": {"$and": predicates}}] if predicates else []
+    def _starts(self) -> dict:
+        code = candidate_code(self.pattern)
+        if self._indexed and code:
+            return indexed_rows(code)
+        if self._indexed and self.pattern:
+            for term in mandatory_signs(self.pattern[:1]):
+                if indexable(term):
+                    return matching_starts(
+                        self.pattern, "$signs", candidate_rows=indexed_rows(term)
+                    )
+        return matching_starts(self.pattern, "$signs")
 
-    def _expand_line_ranges(self) -> Dict:
+    def _source_lines(self) -> dict:
+        indices = {
+            "$filter": {
+                "input": {"$range": [0, {"$size": "$lineTypes"}]},
+                "as": "n",
+                "cond": is_text_line_type({"$arrayElemAt": ["$lineTypes", "$$n"]}),
+            }
+        }
+        width = len(self.pattern)
+        mapped = {
+            "$filter": {
+                "input": expanded_rows("$starts", width),
+                "as": "ordinal",
+                "cond": {"$lt": ["$$ordinal", {"$size": "$$indices"}]},
+            }
+        }
         return {
-            "$map": {
-                "input": {
-                    "$range": [
-                        "$ngramIndex",
-                        {
-                            "$add": [
-                                "$ngramIndex",
-                                self._pattern_length,
-                            ]
-                        },
-                    ]
+            "$let": {
+                "vars": {"indices": indices},
+                "in": {
+                    "$map": {
+                        "input": mapped,
+                        "as": "ordinal",
+                        "in": {"$arrayElemAt": ["$$indices", "$$ordinal"]},
+                    }
                 },
-                "as": "index",
-                "in": {"$arrayElemAt": ["$textLineIndices", "$$index"]},
             }
         }
 
-    def _map_signs_to_textlines(self) -> List[Dict]:
+    def build_pipeline(
+        self, count_matches_per_item: bool = True, *, include_lemmas: bool = False
+    ) -> list[dict]:
         return [
+            *self._prefilter_signs(),
             {
                 "$project": {
                     "museumNumber": True,
                     "_sortKey": True,
                     "_scriptSortKey": "$script.sortKey",
-                    "lineTypes": "$text.lines.type",
-                    "signs": True,
+                    "lineTypes": fragment_line_types(),
+                    "starts": self._starts(),
+                    **({"lemmas": line_lemmas()} if include_lemmas else {}),
                 }
             },
-            {"$unwind": {"path": "$lineTypes", "includeArrayIndex": "lineIndex"}},
-            {"$match": {"lineTypes": "TextLine"}},
+            {"$match": {"starts.0": {"$exists": True}}},
             {
-                "$group": {
-                    "_id": "$_id",
-                    "museumNumber": {"$first": "$museumNumber"},
-                    "_sortKey": {"$first": "$_sortKey"},
-                    "_scriptSortKey": {"$first": "$_scriptSortKey"},
-                    "textLineIndices": {"$push": "$lineIndex"},
-                    "signLines": {"$first": {"$split": ["$signs", "\n"]}},
+                "$project": {
+                    "museumNumber": True,
+                    "_sortKey": True,
+                    "_scriptSortKey": True,
+                    "matchingLines": self._source_lines(),
+                    **({"lemmas": True} if include_lemmas else {}),
+                    **(
+                        {"matchCount": {"$size": "$starts"}}
+                        if count_matches_per_item
+                        else {}
+                    ),
                 }
             },
-        ]
-
-    def build_pipeline(self, count_matches_per_item=True) -> List[Dict]:
-        return [
-            *self._prefilter_signs(),
-            *self._map_signs_to_textlines(),
-            *(
-                self._match_multiline()
-                if self._is_multiline
-                else self._match_single_line()
-            ),
-            {
-                "$group": {
-                    "_id": "$_id",
-                    "museumNumber": {"$first": "$museumNumber"},
-                    "_sortKey": {"$first": "$_sortKey"},
-                    "_scriptSortKey": {"$first": "$_scriptSortKey"},
-                    "matchingLines": {
-                        "$push": (
-                            self._expand_line_ranges()
-                            if self._is_multiline
-                            else {
-                                "$arrayElemAt": [
-                                    "$textLineIndices",
-                                    "$signLineIndex",
-                                ]
-                            }
-                        )
-                    },
-                    **({"matchCount": {"$sum": 1}} if count_matches_per_item else {}),
-                }
-            },
-            *(
-                [{"$addFields": {"matchingLines": flatten_field("$matchingLines")}}]
-                if self._is_multiline
-                else []
-            ),
+            {"$match": {"matchingLines.0": {"$exists": True}}},
         ]

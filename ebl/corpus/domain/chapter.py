@@ -24,7 +24,10 @@ from ebl.transliteration.domain.translation_line import (
     TranslationLine,
 )
 from ebl.transliteration.domain.transliteration_query import TransliterationQuery
-from ebl.corpus.domain.chapter_query import ChapterQueryColophonLines
+from ebl.corpus.domain.chapter_query import (
+    ChapterQueryColophonLines,
+    manuscript_matches,
+)
 
 ChapterItem = Union["Chapter", Manuscript, Line, ManuscriptLine]
 
@@ -242,4 +245,4 @@ class Chapter:
     def _match(
         self, query: TransliterationQuery
     ) -> Sequence[Sequence[Tuple[int, int]]]:
-        return [query.match(signs) for signs in self.signs if signs is not None]
+        return manuscript_matches(query, self.signs, self.manuscripts)

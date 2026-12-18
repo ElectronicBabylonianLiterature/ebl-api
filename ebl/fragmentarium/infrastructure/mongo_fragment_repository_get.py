@@ -10,15 +10,15 @@ from ebl.common.query.query_schemas import (
 from ebl.errors import NotFoundError
 from ebl.fragmentarium.domain.archaeology import ExcavationNumber
 from ebl.fragmentarium.domain.fragment import Fragment
-from ebl.fragmentarium.domain.fragment_query_summary import FragmentQueryResult
 from ebl.fragmentarium.infrastructure.canonical_signs import (
     FIELD,
     REVISION,
     QUERY_COLLATION as FRAGMENT_QUERY_COLLATION,
-    candidate_stages,
+)
+from ebl.fragmentarium.infrastructure.mongo_fragment_repository_search import (
+    MongoFragmentRepositorySearch,
 )
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository_get_summary import (
-    MongoFragmentRepositoryGetSummary,
     load_museum_number,
     load_query_result,
 )
@@ -30,7 +30,6 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository_pipelines import
     omit_text_lines,
 )
 from ebl.fragmentarium.domain.fragment_pager_info import FragmentPagerInfo
-from ebl.fragmentarium.infrastructure.fragment_pattern_matcher import PatternMatcher
 from ebl.fragmentarium.infrastructure.queries import (
     HAS_TRANSLITERATION,
     aggregate_latest,
@@ -50,7 +49,7 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository_get_extended imp
 RETRIEVE_ALL_LIMIT = 1000
 
 
-class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
+class MongoFragmentRepositoryGetBase(MongoFragmentRepositorySearch):
     def query_by_museum_number(
         self,
         number: Union[MuseumNumber, ExcavationNumber],
@@ -128,31 +127,6 @@ class MongoFragmentRepositoryGetBase(MongoFragmentRepositoryGetSummary):
             next_ = self.query_by_sort_key(current + 1)
 
         return FragmentPagerInfo(prev, next_)
-
-    def query(
-        self, query: dict, user_scopes: Sequence[Scope] = ()
-    ) -> Union[QueryResult, FragmentQueryResult]:
-        cursor = (
-            self._fragments.aggregate(
-                [
-                    *candidate_stages(
-                        self._raw_fragments, query.get("transliteration", ())
-                    ),
-                    *PatternMatcher(
-                        query, self._provenance_service, user_scopes
-                    ).build_pipeline(),
-                ],
-                collation=FRAGMENT_QUERY_COLLATION,
-                allowDiskUse=True,
-            )
-            if set(query) - {"lemmaOperator"}
-            else iter([])
-        )
-        return (
-            self._load_fragment_query_result(next(cursor, None))
-            if "limit" in query
-            else load_query_result(cursor)
-        )
 
     def query_latest(self) -> QueryResult:
         return load_query_result(
