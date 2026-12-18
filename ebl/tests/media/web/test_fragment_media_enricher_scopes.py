@@ -10,6 +10,7 @@ from ebl.tests.media.factories import (
     association,
     copy_media,
     photo_media,
+    representations,
     stored_media_sequence,
 )
 from ebl.tests.media.in_memory_media import (
@@ -97,3 +98,31 @@ def test_restricted_primary_photo_is_shown_to_authorized_users() -> None:
     summary = primary_enricher().enrich(DOCUMENT, NUMBER, reader())["mediaSummary"]
     assert summary["count"] == 3
     assert summary["primary"]["id"] == str(RESTRICTED_PRIMARY.id)
+
+
+def test_fallback_uses_only_readable_media_in_canonical_order() -> None:
+    primary = photo_media(media_representations=representations(thumbnails=()))
+    restricted = attr.evolve(
+        RESTRICTED_COPY,
+        associations=(association(sort_order=1, is_primary=False),),
+    )
+    visible = attr.evolve(
+        OPEN_PHOTO,
+        associations=(association(sort_order=2, is_primary=False),),
+    )
+    service = DefaultMediaService(
+        InMemoryMediaRepository(stored_media_sequence(primary, restricted, visible)),
+        InMemoryRepresentationStore(),
+    )
+    summaries = FragmentMediaEnricher(service)
+    for user, expected in ((Guest(), visible), (reader(), restricted)):
+        detail = summaries.enrich(DOCUMENT, NUMBER, user)
+        assert summaries.enrich_rows([DOCUMENT], user) == [detail]
+        summary = detail["mediaSummary"]
+        assert summary["thumbnailMediaId"] == str(expected.id)
+        assert summary["thumbnail"]["url"] == (
+            f"/media/{expected.id}/thumbnail/small?fragment=K.1"
+        )
+        assert summary["primary"]["id"] == str(primary.id)
+        assert "thumbnail" not in summary["primary"]
+    assert str(restricted.id) not in json.dumps(summaries.enrich(DOCUMENT, NUMBER))

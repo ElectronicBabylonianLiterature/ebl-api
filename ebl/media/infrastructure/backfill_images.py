@@ -67,7 +67,9 @@ def inspect_image(
 ) -> tuple[MediaRepresentation, dict[str, str]]:
     digest = checksum(content)
     if content.read(2) == b"\xff\xd8":
-        width, height, evidence = inspect_jpeg(content, length)
+        width, height, evidence = inspect_jpeg(
+            content, length, policy.exif_credit_encoding
+        )
         if width * height > policy.max_pixels:
             return MediaRepresentation(
                 "image/jpeg", width, height, length, MediaChecksum(value=digest)
@@ -94,7 +96,7 @@ def inspect_image(
                     length,
                     MediaChecksum(value=digest),
                 )
-                evidence = exif_evidence(image.getexif())
+                evidence = exif_evidence(image.getexif(), policy.exif_credit_encoding)
                 image.load()
                 return representation, evidence
     except (Image.DecompressionBombError, Image.DecompressionBombWarning) as error:

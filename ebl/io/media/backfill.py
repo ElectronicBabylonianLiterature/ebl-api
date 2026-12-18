@@ -10,7 +10,7 @@ from pymongo.errors import PyMongoError
 from pymongo.uri_parser import split_hosts
 from ebl.io.media.backfill_commands import MigrationRunOptions, apply_plan, dry_run
 from ebl.io.media.backfill_plan_file import inspect_plan
-from ebl.media.application.backfill_plan import BackfillPolicy
+from ebl.media.application.backfill_plan import BackfillPolicy, ExifCreditEncoding
 from ebl.media.application.media_requests import BackfillRequest
 from ebl.media.infrastructure.backfill_runner import LegacyPhotoMigration
 from ebl.media.infrastructure.backfill_sources import LegacyPhotoSources
@@ -44,6 +44,12 @@ def parser() -> argparse.ArgumentParser:
             command_parser.add_argument("--generate-previews", action="store_true")
             command_parser.add_argument(
                 "--no-map-attribution", dest="map_attribution", action="store_false"
+            )
+            command_parser.add_argument(
+                "--exif-credit-encoding",
+                choices=[encoding.value for encoding in ExifCreditEncoding],
+                default=ExifCreditEncoding.LATIN1.value,
+                help="Preserve Latin-1 credits by default. Choose utf-8 for known eBL UTF-8 sources.",
             )
         elif command == "apply":
             command_parser.add_argument("--plan", required=True, type=Path)
@@ -86,6 +92,9 @@ def policy_for(arguments: argparse.Namespace) -> BackfillPolicy:
     return BackfillPolicy(
         generate_previews=getattr(arguments, "generate_previews", False),
         map_attribution=getattr(arguments, "map_attribution", True),
+        exif_credit_encoding=ExifCreditEncoding(
+            getattr(arguments, "exif_credit_encoding", ExifCreditEncoding.LATIN1.value)
+        ),
     )
 
 
