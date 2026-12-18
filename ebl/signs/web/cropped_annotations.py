@@ -24,6 +24,7 @@ class CroppedAnnotationsResource:
         cropped_signs = self._cropped_annotations_service.find_annotations_by_sign(
             sign_name,
             user=req.context["user"],
+            cursor=req.get_param("cursor"),
             offset=req.get_param_as_int("offset", min_value=0, max_value=2147483647),
             centroids_only=bool(centroids_only),
             include_unclustered=bool(include_unclustered),
@@ -53,6 +54,7 @@ class ClusterCroppedAnnotationsResource:
         cropped_signs = self._cropped_annotations_service.find_annotations_by_sign(
             sign_name,
             user=req.context["user"],
+            cursor=req.get_param("cursor"),
             offset=req.get_param_as_int("offset", min_value=0, max_value=2147483647),
             centroids_only=False,
             include_unclustered=False,

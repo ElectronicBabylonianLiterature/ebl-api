@@ -132,15 +132,15 @@ class FragmentsResource:
         exclude_lines = cast(bool, req.get_param_as_bool("excludeLines", default=False))
         try:
             fragment, has_photo = self._finder.find(
-                parse_museum_number(number), lines=lines, exclude_lines=exclude_lines
+                parse_museum_number(number), lines, exclude_lines
             )
         except NotFoundError:
             fragment, has_photo = self._finder.find(
-                parse_excavation_number(number),
-                lines=lines,
-                exclude_lines=exclude_lines,
+                parse_excavation_number(number), lines, exclude_lines
             )
         user: User = req.context["user"]
+        if not user.can_read_fragment(fragment.authorized_scopes or ()):
+            raise falcon.HTTPForbidden()
         resp.media = self._dto_factory.create(fragment, user, has_photo)
         if self._include_text_revision:
             resp.media["textRevision"] = revision_of(fragment.text)

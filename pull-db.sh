@@ -35,7 +35,7 @@ fi
 mkdir -p "$tempFolder" || exit 1
 
 dump_exclusions=()
-restore_exclusions=('--nsExclude=*.mediaTiles' '--nsExclude=*.photos.*' '--nsExclude=*.folios.*')
+restore_exclusions=('--nsExclude=*.mediaTiles' '--nsExclude=*.photos.*' '--nsExclude=*.thumbnails.*' '--nsExclude=*.folios.*')
 if [[ "${PULL_DB_INCLUDE_MEDIA:-false}" != true ]]; then
     for collection in media.files media.chunks cropped_sign_images; do
         dump_exclusions+=("--excludeCollection=$collection")
@@ -50,6 +50,7 @@ mongodump -h "$sourceHost" \
     --excludeCollection=changelog \
     --excludeCollection=mediaTiles \
     --excludeCollectionsWithPrefix=folios. \
+    --excludeCollectionsWithPrefix=thumbnails. \
     --excludeCollectionsWithPrefix=photos. \
     --excludeCollectionsWithPrefix=fragments_ \
     --excludeCollectionsWithPrefix=texts_ \

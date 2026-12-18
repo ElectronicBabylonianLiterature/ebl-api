@@ -8,7 +8,9 @@ import attr
 from pymongo.collection import Collection
 
 from ebl.errors import ConflictError
+from ebl.media.application.media_runtime import valid_tiles
 from ebl.media.application.media_tiles import PinnedTiles, TileSet
+from ebl.media.domain import MediaRepresentation
 
 
 def expected_images(info: TileSet) -> Iterator[str]:
@@ -26,7 +28,7 @@ def fingerprint(manifest: dict) -> str:
     return sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
 
-def verified_info(manifest: dict) -> TileSet | None:
+def verified_info(manifest: dict, original: MediaRepresentation) -> TileSet | None:
     try:
         info = TileSet(**manifest["info"])
         if (
@@ -37,7 +39,7 @@ def verified_info(manifest: dict) -> TileSet | None:
             or max(info.width, info.height) > 65535
             or info.tile_size != 512
             or info.max_divisor not in (1, 2, 4, 8)
-            or max(info.display_width, info.display_height) > 5120
+            or not valid_tiles(original, info)
             or manifest.get("fingerprint") != fingerprint(manifest)
             or manifest["hashes"].keys() != set(expected_images(info))
         ):

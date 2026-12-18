@@ -1,6 +1,7 @@
 from typing import BinaryIO
 from unittest.mock import patch
 
+import attr
 import pytest
 from pymongo.database import Database
 
@@ -11,6 +12,7 @@ from ebl.media.infrastructure import tile_preparation as worker
 from ebl.media.infrastructure.media_documents import stored_document
 from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles, cache_key
 from ebl.media.infrastructure.photo_tiles import BuiltTiles, TileSink
+from ebl.media.infrastructure.tile_integrity import fingerprint
 from ebl.media.infrastructure.tile_preparation import ensure_uploaded_photo_tiles
 from ebl.media.infrastructure.tile_publication import TilePublication
 from ebl.tests.media.factories import checksum, photo_media, stored_media
@@ -164,7 +166,24 @@ def test_only_explicit_repair_replaces_verified_but_mismatched_frame(
     old = TilePublication(media_database, uploaded, key)
     old.start()
     old.write("1:0:0", b"wrong")
-    old.publish(TileSet(400, 400, 1, 200, 200), b"display")
+    info = TileSet(400, 400, 1, 200, 200)
+    with pytest.raises(ValueError, match="Incomplete tile generation"):
+        old.publish(info, b"display")
+    # Simulate an existing publication from before frame validation.
+    manifest = {
+        "_id": key,
+        "generation": old.version.generation,
+        "info": attr.asdict(info),
+        "hashes": old.hashes,
+    }
+    manifest["fingerprint"] = fingerprint(manifest)
+    old.collection.replace_one({"_id": key}, manifest)
+    cache = MongoMediaTiles(media_database)
+    assert not cache.available([uploaded.media])
+    assert cache.overview(uploaded.media) is None
+    assert cache.tile(uploaded.media, 1, 0, 0) is None
+    with pytest.raises(ValueError, match="Rebuild"):
+        cache.pin(uploaded.media)
     with (
         patch.object(worker, "GridFsMediaRepresentationStore"),
         patch.object(worker, "build_tiles", side_effect=build) as encode,

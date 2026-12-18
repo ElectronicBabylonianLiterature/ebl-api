@@ -1,5 +1,6 @@
 import pytest
 
+from ebl.fragmentarium.application import cropped_annotations_service as service
 from ebl.tests.fragmentarium.annotation_support import Editor, box, disable_legacy
 
 
@@ -83,8 +84,9 @@ def test_stale_media_and_cross_photo_references_hidden(editor, database):
 
 
 @pytest.mark.parametrize("reason", ["restricted", "missing", "misbound"])
+@pytest.mark.parametrize("paging", ["offset=0", "cursor=start"])
 def test_overview_keeps_public_variant_when_centroid_unavailable(
-    editor, database, reason
+    editor, database, reason, paging
 ):
     from ebl.tests.fragmentarium.annotation_support import seed
     from ebl.tests.media.factories import SECOND_PHOTO_MEDIA_ID
@@ -103,7 +105,7 @@ def test_overview_keeps_public_variant_when_centroid_unavailable(
 
     def overview():
         return editor.client.simulate_get(
-            "/signs/KU/images?centroids_only=true&include_unclustered=true&offset=0"
+            f"/signs/KU/images?centroids_only=true&include_unclustered=true&{paging}"
         ).json["items"]
 
     assert {row["annotationId"] for row in overview()} == {"one", "second"}
@@ -131,8 +133,6 @@ def test_overview_keeps_public_variant_when_centroid_unavailable(
 
 
 def test_sign_pages_resume_at_first_unreturned_image(editor, monkeypatch):
-    from ebl.fragmentarium.application import cropped_annotations_service as service
-
     url = "/signs/KU/images"
     first, second = editor.client.simulate_get(url).json
     monkeypatch.setattr(
@@ -158,3 +158,88 @@ def test_sign_pages_resume_at_first_unreturned_image(editor, monkeypatch):
         "items": [],
         "nextOffset": None,
     }
+
+
+def test_cursor_survives_annotation_removal_and_insertion(editor, monkeypatch):
+    monkeypatch.setattr(service, "PAGE_SIZE", 1)
+    url = "/signs/KU/images"
+    first = editor.client.simulate_get(url, params={"cursor": "start"}).json
+    assert [row["annotationId"] for row in first["items"]] == ["one"]
+    assert first["nextCursor"]
+    assert editor.post([box("second", 40), box("before")], version=1).status_code == 200
+    last = editor.client.simulate_get(url, params={"cursor": first["nextCursor"]}).json
+    assert [row["annotationId"] for row in last["items"]] == ["second"]
+    assert last["nextCursor"] is None
+
+
+def test_overview_cursor_groups_members_and_resumes_after_size_limit(
+    editor, database, monkeypatch
+):
+    url = "/signs/KU/images"
+    entries = [box("variant"), box("one", 40), box("z", 70)]
+    assert editor.post(entries, version=1).status_code == 200
+    cluster = {
+        "clusterId": "a",
+        "clusterRank": 0,
+        "form": "canonical",
+        "clusterSize": 2,
+        "isMain": True,
+    }
+    database["annotations"].update_one(
+        {},
+        {
+            "$set": {
+                "annotations.0.pcaClustering": dict(cluster, isCentroid=False),
+                "annotations.1.pcaClustering": dict(cluster, isCentroid=True),
+            }
+        },
+    )
+    params = {
+        "cursor": "start",
+        "centroids_only": "true",
+        "include_unclustered": "true",
+    }
+    rows = editor.client.simulate_get(url, params=params).json["items"]
+    assert sorted(row["annotationId"] for row in rows) == ["one", "z"]
+    monkeypatch.setattr(
+        service, "MAX_IMAGE_BYTES", max(len(row["image"]) for row in rows)
+    )
+    first = editor.client.simulate_get(url, params=params).json
+    assert first["items"] == rows[:1]
+    params["cursor"] = first["nextCursor"]
+    assert editor.client.simulate_get(url, params=params).json == {
+        "items": rows[1:],
+        "nextCursor": None,
+    }
+
+    def variants_page(cursor):
+        return editor.client.simulate_get(
+            url + "/cluster/a",
+            params={
+                "cursor": cursor,
+                "script": editor.fragment.script.period.long_name,
+            },
+        ).json
+
+    variants = variants_page("start")
+    second = variants_page(variants["nextCursor"])
+    assert [row["annotationId"] for row in variants["items"] + second["items"]] == [
+        "one",
+        "variant",
+    ]
+    assert second["nextCursor"] is None
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"cursor": "start", "offset": 1},
+        {"cursor": "!"},
+        {"cursor": "e30="},
+        {"cursor": "WyJhIiwiYiIsIlx1ZDgwMCJd"},
+    ],
+)
+def test_bad_sign_image_cursor(editor, params):
+    assert editor.client.simulate_get(
+        "/signs/KU/images", params=params
+    ).status_code in (400, 422)

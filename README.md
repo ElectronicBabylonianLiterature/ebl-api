@@ -672,11 +672,14 @@ limit changed boxes to 32 million pixels in total and 2.5 million per crop.
 
 #### Paging sign images
 
-For the sign overview and cluster endpoints, add `offset=0` and follow
-`nextOffset` until it is null. Each page contains `items` and `nextOffset`.
-Pages contain up to 64 candidates and 16 MiB of base64 image data. Offsets
-count visible candidates. Restart from zero after edits or access changes.
-Without an offset, small results remain arrays. Larger requests fail with
+For the sign overview and cluster endpoints, start with `cursor=start`.
+Send each non-null `nextCursor` as the next request's URL-encoded `cursor`
+with the same filters. Keys identify a period and cluster in the overview
+or a fragment, photo and annotation for individual images. Each request
+rechecks visibility and returns up to 64 candidates and 16 MiB of base64
+image data. Refresh to see newly added results before the current position.
+Older clients may still use `offset=0` and `nextOffset` separately.
+Without paging, small results remain arrays. Larger requests fail with
 instructions to use paging. The overview with `centroids_only=true` and
 `include_unclustered=true` prefers a readable centroid, otherwise it
 returns a visible member without changing its `isCentroid` flag.
@@ -694,6 +697,9 @@ tiles for eligible JPEGs above 40 MP. Grant the uploader access to
 Each worker can require three bytes per pixel of decoder scratch space
 plus the source file. Use `--photo-workers 1` to limit parallel work.
 Native tile sources are limited to 512 million pixels and 512 MiB.
+The uploader reports originals beyond these limits as `unsupported`.
+Retrying the same source cannot enable zoom. Tile sets whose dimensions
+disagree with the original stay hidden until explicit repair.
 
 A pending tile result preserves the upload and allows a verified retry
 using the same receipt. Automatic retries verify published generations
@@ -907,8 +913,8 @@ photos. A build predating this switch requires an independent proxy or
 storage block.
 
 Development database pulls omit owned GridFS files and chunks, native
-sign crops, legacy photo and folio buckets and tile data. Use a fresh
+sign crops, legacy photos, thumbnails, folios and tile data. Use a fresh
 private dump folder and an isolated target. Existing local files and
 collections remain in place. Set `PULL_DB_INCLUDE_MEDIA=true` only for
 authorized copies that need the owned media bucket and sign crops.
-Legacy photos, folios and tile data stay excluded even with this option.
+Legacy photos, thumbnails, folios and tile data stay excluded even with this option.

@@ -133,8 +133,10 @@ def test_old_workers_cannot_replace_or_abort_a_completed_publication(
     apply(media_database, active)
     with pytest.raises(ValueError, match="publication changed"):
         stale.start()
-    old.write("1:0:0", b"old")
+    for suffix in expected_images(INFO):
+        if suffix != "display":
+            old.write(suffix, b"old")
     with pytest.raises(ValueError, match="superseded"):
-        old.publish(TileSet(400, 400, 1, 200, 200), b"display")
+        old.publish(INFO, b"display")
     old.abort()
     assert MongoMediaTiles(media_database).tile(active.media, 1, 0, 0) == b"left"

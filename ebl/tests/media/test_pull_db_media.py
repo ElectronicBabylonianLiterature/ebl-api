@@ -35,5 +35,7 @@ def test_pull_media_exclusions(
         assert (f"--nsExclude=*.{name}" in restore) is not include
     assert "--excludeCollection=mediaTiles" in dump
     assert "--nsExclude=*.mediaTiles" in restore
+    assert "--excludeCollectionsWithPrefix=thumbnails." in dump
+    assert "--nsExclude=*.thumbnails.*" in restore
     assert "--nsExclude=*.photos.*" in restore
     assert "--nsExclude=*.folios.*" in restore

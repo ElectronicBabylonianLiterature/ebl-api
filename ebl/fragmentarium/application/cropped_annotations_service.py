@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Iterator, Sequence
-from itertools import islice
+from itertools import groupby, islice
 from typing import Optional
 
 import attr
@@ -92,20 +92,40 @@ class CroppedAnnotationService:
         cluster_id: Optional[str] = None,
         script_filter: Optional[str] = None,
         offset: int | None = None,
+        cursor: str | None = None,
     ) -> list[dict] | dict:
+        if cursor is not None and offset is not None:
+            raise DataError("Choose either cursor or offset.")
         runtime = self._runtime
         if not runtime:
+            if cursor is not None:
+                return {"items": [], "nextCursor": None}
             return [] if offset is None else {"items": [], "nextOffset": None}
         overview = centroids_only and include_unclustered
-        matches = self._annotations_repository.find_by_sign(
+        filters = (
             sign,
             centroids_only and not overview,
             include_unclustered and not overview,
             cluster_id,
             script_filter,
         )
-        visible = self._visible(matches, user, runtime)
-        candidates = representatives(self._available(visible)) if overview else visible
+        candidates: Iterator[SignMatch]
+        if cursor is not None:
+            matches = self._annotations_repository.find_by_sign(
+                *filters, cursor=cursor, overview=overview
+            )
+            available = self._available(self._visible(matches, user, runtime))
+            # The first readable crop per key is the centroid or its fallback.
+            candidates = (
+                next(members)
+                for _, members in groupby(available, key=lambda group: group.cursor)
+            )
+        else:
+            matches = self._annotations_repository.find_by_sign(*filters)
+            visible = self._visible(matches, user, runtime)
+            candidates = (
+                representatives(self._available(visible)) if overview else visible
+            )
         start = offset or 0
         page = list(islice(candidates, start, start + PAGE_SIZE + 1))
         results: list[dict] = []
@@ -119,6 +139,11 @@ class CroppedAnnotationService:
                 resume = start + index
                 break
             results.append(row)
+        if cursor is not None:
+            return {
+                "items": results,
+                "nextCursor": page[resume - 1].cursor if resume else None,
+            }
         if offset is not None:
             return {"items": results, "nextOffset": resume}
         if resume is not None:

@@ -20,6 +20,11 @@ from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
 from ebl.fragmentarium.domain.annotation import Annotations
 from ebl.fragmentarium.infrastructure import mongo_annotation_publication as publication
 from ebl.fragmentarium.infrastructure.mongo_sign_visibility import visible_signs
+from ebl.fragmentarium.infrastructure.sign_image_cursor import (
+    decode_cursor,
+    encode_cursor,
+    page_stages,
+)
 from ebl.media.application.media_runtime import MediaRuntime
 from ebl.mongo_collection import MongoCollection
 from ebl.transliteration.domain.museum_number import MuseumNumber
@@ -112,6 +117,9 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         include_unclustered: bool = False,
         cluster_id: Optional[str] = None,
         script_filter: Optional[str] = None,
+        *,
+        cursor: str | None = None,
+        overview: bool = False,
     ) -> Iterable[SignMatch]:
         match_conditions: Dict[str, Any] = {
             "annotations.data.signName": sign,
@@ -156,14 +164,19 @@ class MongoAnnotationsRepository(AnnotationsRepository):
                 }
             )
 
+        after = decode_cursor(cursor)
+        if after and after["source"]:
+            # All cluster representatives precede individual images.
+            match_conditions["fragmentNumber"] = {"$gte": after["source"]}
         pipeline: list[dict] = [
             {"$match": match_conditions},
-            {"$sort": {"_id": 1}},
+            *([{"$sort": {"_id": 1}}] if cursor is None else []),
             {
                 "$lookup": {
                     "from": "fragments",
                     "localField": "fragmentNumber",
                     "foreignField": "_id",
+                    "pipeline": [{"$project": {"script": 1, "archaeology.site": 1}}],
                     "as": "fragment",
                 }
             },
@@ -171,7 +184,17 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         ]
 
         if script_filter:
-            pipeline.append({"$match": {"fragment.script.period": script_filter}})
+            pipeline.append(
+                {
+                    "$match": {
+                        "fragment.script.period": (
+                            {"$in": [script_filter, None]}
+                            if script_filter == "None"
+                            else script_filter
+                        )
+                    }
+                }
+            )
 
         pipeline.append(
             {
@@ -195,6 +218,8 @@ class MongoAnnotationsRepository(AnnotationsRepository):
             }
         )
 
+        if cursor is not None:
+            pipeline.extend(page_stages(after, overview))
         result = self._collection.aggregate(pipeline)
         schema = AnnotationsWithScriptSchema()
         for row in result:
@@ -211,4 +236,5 @@ class MongoAnnotationsRepository(AnnotationsRepository):
                 provenance=group.provenance,
                 target=target,
                 version=row["annotationRevision"],
+                cursor=encode_cursor(row["pageKey"]) if cursor is not None else None,
             )

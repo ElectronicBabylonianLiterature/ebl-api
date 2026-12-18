@@ -179,6 +179,11 @@ def test_gallery_cache_rechecks_generation_and_requested_hash(
         projection = find.call_args_list[0].args[1]
         assert "hashes" not in projection
         assert projection["hashes.1:0:0"] == 1
+    other = attr.evolve(original, width=9000)
+    changed = attr.evolve(media, representations=MediaRepresentations(other))
+    assert cache_key(changed) == key
+    assert cache.tile(changed, 1, 0, 0) is None
+    assert cache.tile(media, 1, 0, 0) == b"first"
     publish_tile(cache, key, "new", b"second")
     assert cache.tile(media, 1, 0, 0) == b"second"
     cache.collection.update_one({"_id": key}, {"$unset": {"hashes.1:0:0": ""}})

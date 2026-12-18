@@ -11,6 +11,7 @@ from pymongo.database import Database
 from pymongo import ReadPreference
 from pymongo.errors import PyMongoError
 
+from ebl.media.application.media_runtime import valid_tiles
 from ebl.media.application.media_storage_identity import StoredRepresentationHandle
 from ebl.media.application.media_tiles import TileReader, TileSet
 from ebl.media.domain import Media, MediaId, MediaRepresentation, MediaType
@@ -77,18 +78,25 @@ class MongoMediaTiles(TileReader):
             return {}
 
     def published(self, items: Sequence[Media]) -> dict[str, TileSet]:
-        keys = {key: str(item.id) for item in items if (key := cache_key(item))}
+        keys = {key: item for item in items if (key := cache_key(item))}
         if not keys:
             return {}
         docs = self.collection.find(
             {"_id": {"$in": list(keys)}, "info": {"$exists": True}}
         )
-        return {keys[doc["_id"]]: info for doc in docs if (info := verified_info(doc))}
+        result: dict[str, TileSet] = {}
+        for doc in docs:
+            item = keys[doc["_id"]]
+            if info := verified_info(doc, item.representations.original):
+                result[str(item.id)] = info
+        return result
 
     def pin(self, media: Media) -> MongoPinnedTiles:
         key = cache_key(media)
         manifest = self.collection.find_one({"_id": key}) if key else None
-        if not manifest or not (info := verified_info(manifest)):
+        if not manifest or not (
+            info := verified_info(manifest, media.representations.original)
+        ):
             raise ValueError("Rebuild verified tiles before annotating this photo.")
         return MongoPinnedTiles(self.collection, manifest, info)
 
@@ -100,7 +108,11 @@ class MongoMediaTiles(TileReader):
             cached = self._verified.get(key)
             if cached:
                 self._verified.move_to_end(key)
-        if cached and self._current(cached, suffix):
+        if (
+            cached
+            and valid_tiles(media.representations.original, cached.info)
+            and self._current(cached, suffix)
+        ):
             return cached
         pinned = self.pin(media)
         with self._cache_lock:

@@ -5,7 +5,6 @@ import attr
 from pymongo.collection import Collection
 from pymongo.database import Database
 
-from ebl.media.application.media_runtime import valid_tiles
 from ebl.media.application.media_stored import StoredMedia
 from ebl.media.application.media_tiles import TileSet
 from ebl.media.domain import MediaId, MediaRepresentation
@@ -23,10 +22,10 @@ from ebl.media.infrastructure.mongo_media_tiles import (
 
 
 def complete(
-    collection: Collection, manifest: dict, original: MediaRepresentation | None = None
+    collection: Collection, manifest: dict, original: MediaRepresentation
 ) -> bool:
-    info = verified_info(manifest)
-    if not info or (original is not None and not valid_tiles(original, info)):
+    info = verified_info(manifest, original)
+    if not info:
         return False
     version = TileGeneration(manifest["_id"], manifest.get("generation"))
     missing = {
@@ -94,7 +93,9 @@ class TilePublication:
         identity = {"_id": self.version.key, "generation": self.version.generation}
         fields: dict = {"info": details, "hashes": self.hashes}
         fields["fingerprint"] = fingerprint({**identity, **fields})
-        if not complete(self.collection, {**identity, **fields}):
+        if not complete(
+            self.collection, {**identity, **fields}, self.handle.representation
+        ):
             raise ValueError("Incomplete tile generation")
         result = self.collection.update_one(
             identity,

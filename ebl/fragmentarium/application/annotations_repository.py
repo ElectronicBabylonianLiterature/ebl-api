@@ -25,6 +25,7 @@ from ebl.users.domain.user import User
 class SignMatch(Annotations):
     target: AnnotationTarget
     version: int
+    cursor: str | None = None
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,9 @@ class AnnotationsRepository(ABC):
         include_unclustered: bool = False,
         cluster_id: Optional[str] = None,
         script_filter: Optional[str] = None,
+        *,
+        cursor: str | None = None,
+        overview: bool = False,
     ) -> Iterable[SignMatch]:
         raise NotImplementedError
 
