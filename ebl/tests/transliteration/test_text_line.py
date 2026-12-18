@@ -1,3 +1,4 @@
+from ebl.transliteration.domain.atf_parsers.lark_parser import parse_text_line
 import pytest
 
 from ebl.tests.transliteration.language_shift_cases import LANGUAGE_SHIFT_CASES
@@ -194,6 +195,21 @@ def test_text_line_atf_erasure(erasure, expected: str) -> None:
     word = Word.of([Reading.of_name("mu"), Joiner.hyphen(), Reading.of_name("mu")])
     line = TextLine.of_iterable(LINE_NUMBER, [word, *erasure, word])
     assert line.atf == f"{line.line_number.atf} {word.value} {expected} {word.value}"
+
+
+@pytest.mark.parametrize(
+    "atf",
+    [
+        "1. li-ša₂-an#-ni-ma a-bu °:\\° ma-ri li-ša₂-hi-iz",
+        "1. a-bu °\\:° ma-ri",
+        "1. a-bu °:\\:° ma-ri",
+        "1. a-bu °ma :\\° ma-ri",
+    ],
+)
+def test_text_line_atf_divider_in_erasure_round_trip(atf: str) -> None:
+    line = parse_text_line(atf)
+    assert line.atf == atf
+    assert parse_text_line(line.atf) == line
 
 
 def test_lemmatization() -> None:
