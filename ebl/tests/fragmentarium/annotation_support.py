@@ -31,7 +31,11 @@ from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
 
-def box(identifier="one", x=10):
+def ku_lines(count: int) -> str:
+    return "\n".join(f"{line + 1}. ku" for line in range(count))
+
+
+def box(identifier: str = "one", x: int = 10, *, line: int = 0) -> dict:
     return {
         "geometry": {"x": x, "y": 20, "width": 10, "height": 20},
         "data": {
@@ -39,7 +43,7 @@ def box(identifier="one", x=10):
             "value": "ku",
             "type": "HasSign",
             "signName": "KU",
-            "path": [0, 0, 0],
+            "path": [line, 0, 0],
         },
     }
 
@@ -81,7 +85,9 @@ class AnnotationResponse(Protocol):
 
 
 class Editor:
-    def __init__(self, database, context, number="K.1"):
+    def __init__(
+        self, database, context, number="K.1", *, atf: str = "1. ku-nu"
+    ) -> None:
         self.database = database
         database["signs"].update_one(
             {"_id": "KU"},
@@ -94,7 +100,7 @@ class Editor:
         self.context = attr.evolve(context, media=self.runtime)
         self.number = MuseumNumber.of(number)
         self.fragment = FragmentFactory.build(
-            number=self.number, references=(), text=parse_atf_lark("1. ku-nu")
+            number=self.number, references=(), text=parse_atf_lark(atf)
         )
         self.context.fragment_repository.create(self.fragment)
         self.text_revision = revision_of(self.fragment.text)

@@ -20,6 +20,7 @@ from ebl.fragmentarium.application.annotation_pixels import (
     regions,
 )
 from ebl.fragmentarium.domain.annotation_geometry import Box, Size
+from ebl.media.application.photo_frame import photo_orientation, validate_photo_frame
 from ebl.media.domain.representations import MAX_RASTER_PIXELS
 
 FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
@@ -28,18 +29,14 @@ FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 def decode(path: Path, mime: str, size: Size, *, canonical: bool) -> Image.Image:
     formats = [FORMATS[mime]]
     with Image.open(path, formats=formats) as source:
-        if (
-            source.size != size
-            or source.width * source.height > MAX_RASTER_PIXELS
-            or max(size) > 65535
-            or getattr(source, "n_frames", 1) != 1
-        ):
+        validate_photo_frame(source)
+        if source.size != size or source.width * source.height > MAX_RASTER_PIXELS:
             raise ValueError("Invalid raster dimensions")
         source.verify()
     with Image.open(path, formats=formats) as image:
         image.load()
-        orientation = image.getexif().get(274, 1)
-        if orientation not in range(1, 9) or (canonical and orientation != 1):
+        orientation = photo_orientation(image)
+        if canonical and orientation != 1:
             raise ValueError("Invalid raster orientation")
         if canonical and image.mode != "RGB":
             raise ValueError("Expected RGB tile or overview")
@@ -76,10 +73,15 @@ class NativeFrame:
 
 
 def write_crops(path: Path, frame: NativeFrame | Image.Image, geometry: list) -> None:
+    boxes = regions(frame.size, geometry)
+    order = list(range(len(boxes)))
+    if isinstance(frame, NativeFrame):
+        step = frame.step
+        order.sort(key=lambda i: (boxes[i][1] // step, boxes[i][0] // step))
     total = 0
-    for index, box in enumerate(regions(frame.size, geometry)):
+    for index in order:
         output = path / f"{index}.png"
-        with frame.crop(box) as crop:
+        with frame.crop(boxes[index]) as crop:
             crop.save(output, "PNG", compress_level=2)
         total += output.stat().st_size
         if total > MAX_OUTPUT_BYTES:

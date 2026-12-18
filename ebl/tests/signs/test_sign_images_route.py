@@ -12,8 +12,8 @@ def database(transactional_database):
 @pytest.fixture
 def editor(database, context, monkeypatch):
     disable_legacy(context, monkeypatch)
-    editor = Editor(database, context)
-    assert editor.post([box(), box("second", 40)]).status_code == 200
+    editor = Editor(database, context, atf="1. ku\n2. ku\n3. ku")
+    assert editor.post([box(), box("second", 40, line=1)]).status_code == 200
     database["annotations"].update_one(
         {},
         {
@@ -166,7 +166,10 @@ def test_cursor_survives_annotation_removal_and_insertion(editor, monkeypatch):
     first = editor.client.simulate_get(url, params={"cursor": "start"}).json
     assert [row["annotationId"] for row in first["items"]] == ["one"]
     assert first["nextCursor"]
-    assert editor.post([box("second", 40), box("before")], version=1).status_code == 200
+    assert (
+        editor.post([box("second", 40, line=1), box("before")], version=1).status_code
+        == 200
+    )
     last = editor.client.simulate_get(url, params={"cursor": first["nextCursor"]}).json
     assert [row["annotationId"] for row in last["items"]] == ["second"]
     assert last["nextCursor"] is None
@@ -176,7 +179,7 @@ def test_overview_cursor_groups_members_and_resumes_after_size_limit(
     editor, database, monkeypatch
 ):
     url = "/signs/KU/images"
-    entries = [box("variant"), box("one", 40), box("z", 70)]
+    entries = [box("variant"), box("one", 40, line=1), box("z", 70, line=2)]
     assert editor.post(entries, version=1).status_code == 200
     cluster = {
         "clusterId": "a",

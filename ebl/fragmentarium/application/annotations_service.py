@@ -143,7 +143,9 @@ class AnnotationsService:
         return self._publish(
             snapshot,
             user,
-            parse_annotations(snapshot.previous["annotations"]),
+            review.corrected_entries(
+                parse_annotations(snapshot.previous["annotations"])
+            ),
             rebuild=True,
             evidence={"historicalReview": evidence},
         )

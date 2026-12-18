@@ -15,12 +15,12 @@ from ebl.media.application.media_runtime import (
     MAX_TILE_SOURCE_BYTES as MAX_BYTES,
     MAX_TILE_SOURCE_PIXELS as MAX_PIXELS,
     MAX_DISPLAY_BYTES as MAX_OVERVIEW_BYTES,
-    MAX_DISPLAY_EDGE,
 )
 from ebl.media.domain import MediaRepresentation
 from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg_structure
 from ebl.media.infrastructure.backfill_jpeg_segments import read_marker, read_payload
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
+from ebl.media.infrastructure.photo_overview import Overview, encode_overview
 
 TILE_SIZE = 512
 TileSink = Callable[[int, int, int, bytes], None]
@@ -44,13 +44,6 @@ class BuiltTiles:
 class _Metadata:
     orientation: int
     profile: bytes | None
-
-
-@attr.s(auto_attribs=True, frozen=True)
-class _Overview:
-    content: bytes
-    width: int
-    height: int
 
 
 def _metadata(content: BinaryIO, size: int) -> _Metadata:
@@ -167,24 +160,11 @@ def _decode(
     raw.seek(start)
 
 
-def _overview(raw: IO[bytes], size: tuple[int, int], metadata: _Metadata) -> _Overview:
-    resampling = getattr(Image, "Resampling", None)
-    assert resampling is not None, "Tile generation requires Pillow with Resampling"
+def _overview(raw: IO[bytes], size: tuple[int, int], metadata: _Metadata) -> Overview:
     width, height = size
     with Image.frombytes("RGB", size, raw.read(width * height * 3)) as decoded:
         with _oriented(decoded, metadata.orientation) as view:
-            view.thumbnail((MAX_DISPLAY_EDGE, MAX_DISPLAY_EDGE), resampling.LANCZOS)
-            with io.BytesIO() as data:
-                view.save(
-                    data,
-                    "JPEG",
-                    quality=92,
-                    subsampling=0,
-                    icc_profile=metadata.profile,
-                )
-                if data.tell() > MAX_OVERVIEW_BYTES:
-                    raise ValueError("Overview exceeds the cache document limit")
-                return _Overview(data.getvalue(), view.width, view.height)
+            return encode_overview(view, metadata.profile, MAX_OVERVIEW_BYTES)
 
 
 def _scaled_size(representation: MediaRepresentation, divisor: int) -> tuple[int, int]:
@@ -198,7 +178,7 @@ def _prepare_overview(
     source: BinaryIO,
     representation: MediaRepresentation,
     metadata: _Metadata,
-) -> _Overview:
+) -> Overview:
     for divisor in (2, 4, 8):
         size = _scaled_size(representation, divisor)
         if size[0] * size[1] <= MAX_RASTER_PIXELS:

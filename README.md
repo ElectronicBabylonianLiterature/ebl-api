@@ -654,6 +654,8 @@ with the fragment GET and echo it with `annotationRevision` on POST.
 Treat conflicts as a request to reload and review the binding. Disable
 old writers before enabling this version. MongoDB transactions and the
 unique partial index on fragment number and media ID are required.
+A reading can be linked only once per photograph. Standalone boxes
+without a token path can repeat.
 
 For regeneration, call `migrate_cropped_images.regenerate_images` with
 the application context, an authenticated curator, an explicit
@@ -673,6 +675,7 @@ Only encoded output overflow may split an interactive job into up to four
 smaller batches. All batches must succeed before publishing. Detection
 checks proposed boxes against the upright native dimensions. If the
 detector or raster workers are busy, retry after the HTTP 503 delay.
+Native crops are processed in tile order and returned in annotation order.
 
 #### Paging sign images
 
@@ -687,6 +690,8 @@ Without paging, small results remain arrays. Larger requests fail with
 instructions to use paging. The overview with `centroids_only=true` and
 `include_unclustered=true` prefers a readable centroid, otherwise it
 returns a visible member without changing its `isCentroid` flag.
+Crop availability and image reads use the MongoDB primary so replica
+lag cannot cause a page to skip a newly published crop.
 
 #### Institutional uploads
 
@@ -703,6 +708,10 @@ poetry run python -m ebl.io.media.backfill prepare-indexes --owned-only \
   --database "$DB" --confirm-database "$DB" --uri-env MONGODB_URI
 ```
 
+Manifest imports require a single frame and a valid EXIF orientation
+for each PHOTO. An absent orientation defaults to upright. An invalid
+photo blocks the batch before staging.
+
 On a live upload, the worker commits the original before building native
 tiles for eligible JPEGs above 40 MP. Grant the uploader access to
 `mediaTiles`, install `djpeg` and provide private temporary storage.
@@ -715,6 +724,10 @@ from oversized profiles so neither causes indefinite automatic retries.
 The uploader reports originals beyond these limits as `unsupported`.
 Retrying the same source cannot enable zoom. Tile sets whose dimensions
 disagree with the original stay hidden until explicit repair.
+
+If the upright JPEG overview exceeds 14 MiB, the builder reduces its
+dimensions in steps while keeping JPEG quality and color sampling fixed.
+The original and native resolution tiles retain their full dimensions.
 
 For photos without a stored small thumbnail, tile preparation generates
 a JPEG with a maximum edge of 240 pixels from the upright overview.
@@ -761,7 +774,12 @@ Repeat the upload after repair to update the receipt.
    verify and use an independently recovered exact file. Never synthesize
    an original from a preview. The command checks the original and reads
    back staged bytes before switching references. It preserves previous
-   files. Rerun after interruption or an uncertain transaction result.
+   files. For photos up to 40 MP, rerun this step to repair missing or
+   corrupt small thumbnails, even for already owned originals. It creates
+   an upright JPEG up to 240 pixels per side and preserves other sizes.
+   If a replaced thumbnail was recorded in an upload receipt, reconcile
+   the receipt against the active media before retrying that upload.
+   Rerun after interruption or an uncertain transaction result.
    Inspect active handles and staged records before any separate cleanup.
 3. Use a supported libjpeg-turbo `djpeg` and private scratch space for JPEGs
    over 40 MP. Repair older sets without an integrity manifest. Review
@@ -807,6 +825,14 @@ Repeat the upload after repair to update the receipt.
    reviewed count and `upright-percent-v1`. Record the reviewer and immutable
    evidence outside the application. This is a trusted attestation, never
    supplied by a web client or inferred from the current gallery.
+   If multiple boxes reference one token, supply only independently
+   verified corrections in `HistoricalReview.path_corrections`. For example,
+   `PathCorrection("box-17", (0, 0, 0), (0, 0, 2), "nu", "NU")` identifies
+   the box, archived duplicate path, reviewed path, value and sign name.
+   The default `kind` is `HasSign`. The service checks the new reading
+   against the text, preserves IDs and geometry, and records the correction
+   with the archive digest. Leave the set blocked if the evidence cannot
+   establish a unique reading for every linked box.
 4. Call `context.get_annotations_service().bind_reviewed(target, user, review)`
    for that single binding. The service validates provenance and versions,
    regenerates all crops, and publishes the audited binding atomically.

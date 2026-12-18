@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 import attr
 import pytest
-from PIL import Image
+from PIL import Image, ImageOps
 
 from ebl.media.domain import MediaChecksum, MediaRepresentation
 from ebl.media.infrastructure import photo_tiles
@@ -129,6 +129,46 @@ def test_overview_budget_and_encoded_document_limit() -> None:
         _reject(content, representation, "No bounded overview")
     with patch.object(photo_tiles, "MAX_OVERVIEW_BYTES", 1):
         _reject(content, representation, "cache document limit")
+
+
+def test_oversized_overview_shrinks_without_resampling_native_tiles() -> None:
+    profile = b"embedded profile"
+    exif = Image.Exif()
+    exif[274] = 6
+    with Image.new("RGB", (4096, 1536), "teal") as image, io.BytesIO() as data:
+        with Image.new("RGB", (580, 310), "red") as corner:
+            image.paste(corner, (0, 0))
+        image.save(data, "JPEG", exif=exif, icc_profile=profile)
+        content = data.getvalue()
+    limit = 16 * 1024
+    native = set()
+    with (
+        Image.open(io.BytesIO(content)) as raw,
+        ImageOps.exif_transpose(raw) as upright,
+    ):
+
+        def verify(divisor: int, x: int, y: int, png: bytes) -> None:
+            if divisor != 1:
+                return
+            native.add((x, y))
+            box = (512 * x, 512 * y, 512 * (x + 1), 512 * (y + 1))
+            with Image.open(io.BytesIO(png)) as tile, upright.crop(box) as expected:
+                assert tile.tobytes() == expected.tobytes()
+
+        with patch.object(photo_tiles, "MAX_OVERVIEW_BYTES", limit):
+            built = photo_tiles.build_tiles(
+                io.BytesIO(content), _representation(content, 4096, 1536), verify
+            )
+    info = built.info
+    assert (info.width, info.height) == (1536, 4096)
+    assert native == {(x, y) for x in range(3) for y in range(8)}
+    assert info.max_divisor == 2
+    assert len(built.overview) <= limit
+    assert 1024 <= info.display_height < 1536
+    assert info.display_width * 8 == info.display_height * 3
+    with Image.open(io.BytesIO(built.overview)) as overview:
+        assert overview.size == (info.display_width, info.display_height)
+        assert overview.info["icc_profile"] == profile
 
 
 @pytest.mark.parametrize("output", [b"invalid", b"P6\n9 7\n255\n"])

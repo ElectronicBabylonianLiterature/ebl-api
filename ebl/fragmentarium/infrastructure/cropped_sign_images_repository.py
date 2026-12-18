@@ -1,6 +1,7 @@
 from typing import Iterator, cast
 
 from marshmallow import EXCLUDE
+from pymongo import ReadPreference
 from pymongo.database import Database
 
 from ebl.fragmentarium.application.annotation_target import AnnotationTarget
@@ -17,7 +18,9 @@ from ebl.mongo_collection import MongoCollection
 
 class MongoCroppedSignImagesRepository(CroppedSignImagesRepository):
     def __init__(self, database: Database) -> None:
-        self._collection = MongoCollection(database, CROPS)
+        self._collection = MongoCollection(
+            database.with_options(read_preference=ReadPreference.PRIMARY), CROPS
+        )
 
     def _matching(
         self, requests: dict[AnnotationTarget, set[str]], projection: dict | None = None

@@ -19,8 +19,11 @@ from ebl.media.application.media_stored import (
     DisplayRepresentationWriteRequest,
     OriginalRepresentationWriteRequest,
     StoredMedia,
+    StoredThumbnailRepresentation,
+    ThumbnailRepresentationWriteRequest,
 )
-from ebl.media.domain import MediaId, MediaType
+from ebl.media.application.photo_frame import photo_orientation, validate_photo_frame
+from ebl.media.domain import MediaId, MediaType, ThumbnailSize
 from ebl.media.infrastructure.backfill_images import preview_bytes
 from ebl.media.infrastructure.backfill_preflight import assert_apply_ready
 from ebl.media.infrastructure.backfill_previews import preview_representation
@@ -49,9 +52,9 @@ class OwnedPhotoMigration:
             original.representation, display.representation
         ):
             return False
-        return self.store.has_verified_display(
-            original, display
-        ) and self._display_intact(display)
+        return self.store.has_verified_display(original, display) and self._intact(
+            display
+        )
 
     def migrate(
         self, identifier: MediaId, *, apply: bool = False, source: Path | None = None
@@ -66,6 +69,10 @@ class OwnedPhotoMigration:
             raise ValueError("Expected bounded photo with SHA-256.")
         owned = self.store.is_owned(original)
         needs_display = pixels <= MAX_RASTER_PIXELS and not self._usable_display(stored)
+        small = stored.representations.thumbnail(ThumbnailSize.SMALL)
+        needs_small = pixels <= MAX_RASTER_PIXELS and (
+            small is None or not self._intact(small)
+        )
         with (
             (
                 source.open("rb")
@@ -81,25 +88,23 @@ class OwnedPhotoMigration:
         ):
             if pixels <= MAX_RASTER_PIXELS:
                 with Image.open(content) as image:
-                    if (
-                        image.getexif().get(274, 1) not in range(1, 9)
-                        or getattr(image, "n_frames", 1) != 1
-                    ):
-                        raise ValueError("Invalid photo orientation or frame count.")
+                    validate_photo_frame(image)
+                    photo_orientation(image)
                 content.seek(0)
-            if owned and not needs_display:
+            if owned and not needs_display and not needs_small:
                 return "already owned and verified"
             preview = preview_bytes(content, 2560) if needs_display else None
+            thumbnail = preview_bytes(content, 240) if needs_small else None
             if not apply:
                 return "dry run, verified"
             self.repository.assert_writable_topology()
             assert_apply_ready(self.database)
-            self._publish(stored, content, owned, preview)
+            self._publish(stored, content, owned, preview, thumbnail)
         return "published owned photo"
 
-    def _display_intact(self, display: StoredRepresentationHandle) -> bool:
+    def _intact(self, handle: StoredRepresentationHandle) -> bool:
         try:
-            self._verify_staged(display)
+            self._verify_staged(handle)
         except (ValueError, CorruptGridFile, StoredRepresentationMissingError):
             return False
         return True
@@ -117,6 +122,7 @@ class OwnedPhotoMigration:
         content: BinaryIO,
         owned: bool,
         preview: bytes | None,
+        thumbnail: bytes | None,
     ) -> None:
         media = stored.media
         handles = stored.representations
@@ -144,13 +150,30 @@ class OwnedPhotoMigration:
                 staged.callback(self.store.delete_representation, display)
                 self._verify_staged(display)
                 handles = attr.evolve(handles, display=display)
-                media = attr.evolve(
-                    media,
-                    representations=attr.evolve(
-                        media.representations, display=representation
-                    ),
+            if thumbnail:
+                size = ThumbnailSize.SMALL
+                representation = preview_representation(thumbnail)
+                small = self.store.write_thumbnail(
+                    ThumbnailRepresentationWriteRequest(
+                        media.id, BytesIO(thumbnail), representation, size
+                    )
                 )
-            replacement = StoredMedia(media, handles)
+                staged.callback(self.store.delete_representation, small)
+                self._verify_staged(small)
+                thumbnails = {item.size: item for item in handles.thumbnails}
+                thumbnails[size] = StoredThumbnailRepresentation(size, small)
+                handles = attr.evolve(handles, thumbnails=tuple(thumbnails.values()))
+            representations = attr.evolve(
+                media.representations,
+                display=handles.display.representation if handles.display else None,
+                thumbnails=tuple(
+                    (item.size, item.handle.representation)
+                    for item in handles.thumbnails
+                ),
+            )
+            replacement = StoredMedia(
+                attr.evolve(media, representations=representations), handles
+            )
             cleanup = staged.pop_all()
             try:
                 self.repository.publish_owned_photo(stored, replacement)

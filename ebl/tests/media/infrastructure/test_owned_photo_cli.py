@@ -47,5 +47,5 @@ def test_cli(migration: OwnedPhotoMigration, scenario: str) -> None:
             assert str(media_id()) in output
             assert ("unavailable" in output) == (scenario == "missing")
     assert database["media.files"].count_documents({}) == (
-        2 if scenario == "apply" else 0
+        3 if scenario == "apply" else 0
     )

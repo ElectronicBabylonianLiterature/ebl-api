@@ -10,6 +10,10 @@ from pymongo.database import Database
 
 from ebl.app import create_app
 from ebl.context import Context
+from ebl.fragmentarium.application.annotation_target import AnnotationTarget
+from ebl.fragmentarium.infrastructure.cropped_sign_images_repository import (
+    MongoCroppedSignImagesRepository,
+)
 from ebl.fragmentarium.infrastructure.mongo_annotations_repository import (
     MongoAnnotationsRepository,
 )
@@ -63,6 +67,28 @@ def test_authorized_lookups_use_primary_and_filter_cluster_before_join(
     }
     # MongoDB 4.4 cannot combine equality fields and a nested pipeline.
     assert "pipeline" not in pipeline[1]["$lookup"]
+
+
+def test_crop_availability_and_content_use_primary(
+    database: Database, create_media: Callable[..., StoredMedia]
+) -> None:
+    photo = create_media("K.1")
+    target = AnnotationTarget(MuseumNumber.of("K.1"), photo.media.id, "revision")
+    requests = {target: {"image"}}
+    recorder = FragmentReadRecorder()
+    with monitored_client(database, recorder) as client:
+        db = client.get_database(database.name, read_preference=ReadPreference.NEAREST)
+        crops = MongoCroppedSignImagesRepository(db)
+        crops.available(requests)
+        crops.query_batch(requests)
+    reads = [
+        command
+        for command in recorder.commands
+        if command.get("find") == "cropped_sign_images"
+    ]
+    assert len(reads) == 2
+    for command in reads:
+        assert command.get("$readPreference", {}).get("mode", "primary") == "primary"
 
 
 @pytest.fixture

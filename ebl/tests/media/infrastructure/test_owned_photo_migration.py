@@ -87,7 +87,7 @@ def test_exact_recovery_and_retry(migration: OwnedPhotoMigration, tmp_path: Path
     expected = "already owned and verified"
     assert migration.migrate(media_id(), apply=True, source=source) == expected
     assert migration.migrate(media_id(), apply=True) == expected
-    assert db["media.files"].count_documents({}) == 2
+    assert db["media.files"].count_documents({}) == 3
     assert db["photos.files"].count_documents({}) == 1
     assert (
         db.mediaFiles.count_documents({"ownership": "borrowed", "deleted": False}) == 1
@@ -187,7 +187,7 @@ def test_unknown_commit_preserves_published_files(migration: OwnedPhotoMigration
     ):
         migration.migrate(media_id(), apply=True)
     assert migration.migrate(media_id(), apply=True) == "already owned and verified"
-    assert migration.database["media.files"].count_documents({}) == 2
+    assert migration.database["media.files"].count_documents({}) == 3
 
 
 def test_changed_target_during_upload_is_not_overwritten(
@@ -211,3 +211,24 @@ def test_changed_target_during_upload_is_not_overwritten(
         original.representations.original
     ).content as stream:
         assert stream.read() == image_bytes()
+
+
+def test_migration_checks_input_before_staging(migration: OwnedPhotoMigration):
+    with pytest.raises(ValueError, match="Missing or inactive PHOTO"):
+        migration.migrate(media_id(), apply=True)
+    output = BytesIO()
+    exif = Image.Exif()
+    exif[274] = 9
+    with Image.new("RGB", (8, 6)) as image:
+        image.save(output, "JPEG", exif=exif)
+    original = seed(migration, output.getvalue())
+    with (
+        patch("ebl.media.infrastructure.owned_photo_migration.MAX_PIXELS", 47),
+        pytest.raises(ValueError, match="bounded photo"),
+    ):
+        migration.migrate(media_id(), apply=True)
+    for apply in (False, True):
+        with pytest.raises(ValueError, match="orientation"):
+            migration.migrate(media_id(), apply=apply)
+    assert migration.repository.find_stored_by_id(media_id()) == original
+    assert migration.database["media.files"].count_documents({}) == 0

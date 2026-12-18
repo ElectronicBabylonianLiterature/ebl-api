@@ -12,7 +12,7 @@ from ebl.fragmentarium.application.annotation_history import (
     TextReview,
 )
 from ebl.fragmentarium.application.annotation_images import AnnotationImages
-from ebl.tests.fragmentarium.annotation_support import Editor, box
+from ebl.tests.fragmentarium.annotation_support import Editor, box, ku_lines
 
 
 @pytest.fixture
@@ -168,8 +168,8 @@ def test_regenerate_splits_large_sets_and_publishes_once(
 ):
     from ebl.fragmentarium.application.annotation_pixels import CropBatchLimit
 
-    editor = Editor(database, context)
-    entries = [box(str(index)) for index in range(40)]
+    editor = Editor(database, context, atf=ku_lines(40))
+    entries = [box(str(index), line=index) for index in range(40)]
     batches = []
 
     def crops(self, stored, changed):
@@ -213,8 +213,8 @@ def test_interactive_save_splits_encoded_output_only(context, database, monkeypa
         CropOutputLimit,
     )
 
-    editor = Editor(database, context)
-    entries = [box(str(index)) for index in range(8)]
+    editor = Editor(database, context, atf=ku_lines(8))
+    entries = [box(str(index), line=index) for index in range(8)]
     batches = []
     limit = CropBatchLimit
     capacity = 2

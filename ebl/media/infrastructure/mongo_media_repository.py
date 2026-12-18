@@ -16,7 +16,6 @@ from ebl.media.application.media_selection import fragment_media_in_order, with_
 from ebl.media.application.media_stored import StoredMedia
 from ebl.media.domain import Media, MediaId
 from ebl.media.infrastructure.media_documents import (
-    handle_document,
     load_stored,
     source_key,
     stored_document,
@@ -117,11 +116,12 @@ class MongoMediaRepository(MongoMediaReader, MediaRepository):
             != replacement.media.representations.original
         ):
             raise ValueError("Migration cannot change photo identity or content.")
+        before = self._active_document(expected)["representations"]
+        after = self._active_document(replacement)["representations"]
         changed = {
-            f"representations.{role}": handle_document(handle)
-            for role in ("original", "display")
-            if (handle := getattr(replacement.representations, role))
-            and handle != getattr(expected.representations, role)
+            f"representations.{role}": handle
+            for role, handle in after.items()
+            if handle != before[role]
         }
 
         def publish(session: ClientSession) -> None:
@@ -130,14 +130,9 @@ class MongoMediaRepository(MongoMediaReader, MediaRepository):
                     "_id": str(expected.media.id),
                     "state": "active",
                     "type": "PHOTO",
-                    "representations.original": handle_document(
-                        expected.representations.original
-                    ),
-                    "representations.display": (
-                        handle_document(expected.representations.display)
-                        if expected.representations.display
-                        else None
-                    ),
+                    **{
+                        f"representations.{key}": value for key, value in before.items()
+                    },
                 },
                 {"$set": changed},
                 session=session,
