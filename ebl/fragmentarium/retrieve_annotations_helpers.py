@@ -24,6 +24,8 @@ from ebl.fragmentarium.domain.annotation import (
     AnnotationValueType,
     BoundingBox,
 )
+from ebl.media.application.photo_color import display_pixels
+from ebl.media.application.media_runtime import MAX_SOURCE_BYTES
 from ebl.media.domain.representations import MAX_RASTER_PIXELS
 from ebl.media.infrastructure.media_binary_validation import verified_content
 from ebl.users.domain.user import Guest
@@ -177,7 +179,7 @@ def create_annotations(
             if opened.media_id != target.media_id or opened.representation != rep:
                 raise ValueError("Photo changed during export.")
             with (
-                verified_content(stream, rep, 128 * 1024 * 1024) as content,
+                verified_content(stream, rep, MAX_SOURCE_BYTES) as content,
                 Image.open(content) as raw,
             ):
                 with ImageOps.exif_transpose(raw) as image:
@@ -193,7 +195,7 @@ def create_annotations(
                     with open(
                         join(output_folder_images, f"{name}.png"), "xb"
                     ) as output:
-                        image.save(output, format="PNG")
+                        display_pixels(image).save(output, format="PNG")
                     write_annotations(
                         join(output_folder_annotations, f"gt_{name}.txt"), boxes, signs
                     )

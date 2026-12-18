@@ -13,6 +13,7 @@ from ebl.media.infrastructure.grid_fs_media_representation_store import (
 )
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
 from ebl.media.infrastructure.mongo_media_tiles import cache_key
+from ebl.media.infrastructure.owned_photo_migration import OwnedPhotoMigration
 from ebl.media.infrastructure.photo_tiles import BuiltTiles, build_tiles
 from ebl.media.infrastructure.tile_publication import TilePublication
 
@@ -65,17 +66,27 @@ def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> 
     store = GridFsMediaRepresentationStore(database)
     if not store.is_owned(publication.handle):
         raise ValueError("Migrate the original to owned storage before tiling.")
+    migration = OwnedPhotoMigration(database)
+    damaged = migration.damaged_thumbnail(stored)
     if publication.already_published():
+        if damaged:
+            pinned = publication.tiles.pin(stored.media)
+            overview = pinned.overview()
+            pinned.verify_current()
+            return migration.restore_thumbnail(stored, overview, apply=apply)
         return publication.repair_thumbnail(stored.media, apply=apply)
     try:
         built, result = _build(publication, store, apply=apply)
         if apply:
             publication.publish(built.info, built.overview)
-        return result
     except (Exception, KeyboardInterrupt):
         if apply:
             publication.abort()
         raise
+    if damaged:
+        repair = migration.restore_thumbnail(stored, built.overview, apply=apply)
+        return f"{result}, {repair}"
+    return result
 
 
 def ensure_uploaded_photo_tiles(database: Database, stored: StoredMedia) -> str:

@@ -1,3 +1,5 @@
+from io import BytesIO
+
 import pytest
 from mockito import mock, verify
 from PIL import Image
@@ -12,8 +14,8 @@ from ebl.fragmentarium.retrieve_annotations_helpers import create_annotations
 from ebl.tests.factories.annotation import (
     GeometryFactory,
 )
-from ebl.tests.fragmentarium.annotation_support import Editor, box
-from ebl.tests.media.factories import DEFAULT_MEDIA_ID
+from ebl.tests.fragmentarium.annotation_support import Editor, box, seed
+from ebl.tests.media.factories import DEFAULT_MEDIA_ID, SECOND_PHOTO_MEDIA_ID
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
 
@@ -125,3 +127,27 @@ def test_argument_parsing_defaults(when):
     assert "annotations/annotations" in created_dirs
     assert "annotations/imgs" in created_dirs
     verify(retrieve_annotations, times=3).create_directory(...)
+
+
+def test_cmyk_export_preserves_upright_dimensions_and_crops(
+    context, database, tmp_path
+):
+    editor = Editor(database, context)
+    with Image.new("CMYK", (100, 120), (0, 255, 255, 0)) as source, BytesIO() as data:
+        exif = Image.Exif()
+        exif[274] = 6
+        source.save(data, format="JPEG", exif=exif)
+        target = seed(
+            editor.repository,
+            editor.runtime,
+            editor.number,
+            SECOND_PHOTO_MEDIA_ID,
+            jpeg=data.getvalue(),
+        )
+    assert editor.post([box()], target=target).status_code == 200
+    create_annotations([target], str(tmp_path), str(tmp_path), editor.context)
+    with Image.open(next(tmp_path.glob("*.png"))) as exported:
+        assert exported.mode == "RGB"
+        assert exported.size == (120, 100)
+        assert exported.getpixel((0, 0)) == (255, 0, 0)
+    assert next(tmp_path.glob("gt_*.txt")).read_text() == "12,20,12,20,KU\n"

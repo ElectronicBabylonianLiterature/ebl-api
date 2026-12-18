@@ -20,6 +20,7 @@ from ebl.fragmentarium.application.annotation_pixels import (
     regions,
 )
 from ebl.fragmentarium.domain.annotation_geometry import Box, Size
+from ebl.media.application.photo_color import display_pixels
 from ebl.media.application.photo_frame import photo_orientation, validate_photo_frame
 from ebl.media.domain.representations import MAX_RASTER_PIXELS
 
@@ -41,12 +42,7 @@ def decode(path: Path, mime: str, size: Size, *, canonical: bool) -> Image.Image
         if canonical and image.mode != "RGB":
             raise ValueError("Expected RGB tile or overview")
         normalized = image if orientation == 1 else ImageOps.exif_transpose(image)
-        if "transparency" in normalized.info or normalized.mode in ("P", "PA"):
-            normalized = normalized.convert("RGBA")
-        elif normalized.mode == "CMYK":
-            normalized = normalized.convert("RGB")
-        normalized.info.clear()
-        return normalized
+        return display_pixels(normalized)
 
 
 class NativeFrame:

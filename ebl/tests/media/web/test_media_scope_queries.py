@@ -20,6 +20,10 @@ from ebl.fragmentarium.infrastructure.mongo_annotations_repository import (
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
     MongoFragmentRepository,
 )
+from ebl.fragmentarium.infrastructure.sign_image_cursor import (
+    CLUSTER_WINDOW,
+    SIGN_ORDER,
+)
 from ebl.media.application.media_stored import StoredMedia
 from ebl.tests.factories.fragment import FragmentFactory
 from ebl.tests.media.web.helpers import body, get
@@ -66,7 +70,8 @@ def test_authorized_lookups_use_primary_and_filter_cluster_before_join(
         "pcaClustering.clusterId": "one",
     }
     # MongoDB 4.4 cannot combine equality fields and a nested pipeline.
-    assert "pipeline" not in pipeline[1]["$lookup"]
+    assert pipeline[1] == {"$sort": {"fragmentNumber": 1, "mediaId": 1}}
+    assert "pipeline" not in pipeline[2]["$lookup"]
 
 
 def test_crop_availability_and_content_use_primary(
@@ -195,3 +200,24 @@ def test_media_authorization_uses_only_projected_scope_read(
     [command] = recorder.commands
     assert command["filter"] == query_number_is(MuseumNumber.of(number))
     assert command["projection"] == {"authorizedScopes": True, "_id": False}
+
+
+def test_sign_cursor_index_and_bounded_cluster_sort(database: Database) -> None:
+    recorder = FragmentReadRecorder()
+    with monitored_client(database, recorder) as client:
+        db = client.get_database(database.name)
+        repo = MongoAnnotationsRepository(db)
+        repo.create_indexes()
+        indexes = db["annotations"].index_information().values()
+        assert list(SIGN_ORDER.items()) in [index["key"] for index in indexes]
+        list(repo.find_by_sign("KU", cursor="start", overview=True))
+        pipelines = [
+            record["pipeline"]
+            for record in recorder.commands
+            if record.get("aggregate") == "annotations"
+        ]
+    clusters, individual = pipelines
+    assert clusters[-2:] == [{"$sort": {"candidate": 1}}, {"$limit": CLUSTER_WINDOW}]
+    assert individual[0]["$match"]["annotations.data.signName"] == "KU"
+    assert individual[1] == {"$sort": {"fragmentNumber": 1, "mediaId": 1}}
+    assert not any("$sort" in stage for stage in individual[2:])

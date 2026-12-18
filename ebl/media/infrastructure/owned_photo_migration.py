@@ -13,7 +13,7 @@ from pymongo.database import Database
 from ebl.errors import ConflictError
 from ebl.media.application.media_errors import StoredRepresentationMissingError
 from ebl.media.application.media_integrity import verify_bytes
-from ebl.media.application.media_runtime import bounded_display
+from ebl.media.application.media_runtime import annotation_size_issue, bounded_display
 from ebl.media.application.media_storage_identity import StoredRepresentationHandle
 from ebl.media.application.media_stored import (
     DisplayRepresentationWriteRequest,
@@ -70,9 +70,14 @@ class OwnedPhotoMigration:
         owned = self.store.is_owned(original)
         needs_display = pixels <= MAX_RASTER_PIXELS and not self._usable_display(stored)
         small = stored.representations.thumbnail(ThumbnailSize.SMALL)
-        needs_small = pixels <= MAX_RASTER_PIXELS and (
-            small is None or not self._intact(small)
-        )
+        damaged = self.damaged_thumbnail(stored)
+        needs_small = pixels <= MAX_RASTER_PIXELS and (small is None or damaged)
+        issue = annotation_size_issue(representation)
+        if pixels > MAX_RASTER_PIXELS and damaged:
+            issue = (
+                "Damaged stored thumbnail. Run scripts.build_media_tiles for this ID."
+            )
+        note = f". {issue}" if issue else ""
         with (
             (
                 source.open("rb")
@@ -92,15 +97,30 @@ class OwnedPhotoMigration:
                     photo_orientation(image)
                 content.seek(0)
             if owned and not needs_display and not needs_small:
-                return "already owned and verified"
+                return (
+                    "original owned and verified" + note
+                    if issue
+                    else "already owned and verified"
+                )
             preview = preview_bytes(content, 2560) if needs_display else None
             thumbnail = preview_bytes(content, 240) if needs_small else None
             if not apply:
-                return "dry run, verified"
-            self.repository.assert_writable_topology()
-            assert_apply_ready(self.database)
-            self._publish(stored, content, owned, preview, thumbnail)
-        return "published owned photo"
+                return "dry run, verified" + note
+            self._publish(stored, None if owned else content, preview, thumbnail)
+        return "published owned photo" + note
+
+    def damaged_thumbnail(self, stored: StoredMedia) -> bool:
+        small = stored.representations.thumbnail(ThumbnailSize.SMALL)
+        return small is not None and not self._intact(small)
+
+    def restore_thumbnail(
+        self, stored: StoredMedia, overview: bytes, *, apply: bool
+    ) -> str:
+        thumbnail = preview_bytes(BytesIO(overview), 240)
+        if not apply:
+            return "dry run: replace damaged stored thumbnail"
+        self._publish(stored, None, None, thumbnail)
+        return "replaced damaged stored thumbnail"
 
     def _intact(self, handle: StoredRepresentationHandle) -> bool:
         try:
@@ -119,15 +139,16 @@ class OwnedPhotoMigration:
     def _publish(
         self,
         stored: StoredMedia,
-        content: BinaryIO,
-        owned: bool,
+        content: BinaryIO | None,
         preview: bytes | None,
         thumbnail: bytes | None,
     ) -> None:
+        self.repository.assert_writable_topology()
+        assert_apply_ready(self.database)
         media = stored.media
         handles = stored.representations
         with ExitStack() as staged:
-            if not owned:
+            if content is not None:
                 content.seek(0)
                 original = self.store.write_original(
                     OriginalRepresentationWriteRequest(

@@ -5,6 +5,7 @@ import pytest
 from PIL import Image
 
 from ebl.errors import ConflictError
+from ebl.media.application import media_runtime
 from ebl.media.application.media_stored import ThumbnailRepresentationWriteRequest
 from ebl.media.application.media_summary_dtos import MediaSummaryDto
 from ebl.media.domain import ThumbnailSize
@@ -97,3 +98,15 @@ def test_missing_thumbnail_is_repaired(migration: OwnedPhotoMigration, damage: s
     refreshed = after.representations.thumbnail(ThumbnailSize.SMALL)
     assert refreshed and refreshed != small
     assert migration.migrate(media_id(), apply=True) == "already owned and verified"
+
+
+def test_archive_reports_original_above_annotation_limit(
+    migration: OwnedPhotoMigration,
+) -> None:
+    seed(migration, image_bytes())
+    with patch.object(media_runtime, "MAX_SOURCE_BYTES", len(image_bytes()) - 1):
+        for apply in (False, True, True):
+            assert "Tag Signs unavailable" in migration.migrate(media_id(), apply=apply)
+        stored = migration.repository.find_stored_by_id(media_id())
+        assert stored and migration.store.is_owned(stored.representations.original)
+    assert migration.migrate(media_id()) == "already owned and verified"

@@ -48,12 +48,23 @@ def box(identifier: str = "one", x: int = 10, *, line: int = 0) -> dict:
     }
 
 
-def seed(repository, runtime, number, identifier=DEFAULT_MEDIA_ID, color="red"):
-    buffer = BytesIO()
-    Image.new("RGB", (100, 120), color).save(buffer, "PNG")
-    content = buffer.getvalue()
+def seed(
+    repository,
+    runtime,
+    number,
+    identifier=DEFAULT_MEDIA_ID,
+    color="red",
+    *,
+    jpeg: bytes | None = None,
+):
+    if jpeg is None:
+        with BytesIO() as buffer, Image.new("RGB", (100, 120), color) as image:
+            image.save(buffer, "PNG")
+            content = buffer.getvalue()
+    else:
+        content = jpeg
     rep = MediaRepresentation(
-        "image/png",
+        "image/jpeg" if jpeg is not None else "image/png",
         100,
         120,
         len(content),

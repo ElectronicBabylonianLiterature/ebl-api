@@ -21,9 +21,9 @@ from ebl.fragmentarium.domain.annotation import Annotations
 from ebl.fragmentarium.infrastructure import mongo_annotation_publication as publication
 from ebl.fragmentarium.infrastructure.mongo_sign_visibility import visible_signs
 from ebl.fragmentarium.infrastructure.sign_image_cursor import (
-    decode_cursor,
+    SIGN_ORDER,
     encode_cursor,
-    page_stages,
+    page_rows,
 )
 from ebl.media.application.media_runtime import MediaRuntime
 from ebl.mongo_collection import MongoCollection
@@ -45,6 +45,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
     def create_indexes(self) -> None:
         self._collection.create_index([("fragmentNumber", pymongo.ASCENDING)])
         self._collection.create_index([("mediaId", pymongo.ASCENDING)])
+        self._collection.create_index(list(SIGN_ORDER.items()))
         self._database[COLLECTION].create_index(
             [("fragmentNumber", 1), ("mediaId", 1)],
             unique=True,
@@ -170,10 +171,6 @@ class MongoAnnotationsRepository(AnnotationsRepository):
                 }
             )
 
-        after = decode_cursor(cursor)
-        if after and after["source"]:
-            # All cluster representatives precede individual images.
-            match_conditions["fragmentNumber"] = {"$gte": after["source"]}
         pipeline: list[dict] = [
             {"$match": match_conditions},
             *([{"$sort": {"_id": 1}}] if cursor is None else []),
@@ -223,9 +220,11 @@ class MongoAnnotationsRepository(AnnotationsRepository):
             }
         )
 
-        if cursor is not None:
-            pipeline.extend(page_stages(after, overview))
-        result = self._collection.aggregate(pipeline)
+        result = (
+            page_rows(self._collection, pipeline, cursor, overview)
+            if cursor is not None
+            else self._collection.aggregate(pipeline)
+        )
         schema = AnnotationsWithScriptSchema()
         for row in result:
             if not row["annotations"]:

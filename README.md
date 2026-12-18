@@ -552,12 +552,42 @@ In addition to the variables specified above, the following environment
 variables are needed:
 
 ```dotenv
-MONGODB_URI=mongodb://ebl-api:<password>@mongo:27017/ebl`
+MONGODB_URI=mongodb://ebl-api:<password>@mongo:27017/ebl
 MONGO_INITDB_ROOT_USERNAME=<Mongo root user>
 MONGO_INITDB_ROOT_PASSWORD=<Mongo root user password>
 MONGOEXPRESS_LOGIN=<Mongo Express login username>
 MONGOEXPRESS_PASSWORD=<Mongo Express login password>
 ```
+
+#### Local media and Tag Signs
+
+Both Compose configurations pass `MEDIA_API_ENABLED` to the API. Set
+`MEDIA_API_ENABLED=true` in the project `.env` and recreate the API container.
+Leave legacy photos disabled. For API-only development, point `MONGODB_URI`
+at an authenticated replica set with the database name in the URI.
+
+The default bundled MongoDB is standalone. For local transactional writes,
+use Docker Compose v2 with the replica set overlay. Set the root credentials
+and create the user script described above. Use the same application password
+in the following URI. URL-encode special characters in the password.
+
+```dotenv
+MEDIA_API_ENABLED=true
+MONGODB_URI=mongodb://ebl-api:<password>@mongo:27017/ebl?replicaSet=ebl-dev
+```
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose-replica.yml up --build
+```
+
+This starts a single authenticated development member on its own
+`ebl-replica` volume. The health check initializes the set once and waits
+for a writable primary before starting the API. The existing standalone
+volume is untouched. Load authorized development data into the new volume
+and prepare the media indexes before importing photographs. For local
+tools outside Compose, use `localhost:27017` with `directConnection=true`
+and `replicaSet=ebl-dev`. Use the same two Compose files when stopping
+this stack. Keep the volume for subsequent runs.
 
 ## Updating data
 
@@ -661,7 +691,11 @@ For regeneration, call `migrate_cropped_images.regenerate_images` with
 the application context, an authenticated curator, an explicit
 `AnnotationTarget` and the current set revision. The old bulk deletion
 command is disabled. The offline training export supports only verified
-public originals up to 40 MP. It stops on unresolved sets.
+public originals up to 40 MP and 128 MiB. It stops on unresolved sets.
+The same 128 MiB file limit applies to Tag Signs at or below 40 MP.
+Larger files in this pixel range can be archived. Migration reports
+`Tag Signs unavailable` for these originals, including on dry runs.
+Tile preparation is reserved for eligible JPEGs above 40 MP.
 Use empty image and annotation directories for each export. A successful
 run writes a separate manifest with the media and annotation revisions.
 Keep incomplete runs isolated and use fresh directories after any failure.
@@ -676,6 +710,11 @@ smaller batches. All batches must succeed before publishing. Detection
 checks proposed boxes against the upright native dimensions. If the
 detector or raster workers are busy, retry after the HTTP 503 delay.
 Native crops are processed in tile order and returned in annotation order.
+New sign crops, training PNGs and generated JPEG previews use sRGB for
+supported embedded color profiles. CMYK originals are converted to RGB.
+Install Little CMS 2 development headers before building Pillow from source
+and run `poetry run python -m scripts.verify_pillow_codecs` to verify support.
+Regenerate existing crops to apply the color correction to them.
 
 #### Paging sign images
 
@@ -692,6 +731,11 @@ instructions to use paging. The overview with `centroids_only=true` and
 returns a visible member without changing its `isCentroid` flag.
 Crop availability and image reads use the MongoDB primary so replica
 lag cannot cause a page to skip a newly published crop.
+
+The annotations repository creates a compound index on sign name,
+fragment number and media ID for cursor reads. Individual images stream
+in photo order. The overview reads clustered candidates in windows of
+256, continuing past hidden or missing members to find a visible fallback.
 
 #### Institutional uploads
 
@@ -734,7 +778,14 @@ a JPEG with a maximum edge of 240 pixels from the upright overview.
 On an existing publication, a verified upload retry or a targeted
 `scripts.build_media_tiles` run with `--apply` can restore a missing or
 corrupt thumbnail without replacing the native tiles. Review the dry run
-first. Search rows preserve the selected primary. If it has no small
+first. If a large photo has a stored small thumbnail with missing or
+corrupt bytes, run the targeted tile command offline. It verifies the
+overview and replaces the damaged handle only if the stored representations
+still match. A replacement needs the media indexes, a writable replica set
+and permission to write owned representations. Check existing upload
+receipts against the new handle before retrying an upload.
+
+Search rows preserve the selected primary. If it has no small
 thumbnail, the API can return `mediaSummary.thumbnailMediaId` and
 `mediaSummary.thumbnail` for the first readable photo with a small preview.
 

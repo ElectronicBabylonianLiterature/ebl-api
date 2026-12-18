@@ -17,6 +17,18 @@ MAX_DISPLAY_BYTES = 14 * 1024 * 1024
 MAX_SOURCE_BYTES = 128 * 1024 * 1024
 
 
+def annotation_size_issue(original: MediaRepresentation) -> str | None:
+    if (
+        original.width * original.height <= MAX_RASTER_PIXELS
+        and original.file_size > MAX_SOURCE_BYTES
+    ):
+        return (
+            f"Tag Signs unavailable: original exceeds {MAX_SOURCE_BYTES // (1024 * 1024)} MiB "
+            "for photos up to 40 MP."
+        )
+    return None
+
+
 def bounded_display(
     original: MediaRepresentation, display: MediaRepresentation
 ) -> bool:
@@ -112,7 +124,7 @@ class MediaRuntime:
         display = stored.representations.display
         return (
             display is not None
-            and original.file_size <= MAX_SOURCE_BYTES
+            and not annotation_size_issue(original)
             and bounded_display(original, display.representation)
             and self.store.has_verified_display(
                 stored.representations.original, display, sources=sources

@@ -4,7 +4,7 @@ from ebl.common.domain.scopes import Scope
 from ebl.errors import ConflictError, DataError
 from ebl.media.application.media_access import can_read
 from ebl.media.application.media_errors import MediaNotFoundError
-from ebl.media.application.media_runtime import MediaRuntime
+from ebl.media.application.media_runtime import MediaRuntime, annotation_size_issue
 from ebl.media.application.media_stored import StoredMedia
 from ebl.media.application.media_tiles import revision_for
 from ebl.media.domain import MediaId, MediaType
@@ -74,6 +74,8 @@ class AnnotationTarget:
 
 def require_ready(runtime: MediaRuntime, stored: StoredMedia) -> None:
     media = stored.media
+    if issue := annotation_size_issue(media.representations.original):
+        raise ConflictError(issue)
     tiles = (
         runtime.tiles.available([media]).get(str(media.id)) if runtime.tiles else None
     )
