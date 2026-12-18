@@ -13,6 +13,7 @@ from ebl.media.infrastructure.media_webp import webp_dimensions
 
 READ_CHUNK_SIZE = 65536
 MAX_RASTER_PIXELS = 40_000_000
+DEFAULT_MAX_FILE_SIZE = 536870912
 
 
 class RasterValidation(Enum):

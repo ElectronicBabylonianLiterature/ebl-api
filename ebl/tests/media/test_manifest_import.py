@@ -1,0 +1,144 @@
+from pathlib import Path
+
+import pytest
+
+from ebl.common.domain.scopes import Scope
+from ebl.media.domain import MediaType
+from ebl.media.infrastructure.manifest_outcomes import ManifestBlocked, summary
+from ebl.media.infrastructure.manifest_parsing import (
+    media_id_for,
+    parse_manifest,
+)
+from ebl.tests.media.factories import association, photo_media, stored_media
+from ebl.tests.media.in_memory_media import InMemoryMediaRepository
+from ebl.tests.media.manifest_import_helpers import SYSTEM, importer, item, write_image
+from ebl.transliteration.domain.museum_number import MuseumNumber
+
+
+def test_dry_run_writes_nothing(tmp_path: Path) -> None:
+    write_image(tmp_path / "Msk.7222_p23.jpg")
+    run, repository, store = importer(tmp_path)
+    outcomes = run.run(parse_manifest({"system": SYSTEM, "items": [item()]}))
+    assert [outcome.outcome for outcome in outcomes] == ["would-create"]
+    assert not repository.find_by_fragment(MuseumNumber.of("Msk.7222"))
+    assert store.written_originals == []
+
+
+def test_apply_creates_restricted_copy_with_previews(tmp_path: Path) -> None:
+    write_image(tmp_path / "Msk.7222_p23.jpg")
+    write_image(tmp_path / "Msk.7223_p24.png", fmt="PNG")
+    manifest = parse_manifest(
+        {
+            "system": SYSTEM,
+            "items": [
+                item(),
+                item(
+                    "p24/Msk.7223",
+                    ("Msk.7223", "Msk.7223.A"),
+                    file="Msk.7223_p24.png",
+                ),
+            ],
+        }
+    )
+    run, repository, store = importer(tmp_path)
+    outcomes = run.run(manifest, dry_run=False)
+
+    assert summary(outcomes) == {"created": 2}
+    created = repository.find_by_id(media_id_for(SYSTEM, "p24/Msk.7223"))
+    assert created is not None
+    assert created.type is MediaType.COPY
+    assert created.authorized_scopes == (Scope.READ_ARNAUD_MEDIA,)
+    assert [str(a.fragment_id) for a in created.associations] == [
+        "Msk.7223",
+        "Msk.7223.A",
+    ]
+    assert all(not a.is_primary for a in created.associations)
+    assert created.representations.display is not None
+    assert len(created.representations.thumbnails) == 3
+    assert created.original_filename == "Msk.7223_p24.png"
+    assert [r.bibliography_id for r in created.references] == ["arnaud1985textes"]
+
+
+def test_rerun_skips_imported_items(tmp_path: Path) -> None:
+    write_image(tmp_path / "Msk.7222_p23.jpg")
+    manifest = parse_manifest({"system": SYSTEM, "items": [item()]})
+    run, repository, _ = importer(tmp_path)
+    run.run(manifest, dry_run=False)
+    rerun, _, store = importer(tmp_path, repository)
+    assert summary(rerun.run(manifest, dry_run=False)) == {"already-present": 1}
+    assert store.written_originals == []
+
+
+def test_copies_are_ordered_after_existing_media(tmp_path: Path) -> None:
+    write_image(tmp_path / "Msk.7222_p23.jpg")
+    write_image(tmp_path / "Msk.7222_p24.jpg")
+    existing = photo_media(
+        associations=(association(fragment_id="Msk.7222", sort_order=4),)
+    )
+    repository = InMemoryMediaRepository([stored_media(existing)])
+    manifest = parse_manifest(
+        {
+            "system": SYSTEM,
+            "items": [item(), item("p24/Msk.7222", file="Msk.7222_p24.jpg")],
+        }
+    )
+    run, repository, _ = importer(tmp_path, repository)
+    run.run(manifest, dry_run=False)
+    orders = [
+        media.associations[0].sort_order
+        for media in repository.find_by_fragment(MuseumNumber.of("Msk.7222"))
+    ]
+    assert sorted(orders) == [4, 5, 6]
+    primary = repository.find_primary_media(MuseumNumber.of("Msk.7222"))
+    assert primary is not None and primary.id == existing.id
+
+
+def test_items_with_missing_fragment_reference_or_file_are_blocked(
+    tmp_path: Path,
+) -> None:
+    write_image(tmp_path / "Msk.7222_p23.jpg")
+    manifest = parse_manifest(
+        {
+            "system": SYSTEM,
+            "items": [
+                item(),
+                item("p24/Msk.9", ("Msk.9",), file="Msk.7222_p23.jpg"),
+                item("p25/Msk.7222", file="absent.jpg"),
+            ],
+        }
+    )
+    run, repository, store = importer(
+        tmp_path, missing={"Msk.9"}, missing_refs={"arnaud1985textes"}
+    )
+    with pytest.raises(ManifestBlocked) as raised:
+        run.run(manifest, dry_run=False)
+    outcomes = raised.value.outcomes
+    assert summary(outcomes) == {"blocked": 3}
+    assert "bibliography arnaud1985textes not found" in outcomes[0].reason
+    assert "fragment Msk.9 not found" in outcomes[1].reason
+    assert "file absent.jpg not found" in outcomes[2].reason
+    assert store.written_originals == []
+
+
+def test_one_blocked_item_stops_the_whole_apply(tmp_path: Path) -> None:
+    write_image(tmp_path / "Msk.7222_p23.jpg")
+    (tmp_path / "bad.jpg").write_bytes(b"not an image")
+    manifest = parse_manifest(
+        {"system": SYSTEM, "items": [item(), item("p2/x", file="bad.jpg")]}
+    )
+    run, repository, store = importer(tmp_path)
+    with pytest.raises(ManifestBlocked) as raised:
+        run.run(manifest, dry_run=False)
+    assert [o.outcome for o in raised.value.outcomes] == ["would-create", "blocked"]
+    assert "unreadable image" in raised.value.outcomes[1].reason
+    assert store.written_originals == []
+
+
+def test_items_pending_deletion_are_blocked(tmp_path: Path) -> None:
+    write_image(tmp_path / "Msk.7222_p23.jpg")
+    media_id = str(media_id_for(SYSTEM, "p23/Msk.7222"))
+    run, _, store = importer(tmp_path, pending={media_id})
+    outcomes = run.run(parse_manifest({"system": SYSTEM, "items": [item()]}))
+    assert outcomes[0].outcome == "blocked"
+    assert "pending deletion" in outcomes[0].reason
+    assert store.written_originals == []
