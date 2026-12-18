@@ -3,6 +3,7 @@ import json
 import runpy
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import List
 
 import pytest
@@ -10,7 +11,6 @@ import pytest
 from ebl import app
 from ebl.fragmentarium import retrieve_annotations, retrieve_annotations_helpers
 from ebl.fragmentarium.domain.annotation import AnnotationValueType
-from ebl.tests.factories.annotation import AnnotationsFactory
 
 ANNOTATIONS_JSON = Path("ebl/fragmentarium/annotations.json")
 MODULE = "ebl.fragmentarium.retrieve_annotations"
@@ -30,19 +30,19 @@ class _Recorder:
 def cli(monkeypatch, tmp_path):
     recorder = _Recorder()
     annotations = [
-        AnnotationsFactory.build(
-            fragment_number=json.loads(ANNOTATIONS_JSON.read_text(encoding="utf-8"))[
-                "finished"
-            ][0]
+        SimpleNamespace(
+            number=json.loads(ANNOTATIONS_JSON.read_text(encoding="utf-8"))["finished"][
+                0
+            ]
         ),
-        AnnotationsFactory.build(fragment_number="NOT.IN.THE.LIST"),
+        SimpleNamespace(number="NOT.IN.THE.LIST"),
     ]
 
     class _Context:
         annotations_repository = type(
-            "Repo", (), {"retrieve_all_non_empty": staticmethod(lambda: annotations)}
+            "Repo", (), {"export_targets": staticmethod(lambda: annotations)}
         )()
-        photo_repository = object()
+        media = object()
 
     monkeypatch.setattr(app, "create_context", lambda: _Context())
     monkeypatch.setattr(retrieve_annotations, "create_context", lambda: _Context())
@@ -94,7 +94,7 @@ def test_classification_filters_more_annotation_types(cli) -> None:
     assert set(detection) < set(classification)
 
 
-def test_the_mongo_fallback_needs_a_connection_string(monkeypatch, cli) -> None:
+def test_no_mongo_fallback_when_configuration_is_missing(monkeypatch, cli) -> None:
     monkeypatch.delenv("MONGODB_URI", raising=False)
     monkeypatch.setattr(
         retrieve_annotations,
@@ -102,7 +102,7 @@ def test_the_mongo_fallback_needs_a_connection_string(monkeypatch, cli) -> None:
         lambda: (_ for _ in ()).throw(KeyError("EBL_AI_API")),
     )
 
-    with pytest.raises(RuntimeError, match="Missing required environment variable"):
+    with pytest.raises(KeyError, match="EBL_AI_API"):
         retrieve_annotations.main(["-oa", "/out/a", "-oi", "/out/i"])
 
 

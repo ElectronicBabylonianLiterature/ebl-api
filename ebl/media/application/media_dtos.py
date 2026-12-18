@@ -1,8 +1,9 @@
 from types import MappingProxyType
-from typing import Mapping, Optional, Sequence
+from typing import AbstractSet, Mapping, Optional, Sequence
 
 import attr
 
+from ebl.media.application.media_tiles import TileSet, revision_for
 from ebl.media.application.media_urls import (
     fragment_media_display_url,
     fragment_media_original_url,
@@ -18,6 +19,8 @@ class MediaRepresentationDto:
     mime_type: str
     width: int
     height: int
+    revision: Optional[str] = None
+    annotation_ready: Optional[bool] = None
 
     @classmethod
     def of(
@@ -56,31 +59,33 @@ def _media_items_of(
     return tuple(value)
 
 
-@attr.s(auto_attribs=True, frozen=True, eq=False, hash=False)
+@attr.s(auto_attribs=True, frozen=True)
+class TileSetDto:
+    width: int
+    height: int
+    max_divisor: int
+    tile_size: int
+    revision: str
+
+    @classmethod
+    def of(cls, media: Media, tiles: TileSet) -> "TileSetDto":
+        return cls(
+            width=tiles.width,
+            height=tiles.height,
+            max_divisor=tiles.max_divisor,
+            tile_size=tiles.tile_size,
+            revision=revision_for(media),
+        )
+
+
+@attr.s(auto_attribs=True, frozen=True)
 class MediaRepresentationsDto:
     original: MediaRepresentationDto
     display: Optional[MediaRepresentationDto] = None
     thumbnails: Mapping[str, MediaRepresentationDto] = attr.ib(
-        factory=dict, converter=_read_only_thumbnails
+        factory=dict, converter=_read_only_thumbnails, hash=False
     )
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, MediaRepresentationsDto):
-            return NotImplemented
-        return (
-            self.original == other.original
-            and self.display == other.display
-            and dict(self.thumbnails) == dict(other.thumbnails)
-        )
-
-    def __hash__(self) -> int:
-        return hash(
-            (
-                self.original,
-                self.display,
-                tuple(sorted(self.thumbnails.items())),
-            )
-        )
+    tiles: Optional[TileSetDto] = None
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -97,9 +102,28 @@ class FragmentMediaItemDto:
     )
 
     @classmethod
-    def of(cls, fragment_id: MuseumNumber, media: Media) -> "FragmentMediaItemDto":
+    def of(
+        cls,
+        fragment_id: MuseumNumber,
+        media: Media,
+        tiles: Optional[TileSet] = None,
+        annotation_ready: bool = False,
+    ) -> "FragmentMediaItemDto":
         association = media.association_for(fragment_id)
         display_representation = media.representations.display
+        original = MediaRepresentationDto.of(
+            fragment_media_original_url(fragment_id, media.id),
+            media.representations.original,
+        )
+        if media.type is MediaType.PHOTO:
+            revision = (
+                revision_for(media) if media.representations.original.checksum else None
+            )
+            original = attr.evolve(
+                original,
+                revision=revision,
+                annotation_ready=bool(revision) and annotation_ready,
+            )
         return cls(
             id=str(media.id),
             type=media.type,
@@ -114,11 +138,16 @@ class FragmentMediaItemDto:
                 for reference in media.references
             ),
             representations=MediaRepresentationsDto(
-                original=MediaRepresentationDto.of(
-                    fragment_media_original_url(fragment_id, media.id),
-                    media.representations.original,
-                ),
-                display=(
+                original=original,
+                tiles=TileSetDto.of(media, tiles) if tiles else None,
+                display=MediaRepresentationDto(
+                    fragment_media_display_url(fragment_id, media.id),
+                    "image/jpeg",
+                    tiles.display_width,
+                    tiles.display_height,
+                )
+                if tiles
+                else (
                     MediaRepresentationDto.of(
                         fragment_media_display_url(fragment_id, media.id),
                         display_representation,
@@ -143,6 +172,20 @@ class FragmentMediaResponseDto:
 
     @classmethod
     def of(
-        cls, fragment_id: MuseumNumber, media: Sequence[Media]
+        cls,
+        fragment_id: MuseumNumber,
+        media: Sequence[Media],
+        tiles: Optional[Mapping[str, TileSet]] = None,
+        annotation_ready: AbstractSet[str] = frozenset(),
     ) -> "FragmentMediaResponseDto":
-        return cls(tuple(FragmentMediaItemDto.of(fragment_id, item) for item in media))
+        return cls(
+            tuple(
+                FragmentMediaItemDto.of(
+                    fragment_id,
+                    item,
+                    (tiles or {}).get(str(item.id)),
+                    str(item.id) in annotation_ready,
+                )
+                for item in media
+            )
+        )

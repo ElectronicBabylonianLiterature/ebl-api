@@ -8,6 +8,10 @@ from ebl.transliteration.domain.museum_number import MuseumNumber
 
 class MediaReader(ABC):
     @abstractmethod
+    def blocked_legacy_photos(self, numbers: Sequence[MuseumNumber]) -> set[str]:
+        raise NotImplementedError
+
+    @abstractmethod
     def find_by_id(self, media_id: MediaId) -> Optional[Media]:
         """Return the current domain state, or None when no such media exists."""
         raise NotImplementedError
@@ -35,6 +39,16 @@ class MediaReader(ABC):
         media id. Returns an empty sequence when the fragment has no media.
         """
         raise NotImplementedError
+
+    def find_stored_by_fragment(
+        self, fragment_id: MuseumNumber
+    ) -> Sequence[StoredMedia]:
+        return tuple(
+            stored
+            for item in self.find_by_fragment(fragment_id)
+            if (stored := self.find_stored_in_fragment(item.id, fragment_id))
+            and stored.media == item
+        )
 
     @abstractmethod
     def find_by_fragments(

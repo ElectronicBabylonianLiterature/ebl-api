@@ -1,0 +1,42 @@
+services:
+  api:
+    depends_on:
+      mongo:
+        condition: service_healthy
+  mongo:
+    image: mongo:7.0
+    volumes:
+      - ebl-replica:/data/db
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        if [ ! -s /tmp/ebl-key ]; then
+          (umask 077 && openssl rand -base64 756 > /tmp/ebl-key)
+          chown mongodb:mongodb /tmp/ebl-key
+        fi
+        exec docker-entrypoint.sh mongod --replSet ebl-dev --bind_ip_all --keyFile /tmp/ebl-key
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --host
+        - 127.0.0.1
+        - --eval
+        - |
+          const admin = db.getSiblingDB('admin')
+          admin.auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD)
+          try {
+            rs.status()
+          } catch (error) {
+            if (error.code !== 94) throw error
+            rs.initiate({_id: 'ebl-dev', members: [{_id: 0, host: 'mongo:27017'}]})
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1)
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+volumes:
+  ebl-replica:

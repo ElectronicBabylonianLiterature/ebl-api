@@ -4,6 +4,9 @@ import pytest
 from ebl.fragmentarium.application.fragment_finder import ThumbnailSize
 
 
+pytestmark = pytest.mark.usefixtures("legacy_photo_routes")
+
+
 def test_get_photo(client, photo):
     result = client.simulate_get("/fragments/K.1/photo")
 

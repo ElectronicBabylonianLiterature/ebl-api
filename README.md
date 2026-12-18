@@ -338,10 +338,11 @@ updates to work with latest version of the API.
 
 [frag-parser]: https://github.com/ElectronicBabylonianLiterature/fragmentarium-parser
 
-`pull-db.sh` script can be used to pull a database from an another MongoDB
-instance to
-your development MongoDB. It will use `mongodump` and `mongorestore` to get
-all data except `changelog` collection, and `photos` and `folios` buckets.
+Use `pull-db.sh` to copy a database to a development MongoDB instance.
+It excludes the changelog, selected derived collections, tiles, legacy
+photo and folio buckets, owned media binaries and native sign crops by
+default. See [media exclusions](#legacy-transition-and-retirement) before
+copying private data.
 
 To make the use less tedious the scripts reads defaults from the following
 environment varaiables:
@@ -551,12 +552,42 @@ In addition to the variables specified above, the following environment
 variables are needed:
 
 ```dotenv
-MONGODB_URI=mongodb://ebl-api:<password>@mongo:27017/ebl`
+MONGODB_URI=mongodb://ebl-api:<password>@mongo:27017/ebl
 MONGO_INITDB_ROOT_USERNAME=<Mongo root user>
 MONGO_INITDB_ROOT_PASSWORD=<Mongo root user password>
 MONGOEXPRESS_LOGIN=<Mongo Express login username>
 MONGOEXPRESS_PASSWORD=<Mongo Express login password>
 ```
+
+#### Local media and Tag Signs
+
+Both Compose configurations pass `MEDIA_API_ENABLED` to the API. Set
+`MEDIA_API_ENABLED=true` in the project `.env` and recreate the API container.
+Leave legacy photos disabled. For API-only development, point `MONGODB_URI`
+at an authenticated replica set with the database name in the URI.
+
+The default bundled MongoDB is standalone. For local transactional writes,
+use Docker Compose v2 with the replica set overlay. Set the root credentials
+and create the user script described above. Use the same application password
+in the following URI. URL-encode special characters in the password.
+
+```dotenv
+MEDIA_API_ENABLED=true
+MONGODB_URI=mongodb://ebl-api:<password>@mongo:27017/ebl?replicaSet=ebl-dev
+```
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose-replica.yml up --build
+```
+
+This starts a single authenticated development member on its own
+`ebl-replica` volume. The health check initializes the set once and waits
+for a writable primary before starting the API. The existing standalone
+volume is untouched. Load authorized development data into the new volume
+and prepare the media indexes before importing photographs. For local
+tools outside Compose, use `localhost:27017` with `directConnection=true`
+and `replicaSet=ebl-dev`. Use the same two Compose files when stopping
+this stack. Keep the volume for subsequent runs.
 
 ## Updating data
 
@@ -644,26 +675,235 @@ docker run --rm -it --env-file=.env --name ebl-corpus-updater ebl/api \
   poetry run python -m ebl.alignment.align_fragmentarium
 ```
 
-### Cropped Sign Images Migration
+### Media-bound sign annotations
 
-When annotation updates accumulate orphaned cropped sign images, the
-`ebl.fragmentarium.migrate_cropped_images` module can be used to clean up
-and regenerate all cropped images from annotations. This resolves
-synchronization issues where multiple images exist per annotation.
+Annotation reads and writes require the media API and `annotate:fragments`
+plus read access to both the fragment and the selected photograph. Pass the
+photo ID and checksum-backed revision to GET. Compare its `textRevision`
+with the fragment GET and echo it with `annotationRevision` on POST.
+Treat conflicts as a request to reload and review the binding. Disable
+old writers before enabling this version. MongoDB transactions and the
+unique partial index on fragment number and media ID are required.
+A reading can be linked only once per photograph. Standalone boxes
+without a token path can repeat.
 
-The script can be run locally:
+For regeneration, call `migrate_cropped_images.regenerate_images` with
+the application context, an authenticated curator, an explicit
+`AnnotationTarget` and the current set revision. The old bulk deletion
+command is disabled. The offline training export supports only verified
+public originals up to 40 MP and 128 MiB. It stops on unresolved sets.
+The same 128 MiB file limit applies to Tag Signs at or below 40 MP.
+Larger files in this pixel range can be archived. Migration reports
+`Tag Signs unavailable` for these originals, including on dry runs.
+Tile preparation is reserved for eligible JPEGs above 40 MP.
+Use empty image and annotation directories for each export. A successful
+run writes a separate manifest with the media and annotation revisions.
+Keep incomplete runs isolated and use fresh directories after any failure.
 
-```shell script
-poetry run python -m ebl.fragmentarium.migrate_cropped_images
+Regeneration and historical binding stage large sets in batches before
+one revision-checked transaction. Reserve private temporary space for the
+encoded crops and allow enough transaction capacity for the whole set.
+A failed batch leaves the previous revision intact. Interactive saves still
+limit changed boxes to 32 million pixels in total and 2.5 million per crop.
+Only encoded output overflow may split an interactive job into up to four
+smaller batches. All batches must succeed before publishing. Detection
+checks proposed boxes against the upright native dimensions. If the
+detector or raster workers are busy, retry after the HTTP 503 delay.
+Native crops are processed in tile order and returned in annotation order.
+New sign crops, training PNGs and generated JPEG previews use sRGB for
+supported embedded color profiles. CMYK originals are converted to RGB.
+Install Little CMS 2 development headers before building Pillow from source
+and run `poetry run python -m scripts.verify_pillow_codecs` to verify support.
+Regenerate existing crops to apply the color correction to them.
+
+#### Paging sign images
+
+For the sign overview and cluster endpoints, start with `cursor=start`.
+Send each non-null `nextCursor` as the next request's URL-encoded `cursor`
+with the same filters. Keys identify a period and cluster in the overview
+or a fragment, photo and annotation for individual images. Each request
+rechecks visibility and returns up to 64 candidates and 16 MiB of base64
+image data. Refresh to see newly added results before the current position.
+Older clients may still use `offset=0` and `nextOffset` separately.
+Without paging, small results remain arrays. Larger requests fail with
+instructions to use paging. The overview with `centroids_only=true` and
+`include_unclustered=true` prefers a readable centroid, otherwise it
+returns a visible member without changing its `isCentroid` flag.
+Crop availability and image reads use the MongoDB primary so replica
+lag cannot cause a page to skip a newly published crop.
+
+The annotations repository creates a compound index on sign name,
+fragment number and media ID for cursor reads. Individual images stream
+in photo order. The overview reads clustered candidates in windows of
+256, continuing past hidden or missing members to find a visible fallback.
+
+#### Institutional uploads
+
+Use the matching [data preparation uploader](https://github.com/ElectronicBabylonianLiterature/ebl-api-data-preparation/pull/20)
+with this backend checkout. Update the backend first. Displays must be
+linked to the stored original's checksum. Include older staged displays
+in the migration inventory below. Before validation or upload, provision
+the media indexes including `media_file_owner` on `handle.mediaId` and
+`deleted`. Use the existing fragments database on a writable replica set.
+This command skips legacy bucket indexes.
+
+```sh
+poetry run python -m ebl.io.media.backfill prepare-indexes --owned-only \
+  --database "$DB" --confirm-database "$DB" --uri-env MONGODB_URI
 ```
 
-, as stand alone container:
+Manifest imports require a single frame and a valid EXIF orientation
+for each PHOTO. An absent orientation defaults to upright. An invalid
+photo blocks the batch before staging.
 
-```shell script
-docker build -t ebl/api .
-docker run --rm -it --env-file=.env --name ebl-migration ebl/api \
-  poetry run python -m ebl.fragmentarium.migrate_cropped_images
-```
+On a live upload, the worker commits the original before building native
+tiles for eligible JPEGs above 40 MP. Grant the uploader access to
+`mediaTiles`, install `djpeg` and provide private temporary storage.
+Each worker can require three bytes per pixel of decoder scratch space
+plus the source file. Use `--photo-workers 1` to limit parallel work.
+Native tile sources are limited to 512 million pixels and 512 MiB.
+A malformed ICC profile or one larger than 1 MiB requires operator review.
+The worker distinguishes invalid ICC segments (`InvalidTileProfileError`)
+from oversized profiles so neither causes indefinite automatic retries.
+The uploader reports originals beyond these limits as `unsupported`.
+Retrying the same source cannot enable zoom. Tile sets whose dimensions
+disagree with the original stay hidden until explicit repair.
+
+If the upright JPEG overview exceeds 14 MiB, the builder reduces its
+dimensions in steps while keeping JPEG quality and color sampling fixed.
+The original and native resolution tiles retain their full dimensions.
+
+For photos without a stored small thumbnail, tile preparation generates
+a JPEG with a maximum edge of 240 pixels from the upright overview.
+On an existing publication, a verified upload retry or a targeted
+`scripts.build_media_tiles` run with `--apply` can restore a missing or
+corrupt thumbnail without replacing the native tiles. Review the dry run
+first. If a large photo has a stored small thumbnail with missing or
+corrupt bytes, run the targeted tile command offline. It verifies the
+overview and replaces the damaged handle only if the stored representations
+still match. A replacement needs the media indexes, a writable replica set
+and permission to write owned representations. Check existing upload
+receipts against the new handle before retrying an upload.
+
+Search rows preserve the selected primary. If it has no small
+thumbnail, the API can return `mediaSummary.thumbnailMediaId` and
+`mediaSummary.thumbnail` for the first readable photo with a small preview.
+
+A pending tile result preserves the upload and allows a verified retry
+using the same receipt. Automatic retries verify published generations
+and leave incomplete or corrupt sets for review. If a pending result
+persists, confirm no worker is using that photo before the targeted
+repair in step 3 below. Use the media ID in the receipt's `stored._id`.
+Keep reconciliation and manual maintenance separate from active uploads.
+Repeat the upload after repair to update the receipt.
+
+#### Prepare owned photographs before enabling Tag Signs
+
+1. Rehearse on an isolated replica set with a recoverable snapshot of the
+   media registry, original and derived files, fragments, annotation sets
+   and history. Stop older annotation writers and crop jobs. They address
+   whole fragments and can overwrite photo-specific data. Keep writes
+   paused through the cutover. Check for duplicate bindings before creating
+   the unique partial index.
+2. Use a matching checkout and locked Poetry environment on Linux. The API
+   runtime image omits the offline tools. Set `MONGODB_URI` through the usual
+   secret mechanism, including the database name. Verify the media indexes
+   and write lock initialized by the media repository. Set `DB` to that exact
+   database name and `ID` to a reviewed active PHOTO identifier. Run a dry
+   check, review the result and capacity, then apply one ID at a time.
+
+   ```sh
+   poetry run python -m scripts.migrate_media_originals \
+     --database "$DB" --media-id "$ID"
+   poetry run python -m scripts.migrate_media_originals \
+     --database "$DB" --media-id "$ID" --apply
+   ```
+
+   Use `--all-photos` instead of `--media-id` for an inventory. Record the
+   per-ID results and exit status. Missing bytes require archival recovery.
+   For one borrowed original, add `--source-file PATH` to both commands to
+   verify and use an independently recovered exact file. Never synthesize
+   an original from a preview. The command checks the original and reads
+   back staged bytes before switching references. It preserves previous
+   files. For photos up to 40 MP, rerun this step to repair missing or
+   corrupt small thumbnails, even for already owned originals. It creates
+   an upright JPEG up to 240 pixels per side and preserves other sizes.
+   If a replaced thumbnail was recorded in an upload receipt, reconcile
+   the receipt against the active media before retrying that upload.
+   Rerun after interruption or an uncertain transaction result.
+   Inspect active handles and staged records before any separate cleanup.
+3. Use a supported libjpeg-turbo `djpeg` and private scratch space for JPEGs
+   over 40 MP. Repair older sets without an integrity manifest. Review
+   the dry run before adding `--apply`.
+
+   ```sh
+   poetry run python -m scripts.build_media_tiles \
+     --database "$DB" --media-id "$ID"
+   poetry run python -m scripts.build_media_tiles \
+     --database "$DB" --media-id "$ID" --apply
+   ```
+
+4. Start the new API with `MEDIA_API_ENABLED=true`. Check authenticated
+   lists, `original.annotationReady`, exact original bytes, upright previews,
+   native detail and permission denials. Verify detector PNG compatibility
+   and subprocess CPU, address space and temporary disk limits on the
+   deployment runtime. Review historical sets as described below. Deploy
+   the matching frontend before admitting edits.
+5. Rehearse with access to legacy buckets denied. Save and reopen a box,
+   compare its crop with the upright original, and confirm a stale writer
+   receives a conflict. For rollback, freeze writes and retain the new
+   data and binaries. Never resume fragment-wide writes over bound sets.
+   If any media have restricted scopes, keep legacy photo and thumbnail
+   routes disabled or deny access to those files in legacy storage before
+   rolling back the media API. Older deployments only check fragment access.
+   Keep archival originals and unresolved records protected. Retiring other
+   consumers of legacy storage requires a separate inventory.
+
+#### Review a historical annotation set
+
+1. Preserve an immutable snapshot of the exact BSON document and its prior
+   crops. Independently establish the typed original file ID and SHA-256
+   from a trusted archival record tied to this annotation set. A matching
+   filename, single photo, dimensions or primary flag cannot establish this.
+2. Compare **every** box and every token path with the archived evidence,
+   authorized original and current text. Confirm upright full-frame
+   percentages without transformations. Leave any ambiguity unresolved,
+   including missing originals, multiple candidate sets or missing evidence.
+   In particular, keep all 181 VAT.269 boxes blocked until individually reviewed.
+3. In a trusted offline curator process, construct `HistoricalReview` from
+   the archive reference, typed file ID, original digest, SHA-256 of the
+   original BSON including its ID, SHA-256 of the reviewed UTF-8 ATF, exact
+   reviewed count and `upright-percent-v1`. Record the reviewer and immutable
+   evidence outside the application. This is a trusted attestation, never
+   supplied by a web client or inferred from the current gallery.
+   If multiple boxes reference one token, supply only independently
+   verified corrections in `HistoricalReview.path_corrections`. For example,
+   `PathCorrection("box-17", (0, 0, 0), (0, 0, 2), "nu", "NU")` identifies
+   the box, archived duplicate path, reviewed path, value and sign name.
+   The default `kind` is `HasSign`. The service checks the new reading
+   against the text, preserves IDs and geometry, and records the correction
+   with the archive digest. Leave the set blocked if the evidence cannot
+   establish a unique reading for every linked box.
+4. Call `context.get_annotations_service().bind_reviewed(target, user, review)`
+   for that single binding. The service validates provenance and versions,
+   regenerates all crops, and publishes the audited binding atomically.
+   Verify the result and changelog before resuming editing. Keep the old
+   crops and archive. On failure or an uncertain result re-read first.
+   Sets exceeding the box count or individual crop limit require separate review.
+   An archived empty set may be verified with a count of zero under the same
+   evidence requirements. This allows other photographs to be annotated.
+
+#### Review paths after a transliteration change
+
+Keep the editor closed until a curator compares the archived annotation
+set against the current edition. Verify each updated path and reading.
+In the trusted offline process, construct `TextReview` with the archive
+reference, current annotation revision, previous text digest from the set
+and reviewed text digest from the fragment. Call
+`service.review_edition(target, user, review, entries)` with the original
+photo binding and the complete reviewed list of boxes. This preserves
+unchanged crops and records the review alongside the new revision. Repeat
+the review if either the edition or annotation set changes before publication.
 
 ### Steps to update the production database
 
@@ -750,3 +990,27 @@ CSL-JSON schema is based on
 [citation-style-language/schema](https://github.com/citation-style-language/schema)
 Copyright (c) 2007-2018 Citation Style Language and contributors.
 Licensed under MIT License.
+
+### Legacy transition and retirement
+
+Use `MEDIA_API_ENABLED=true` and build the frontend with
+`REACT_APP_MEDIA_GALLERY_ENABLED=true`. Keep `LEGACY_PHOTOS_ENABLED=false`
+(the default). Remove any old override and restart the API. Legacy photo
+and thumbnail endpoints return 404. Fragment search and the gallery use
+authorized media. The interesting-fragment sample uses active, public
+PHOTO associations. Check owned originals, displays, thumbnail coverage,
+bulk export and native zoom before release. Missing media will no longer
+be replaced by a file from a legacy bucket.
+
+Preserve archived originals and `mediaLegacyBlocks` during migration and
+recovery. Detaching, replacing or deleting a restricted photograph can
+leave a filename that no longer identifies its original permission scope.
+Keep access to legacy buckets denied even during rollback. Deployments
+predating the switch require an independent proxy or storage block.
+
+Development database pulls omit owned GridFS files and chunks, native
+sign crops, legacy photos, thumbnails, folios and tile data. Use a fresh
+private dump folder and an isolated target. Existing local files and
+collections remain in place. Set `PULL_DB_INCLUDE_MEDIA=true` only for
+authorized copies that need the owned media bucket and sign crops.
+Legacy photos, thumbnails, folios and tile data stay excluded even with this option.

@@ -1,13 +1,20 @@
-from io import BytesIO
-from typing import List
+import json
+from struct import unpack
+import subprocess
+import sys
+from threading import BoundedSemaphore
+from typing import cast
 
-import requests
-from PIL import Image
-from marshmallow import Schema, fields, post_load
+from marshmallow import Schema, ValidationError, fields, post_load
 
-from ebl.files.application.file_repository import File
+from ebl.errors import ServiceBusyError
+from ebl.fragmentarium.application.annotation_pixels import MAX_DETECTION_SIDE
 from ebl.fragmentarium.domain.annotation import Annotations, BoundingBoxPrediction
 from ebl.transliteration.domain.museum_number import MuseumNumber
+
+MAX_REQUEST_BYTES = 20 * 1024 * 1024
+DETECTION_TIMEOUT = 20
+_SLOTS = BoundedSemaphore(2)
 
 
 class EblAiApiError(Exception):
@@ -22,7 +29,7 @@ class BoundingBoxPredictionSchema(Schema):
     probability = fields.Float(required=True)
 
     @post_load
-    def make_line_number(self, data: dict, **kwargs) -> BoundingBoxPrediction:
+    def make_prediction(self, data: dict, **kwargs) -> BoundingBoxPrediction:
         return BoundingBoxPrediction(
             data["top_left_x"],
             data["top_left_y"],
@@ -35,34 +42,73 @@ class BoundingBoxPredictionSchema(Schema):
 class EblAiClient:
     api_url: str
 
-    def __init__(self, api_url: str):
+    def __init__(self, api_url: str) -> None:
         self.api_url = api_url
         self.generate_endpoint = f"{self.api_url}/generate"
 
-    def _request_generate_annotations(self, data: bytes) -> List[BoundingBoxPrediction]:
-        res = requests.post(
-            self.generate_endpoint, data=data, headers={"content-type": "image/png"}
+    def _request_generate_annotations(self, data: bytes) -> list[BoundingBoxPrediction]:
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "ebl.fragmentarium.application.annotation_detection",
+            ],
+            input=json.dumps(self.generate_endpoint).encode() + b"\n" + data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=DETECTION_TIMEOUT,
         )
-        if res.status_code != 200:
-            raise EblAiApiError(f"Ebl-Ai-Api Error with status code: {res.status_code}")
-        else:
-            return BoundingBoxPredictionSchema().load(
-                res.json()["boundaryResults"], many=True
+        response = json.loads(completed.stdout)
+        if response["status"] != 200:
+            raise EblAiApiError(
+                f"Ebl-Ai-Api Error with status code: {response['status']}"
             )
+        return cast(
+            list[BoundingBoxPrediction],
+            BoundingBoxPredictionSchema().load(response["boxes"], many=True),
+        )
 
     def generate_annotations(
-        self, number: MuseumNumber, fragment_image: File, threshold: float = 0.3
+        self, number: MuseumNumber, png: bytes, threshold: float = 0.3
     ) -> Annotations:
-        image_bytes = fragment_image.read()
-        buf = BytesIO(image_bytes)
-        width, height = Image.open(buf).size
-        bounding_boxes_predictions = self._request_generate_annotations(buf.getvalue())
-
-        bounding_boxes_predictions = list(
-            filter(
-                lambda bbox: bbox.probability >= threshold, bounding_boxes_predictions
+        """Accept only the upright, metadata-free PNG produced by AnnotationImages."""
+        if not 24 <= len(png) <= MAX_REQUEST_BYTES or not png.startswith(
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+        ):
+            raise ValueError("Expected bounded PNG detection input.")
+        width, height = unpack(">II", png[16:24])
+        if not (0 < min(width, height) and max(width, height) <= MAX_DETECTION_SIDE):
+            raise ValueError("Invalid detection image dimensions.")
+        if not _SLOTS.acquire(blocking=False):
+            raise ServiceBusyError("Detection is busy. Please retry.")
+        try:
+            results = self._request_generate_annotations(png)
+        except (
+            subprocess.SubprocessError,
+            OSError,
+            ValidationError,
+            ValueError,
+            KeyError,
+            TypeError,
+            OverflowError,
+            RecursionError,
+        ) as error:
+            raise EblAiApiError("Detection failed. Please retry.") from error
+        finally:
+            _SLOTS.release()
+        if any(
+            not (
+                0 <= box.probability <= 1
+                and 0 <= box.top_left_x < box.top_left_x + box.width <= width
+                and 0 <= box.top_left_y < box.top_left_y + box.height <= height
             )
-        )
+            for box in results
+        ):
+            raise EblAiApiError("Detection returned invalid coordinates.")
         return Annotations.from_bounding_boxes_predictions(
-            number, bounding_boxes_predictions, height, width
+            number,
+            [box for box in results if box.probability >= threshold],
+            height,
+            width,
         )

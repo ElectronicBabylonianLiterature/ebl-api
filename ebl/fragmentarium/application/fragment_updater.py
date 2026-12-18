@@ -31,7 +31,7 @@ class FragmentUpdater:
         repository: FragmentRepository,
         changelog: Changelog,
         bibliography: Bibliography,
-        photos: FileRepository,
+        photos: Optional[FileRepository],
         parallel_injector: ParallelLineInjector,
     ):
         self._repository = repository
@@ -184,7 +184,8 @@ class FragmentUpdater:
             fragment.set_text(
                 self._parallel_injector.inject_transliteration(fragment.text)
             ),
-            self._photos.query_if_file_exists(f"{fragment.number}.jpg"),
+            self._photos is not None
+            and self._photos.query_if_file_exists(f"{fragment.number}.jpg"),
         )
 
     def _create_changelog(

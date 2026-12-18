@@ -97,3 +97,18 @@ def test_restricted_primary_photo_is_shown_to_authorized_users() -> None:
     summary = primary_enricher().enrich(DOCUMENT, NUMBER, reader())["mediaSummary"]
     assert summary["count"] == 3
     assert summary["primary"]["id"] == str(RESTRICTED_PRIMARY.id)
+
+
+def test_hidden_primary_leaves_only_the_public_thumbnail_for_search() -> None:
+    service = DefaultMediaService(
+        InMemoryMediaRepository(stored_media_sequence(RESTRICTED_PRIMARY, OPEN_PHOTO)),
+        InMemoryRepresentationStore(),
+    )
+    [row] = FragmentMediaEnricher(service).enrich_rows([DOCUMENT], Guest())
+    summary = row["mediaSummary"]
+    assert "primary" not in summary
+    assert summary["thumbnailMediaId"] == SECOND_PHOTO_MEDIA_ID
+    assert summary["thumbnail"]["url"] == (
+        f"/media/{SECOND_PHOTO_MEDIA_ID}/thumbnail/small?fragment=K.1"
+    )
+    assert str(RESTRICTED_PRIMARY.id) not in json.dumps(row)

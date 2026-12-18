@@ -38,11 +38,14 @@ class FragmentFinder:
         folios: FileRepository,
         thumbnails: FileRepository,
         parallel_injector: ParallelLineInjector,
+        *,
+        legacy_photo_status: bool = True,
     ):
         self._bibliography = bibliography
         self._repository = repository
         self._dictionary = dictionary
         self._photos = photos
+        self._legacy_photo_status = legacy_photo_status
         self._folios = folios
         self._thumbnails = thumbnails
         self._parallel_injector = parallel_injector
@@ -58,7 +61,8 @@ class FragmentFinder:
             fragment.set_text(
                 self._parallel_injector.inject_transliteration(fragment.text)
             ),
-            self._photos.query_if_file_exists(f"{number}.jpg"),
+            self._legacy_photo_status
+            and self._photos.query_if_file_exists(f"{number}.jpg"),
         )
 
     def fetch_scopes(self, number: MuseumNumber) -> List[Scope]:

@@ -25,6 +25,9 @@ MEDIA_REPOSITORY_INDEXES = (
 )
 MEDIA_STORE_INDEXES = (
     MediaIndexDefinition(
+        "mediaFiles", "media_file_owner", (("handle.mediaId", 1), ("deleted", 1))
+    ),
+    MediaIndexDefinition(
         "mediaFiles", "media_file_recovery", (("ownership", 1), ("ready", 1))
     ),
     MediaIndexDefinition(

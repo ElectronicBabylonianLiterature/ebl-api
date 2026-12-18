@@ -2,10 +2,17 @@ from typing import BinaryIO, Optional, Sequence
 
 import attr
 
-from ebl.media.domain import Media, MediaId, MediaRepresentation, ThumbnailSize
+from ebl.media.domain import (
+    Media,
+    MediaChecksum,
+    MediaId,
+    MediaRepresentation,
+    ThumbnailSize,
+)
 from ebl.media.domain.mime import is_supported_raster_mime_type
 from ebl.media.domain.validation import (
     instance_of,
+    optional_instance_of,
     positive_int,
     tuple_or_empty,
 )
@@ -58,13 +65,6 @@ def _validate_unique_handles(value: Sequence["StoredRepresentationHandle"]) -> N
 def _superseded_handles(
     previous: "StoredMediaRepresentations", replacement: "StoredMediaRepresentations"
 ) -> tuple["StoredRepresentationHandle", ...]:
-    """Handles of `previous` that `replacement` no longer references.
-
-    Private because a representation state carries no media identity and so
-    cannot tell whether both states describe the same media. Pairing two
-    different media here would report every handle of one as deletable, which
-    is why `StoredMedia.superseded_by` is the only exported way to reach it.
-    """
     current = set(replacement.handles)
     return tuple(handle for handle in previous.handles if handle not in current)
 
@@ -180,16 +180,7 @@ class StoredMedia:
     def superseded_by(
         self, replacement: "StoredMedia"
     ) -> Sequence[StoredRepresentationHandle]:
-        """Handles this media no longer references after `replacement` becomes current.
-
-        The only supported way to compute cleanup candidates, and the only
-        handles a caller may delete after a successful replacement. Handles
-        still current in `replacement` are never returned, so a metadata-only
-        replacement supersedes nothing.
-
-        Rejects a replacement for a different media, which would otherwise report
-        every handle of this one as safe to delete.
-        """
+        """Return handles safe to retire after replacing the same media item."""
         if self.media.id != replacement.media.id:
             raise ValueError("Cannot supersede stored state of a different media.")
         return _superseded_handles(self.representations, replacement.representations)
@@ -235,6 +226,10 @@ class OriginalRepresentationWriteRequest(_RepresentationWriteRequest):
 
 @attr.s(auto_attribs=True, frozen=True)
 class DisplayRepresentationWriteRequest(_RepresentationWriteRequest):
+    source_checksum: Optional[MediaChecksum] = attr.ib(
+        default=None, kw_only=True, validator=optional_instance_of(MediaChecksum)
+    )
+
     def __attrs_post_init__(self) -> None:
         _require_preview_representation(self.representation)
 

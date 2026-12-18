@@ -45,6 +45,8 @@ def skip_entropy(content: BinaryIO) -> None:
 
 def exif_evidence(exif: Image.Exif) -> dict[str, str]:
     evidence = {}
+    if exif.get(274, 1) not in range(1, 9):
+        raise SourceRejected("review", "invalid-exif-orientation")
     for identifier, name in ((315, "Artist"), (33432, "Copyright")):
         value = exif.get(identifier)
         if isinstance(value, bytes):
@@ -81,4 +83,6 @@ def read_exif(payload: bytes) -> dict[str, str]:
         exif.load(payload)
         return exif_evidence(exif)
     except (ValueError, OSError, SyntaxError) as error:
+        if isinstance(error, SourceRejected):
+            raise
         raise SourceRejected("review", "unreadable-attribution-metadata") from error

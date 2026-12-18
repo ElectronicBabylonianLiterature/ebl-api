@@ -12,6 +12,7 @@ from ebl.media.application import (
     primary_photo_for,
     with_primary,
 )
+from ebl.media.application.media_access import retired_legacy_fragments
 from ebl.media.domain import Media, MediaId, MediaImportSource
 from ebl.tests.media.in_memory_media_validation import require_unique_import_sources
 from ebl.tests.media.in_memory_representation_store import (
@@ -34,6 +35,10 @@ class InMemoryMediaRepository(MediaRepository):
             stored_media.media.id: stored_media for stored_media in media
         }
         self._deleting: Dict[MediaId, StoredMedia] = {}
+        self._blocked: set[str] = set()
+
+    def blocked_legacy_photos(self, numbers: Sequence[MuseumNumber]) -> set[str]:
+        return self._blocked.intersection(map(str, numbers))
 
     def find_by_id(self, media_id: MediaId) -> Optional[Media]:
         stored_media = self.find_stored_by_id(media_id)
@@ -152,6 +157,8 @@ class InMemoryMediaRepository(MediaRepository):
 
         previous = tuple(self._media[media_id] for media_id in media_ids)
         for item in media:
+            before = self._media[item.media.id]
+            self._blocked.update(retired_legacy_fragments(before.media, item.media))
             self._media[item.media.id] = item
         return previous
 
@@ -159,6 +166,7 @@ class InMemoryMediaRepository(MediaRepository):
         self.call_log.append("repository.delete")
         deleted = self._media.pop(media_id, None)
         if deleted is not None:
+            self._blocked.update(retired_legacy_fragments(deleted.media))
             self._deleting[media_id] = deleted
         return self._deleting.get(media_id)
 

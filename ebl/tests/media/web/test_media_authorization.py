@@ -3,6 +3,7 @@ from typing import Callable
 import attr
 import pytest
 from falcon import testing
+from pymongo.database import Database
 
 from ebl.tests.media.web.helpers import body, get
 
@@ -10,7 +11,11 @@ from ebl.common.domain.scopes import Scope
 from ebl.context import Context
 from ebl.media.application.media_stored import StoredMedia
 from ebl.tests.factories.fragment import FragmentFactory
+from ebl.tests.factories.transliterated_fragment_text import (
+    TRANSLITERATED_FRAGMENT_TEXT,
+)
 from ebl.tests.media.in_memory_media import InMemoryMediaRepository
+from ebl.transliteration.application.text_schema import TextSchema
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
 
@@ -38,6 +43,9 @@ def deny_media_reads(
 
     def deny() -> None:
         monkeypatch.setattr(media_repository, "find_by_fragment", forbidden_lookup)
+        monkeypatch.setattr(
+            media_repository, "find_stored_by_fragment", forbidden_lookup
+        )
         monkeypatch.setattr(
             media_repository, "find_stored_in_fragment", forbidden_lookup
         )
@@ -161,3 +169,66 @@ def test_media_restricted_to_a_held_scope_stays_readable(
     assert response.status_code == 200
     if not suffix:
         assert len(body(response)["media"]) == 1
+
+
+@pytest.mark.parametrize("suffix", ["photo", "thumbnail/small"])
+@pytest.mark.usefixtures("legacy_photo_routes")
+def test_scoped_photo_hides_legacy_duplicates(
+    media_client: testing.TestClient,
+    media_repository: InMemoryMediaRepository,
+    create_media: Callable[..., StoredMedia],
+    suffix: str,
+) -> None:
+    _with_scopes(
+        media_repository, create_media(previews=False), Scope.READ_ARNAUD_MEDIA
+    )
+    result = get(media_client, f"/fragments/K.1/{suffix}")
+    assert result.status_code == 404
+    assert not body(get(media_client, "/fragments/K.1"))["hasPhoto"]
+    [row] = body(get(media_client, "/fragments/query?number=K.1&limit=1"))["items"]
+    assert row["hasPhoto"] is False
+    assert "thumbnailPath" not in row
+
+
+@pytest.mark.usefixtures("legacy_photo_routes")
+def test_previewless_media_preserves_permitted_legacy_fallback(
+    media_client: testing.TestClient,
+    create_media: Callable[..., StoredMedia],
+) -> None:
+    create_media(previews=False)
+    assert body(get(media_client, "/fragments/K.1"))["hasPhoto"]
+    for path in ("photo", "thumbnail/small"):
+        result = get(media_client, f"/fragments/K.1/{path}")
+        assert result.status_code == 200
+        assert result.headers["cache-control"] == "private, no-store"
+        assert "Authorization" in result.headers["vary"]
+
+
+@pytest.mark.parametrize("query", ["", "?excludeLines=true", "?lines=0"])
+def test_excavation_number_checks_resolved_fragment_before_media_lookup(
+    database: Database,
+    restricted_media: StoredMedia,
+    guest_media_client: testing.TestClient,
+    media_client: testing.TestClient,
+    deny_media_reads: Callable[[], None],
+    query: str,
+) -> None:
+    alias = {"prefix": "F", "number": "23", "suffix": ""}
+    database["fragments"].update_one(
+        {"_id": "K.1"},
+        {
+            "$set": {
+                "archaeology": {"excavationNumber": alias},
+                "text": TextSchema().dump(TRANSLITERATED_FRAGMENT_TEXT),
+            }
+        },
+    )
+    path = "/fragments/F.23" + query
+    allowed = get(media_client, path)
+    assert allowed.status_code == 200
+    assert body(allowed)["mediaSummary"]["primary"]["id"] == str(
+        restricted_media.media.id
+    )
+    assert body(allowed)["textRevision"]
+    deny_media_reads()
+    assert get(guest_media_client, path).status_code == 403

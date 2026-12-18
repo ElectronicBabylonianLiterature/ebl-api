@@ -5,13 +5,24 @@ import attr
 import pytest
 from falcon import testing
 from falcon_auth import NoneAuthBackend
-from pymongo import monitoring
+from pymongo import ReadPreference, monitoring
 from pymongo.database import Database
 
 from ebl.app import create_app
 from ebl.context import Context
+from ebl.fragmentarium.application.annotation_target import AnnotationTarget
+from ebl.fragmentarium.infrastructure.cropped_sign_images_repository import (
+    MongoCroppedSignImagesRepository,
+)
+from ebl.fragmentarium.infrastructure.mongo_annotations_repository import (
+    MongoAnnotationsRepository,
+)
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
     MongoFragmentRepository,
+)
+from ebl.fragmentarium.infrastructure.sign_image_cursor import (
+    CLUSTER_WINDOW,
+    SIGN_ORDER,
 )
 from ebl.media.application.media_stored import StoredMedia
 from ebl.tests.factories.fragment import FragmentFactory
@@ -34,6 +45,55 @@ class FragmentReadRecorder(monitoring.CommandListener):
 
     def failed(self, event: monitoring.CommandFailedEvent) -> None:
         pass
+
+
+def test_authorized_lookups_use_primary_and_filter_cluster_before_join(
+    database: Database, media_context: Context, create_media: Callable[..., StoredMedia]
+) -> None:
+    create_media("K.1")
+    recorder = FragmentReadRecorder()
+    with monitored_client(database, recorder) as client:
+        db = client.get_database(database.name, read_preference=ReadPreference.NEAREST)
+        fragments = MongoFragmentRepository(db, media_context.provenance_service)
+        annotations = MongoAnnotationsRepository(db)
+        fragments.query_read_scopes(MuseumNumber.of("K.1"))
+        annotations.fragment(MuseumNumber.of("K.1"))
+        list(annotations.find_by_sign("KU", cluster_id="one", cursor="start"))
+        reads = recorder.commands.copy()
+    assert len(reads) == 3
+    for command in reads:
+        assert command.get("$readPreference", {}).get("mode", "primary") == "primary"
+    pipeline = reads[-1]["pipeline"]
+    assert pipeline[0]["$match"]["annotations"]["$elemMatch"] == {
+        "data.signName": "KU",
+        "data.type": "HasSign",
+        "pcaClustering.clusterId": "one",
+    }
+    # MongoDB 4.4 cannot combine equality fields and a nested pipeline.
+    assert pipeline[1] == {"$sort": {"fragmentNumber": 1, "mediaId": 1}}
+    assert "pipeline" not in pipeline[2]["$lookup"]
+
+
+def test_crop_availability_and_content_use_primary(
+    database: Database, create_media: Callable[..., StoredMedia]
+) -> None:
+    photo = create_media("K.1")
+    target = AnnotationTarget(MuseumNumber.of("K.1"), photo.media.id, "revision")
+    requests = {target: {"image"}}
+    recorder = FragmentReadRecorder()
+    with monitored_client(database, recorder) as client:
+        db = client.get_database(database.name, read_preference=ReadPreference.NEAREST)
+        crops = MongoCroppedSignImagesRepository(db)
+        crops.available(requests)
+        crops.query_batch(requests)
+    reads = [
+        command
+        for command in recorder.commands
+        if command.get("find") == "cropped_sign_images"
+    ]
+    assert len(reads) == 2
+    for command in reads:
+        assert command.get("$readPreference", {}).get("mode", "primary") == "primary"
 
 
 @pytest.fixture
@@ -140,3 +200,24 @@ def test_media_authorization_uses_only_projected_scope_read(
     [command] = recorder.commands
     assert command["filter"] == query_number_is(MuseumNumber.of(number))
     assert command["projection"] == {"authorizedScopes": True, "_id": False}
+
+
+def test_sign_cursor_index_and_bounded_cluster_sort(database: Database) -> None:
+    recorder = FragmentReadRecorder()
+    with monitored_client(database, recorder) as client:
+        db = client.get_database(database.name)
+        repo = MongoAnnotationsRepository(db)
+        repo.create_indexes()
+        indexes = db["annotations"].index_information().values()
+        assert list(SIGN_ORDER.items()) in [index["key"] for index in indexes]
+        list(repo.find_by_sign("KU", cursor="start", overview=True))
+        pipelines = [
+            record["pipeline"]
+            for record in recorder.commands
+            if record.get("aggregate") == "annotations"
+        ]
+    clusters, individual = pipelines
+    assert clusters[-2:] == [{"$sort": {"candidate": 1}}, {"$limit": CLUSTER_WINDOW}]
+    assert individual[0]["$match"]["annotations.data.signName"] == "KU"
+    assert individual[1] == {"$sort": {"fragmentNumber": 1, "mediaId": 1}}
+    assert not any("$sort" in stage for stage in individual[2:])

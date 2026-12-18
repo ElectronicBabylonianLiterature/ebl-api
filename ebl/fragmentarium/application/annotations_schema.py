@@ -1,4 +1,4 @@
-from marshmallow import Schema, fields, post_load, post_dump
+from marshmallow import EXCLUDE, Schema, fields, post_load, post_dump
 import pydash
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSignSchema
 from ebl.fragmentarium.application.fragment_fields_schemas import ScriptSchema
@@ -33,7 +33,7 @@ class AnnotationDataSchema(Schema):
     )
     sign_name = fields.String(load_default="", data_key="signName")
     value = fields.String(required=True)
-    path = fields.List(fields.Int, required=True)
+    path = fields.List(fields.Int(strict=True), required=True)
 
     @post_load
     def make_data(self, data, **kwargs):
@@ -92,4 +92,23 @@ class AnnotationsSchema(Schema):
 
 
 class AnnotationsWithScriptSchema(AnnotationsSchema):
+    annotations = fields.List(
+        fields.Nested(AnnotationSchema(), unknown=EXCLUDE, required=True)
+    )
     script = fields.Nested(ScriptSchema(), load_default=Script())
+
+
+def response(document: dict) -> dict:
+    return {
+        key: document[key]
+        for key in (
+            "fragmentNumber",
+            "mediaId",
+            "revision",
+            "annotationRevision",
+            "annotations",
+            "provenance",
+            "textRevision",
+        )
+        if key in document
+    }

@@ -1,22 +1,34 @@
 import os
-import shutil
-from io import BytesIO
+from contextlib import closing
 from itertools import zip_longest
 from os.path import join
 from pathlib import Path
-from typing import Sequence, Union, Tuple
+from typing import Sequence, Tuple, Union
+from urllib.parse import quote
 
-from PIL import Image
+from PIL import Image, ImageOps
 
-from ebl.files.application.file_repository import FileRepository
-from ebl.fragmentarium.domain.annotation import (
-    Annotations,
-    BoundingBox,
-    Annotation,
-    AnnotationValueType,
-    AnnotationData,
+from ebl.context import Context
+from ebl.fragmentarium.application.annotation_target import AnnotationTarget
+from ebl.fragmentarium.application.annotation_validation import (
+    parse_annotations as parse_boxes,
 )
-
+from ebl.fragmentarium.application.annotation_validation import (
+    validate_annotations,
+)
+from ebl.fragmentarium.application.annotations_service import read_snapshot
+from ebl.fragmentarium.domain.annotation import (
+    Annotation,
+    AnnotationData,
+    Annotations,
+    AnnotationValueType,
+    BoundingBox,
+)
+from ebl.media.application.photo_color import display_pixels
+from ebl.media.application.media_runtime import MAX_SOURCE_BYTES
+from ebl.media.domain.representations import MAX_RASTER_PIXELS
+from ebl.media.infrastructure.media_binary_validation import verified_content
+from ebl.users.domain.user import Guest
 
 MINIMUM_BOUNDING_BOX_SIZE = 0.3
 
@@ -41,6 +53,7 @@ def filter_annotation(
 
 TYPES_MATCHED_BY_NAME = (
     AnnotationValueType.SURFACE_AT_LINE,
+    AnnotationValueType.RULING_DOLLAR_LINE,
     AnnotationValueType.BLANK,
     AnnotationValueType.ColumnAtLine,
     AnnotationValueType.STRUCT,
@@ -65,6 +78,8 @@ MANUAL_SIGN_NAME_FIXES = {
 
 def _match_ground_truth(annotation_data: AnnotationData) -> str:
     annotation_type = annotation_data.type
+    if annotation_type == AnnotationValueType.PREDICTED:
+        return AnnotationValueType.UnclearSign.name
     if annotation_type in TYPES_MATCHED_BY_NAME:
         return annotation_type.name
     suffix = "?" if annotation_type == AnnotationValueType.PARTIALLY_BROKEN else ""
@@ -128,43 +143,75 @@ def prepare_annotations(
 
 
 def create_annotations(
-    annotation_collection: Sequence[Annotations],
+    annotation_collection: Sequence[AnnotationTarget],
     output_folder_annotations: str,
     output_folder_images: str,
-    photo_repository: FileRepository,
+    context: Context,
     to_filter: Sequence[AnnotationValueType] = (),
-) -> None:
-    for counter, single_annotation in enumerate(annotation_collection):
-        fragment_number = single_annotation.fragment_number
-
-        image_filename = f"{fragment_number}.jpg"
-        fragment_image = photo_repository.query_by_file_name(image_filename)
-        image_bytes = fragment_image.read()
-        image = Image.open(BytesIO(image_bytes), mode="r")
-        image.save(join(output_folder_images, image_filename))
-
-        bounding_boxes, signs = prepare_annotations(
-            single_annotation, image.size[0], image.size[1], to_filter
+) -> dict[AnnotationTarget, int]:
+    """The offline exporter has no authenticated user. Only export public data."""
+    runtime = context.media
+    if runtime is None:
+        raise RuntimeError("Enable the media API for annotation export.")
+    for folder in (output_folder_annotations, output_folder_images):
+        create_directory(folder)
+        if any(Path(folder).iterdir()):
+            raise ValueError("Choose empty directories for this export.")
+    versions = {}
+    for target in annotation_collection:
+        snapshot = read_snapshot(
+            context.annotations_repository, runtime, target, Guest()
         )
-        write_annotations(
-            join(output_folder_annotations, f"gt_{fragment_number}.txt"),
-            bounding_boxes,
-            signs,
+        if not snapshot.previous or not snapshot.previous["annotations"]:
+            raise ValueError("Annotation set no longer available.")
+        entries = parse_boxes(snapshot.previous["annotations"])
+        validate_annotations(
+            entries, snapshot.text, context.annotations_repository.verify_readings
         )
-        print(
-            "{:>20}".format(f"{fragment_number}"),
-            "{:>4}".format(f" {counter + 1} of"),
-            "{:>4}".format(len(annotation_collection)),
-        )
+        handle = snapshot.stored.representations.original
+        rep = handle.representation
+        if rep.width * rep.height > MAX_RASTER_PIXELS or not runtime.store.is_owned(
+            handle
+        ):
+            raise ValueError("Export requires an owned original up to 40 megapixels.")
+        opened = runtime.store.open_representation(handle)
+        with closing(opened.content) as stream:
+            if opened.media_id != target.media_id or opened.representation != rep:
+                raise ValueError("Photo changed during export.")
+            with (
+                verified_content(stream, rep, MAX_SOURCE_BYTES) as content,
+                Image.open(content) as raw,
+            ):
+                with ImageOps.exif_transpose(raw) as image:
+                    boxes, signs = prepare_annotations(
+                        Annotations(target.number, entries), *image.size, to_filter
+                    )
+                    if snapshot != read_snapshot(
+                        context.annotations_repository, runtime, target, Guest()
+                    ):
+                        raise ValueError("Annotation set changed during export.")
+                    fragment = quote(str(target.number), safe="")
+                    name = f"{fragment}-{target.media_id}-{target.revision}-{snapshot.version}"
+                    with open(
+                        join(output_folder_images, f"{name}.png"), "xb"
+                    ) as output:
+                        display_pixels(image).save(output, format="PNG")
+                    write_annotations(
+                        join(output_folder_annotations, f"gt_{name}.txt"), boxes, signs
+                    )
+                    versions[target] = snapshot.version
+    return versions
 
 
 def write_annotations(
     path: Union[str, Path], bounding_boxes: Sequence[BoundingBox], signs: Sequence[str]
 ) -> None:
-    with open(path, "w+") as file:
+    with open(path, "x", encoding="utf-8") as file:
         for bounding_box, sign in zip_longest(bounding_boxes, signs):
             if bounding_box is None or sign is None:
                 raise ValueError("Bounding boxes and signs must match.")
+            if any(character in sign for character in ",\r\n\x00"):
+                raise ValueError("Invalid training label.")
             rectangle_attributes = [
                 str(int(rectangle_attribute))
                 for rectangle_attribute in bounding_box.to_list()
@@ -173,15 +220,18 @@ def write_annotations(
 
 
 def create_directory(path: str) -> None:
-    if os.path.exists(path):
-        shutil.rmtree(path)
-    os.makedirs(path)
+    os.makedirs(path, exist_ok=True)
 
 
 def write_fragment_numbers(
-    annotation_collection: Sequence[Annotations], path: Union[str, Path]
+    annotation_collection: Sequence[AnnotationTarget],
+    path: Union[str, Path],
+    versions: dict[AnnotationTarget, int] | None = None,
 ) -> None:
-    with open(path, "w+") as file:
+    with open(path, "x", encoding="utf-8") as file:
         file.write(f"Total of {len(annotation_collection)} Annotations\n")
         for annotation in annotation_collection:
-            file.write(f"{annotation.fragment_number}\n")
+            version = f"\t{versions[annotation]}" if versions is not None else ""
+            file.write(
+                f"{annotation.number}\t{annotation.media_id}\t{annotation.revision}{version}\n"
+            )

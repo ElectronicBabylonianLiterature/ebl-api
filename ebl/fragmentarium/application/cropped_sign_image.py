@@ -45,5 +45,5 @@ class CroppedSignSchema(Schema):
     label = fields.String(required=True)
 
     @post_load
-    def load(self, data, **kwargs):
-        return CroppedSign(data["imageId"], data["label"])
+    def make_cropped_sign(self, data, **kwargs):
+        return CroppedSign(data["image_id"], data["label"])

@@ -1,4 +1,4 @@
-from typing import Optional, Sequence
+from typing import Mapping, Optional, Sequence
 
 import attr
 
@@ -23,11 +23,16 @@ class MediaSummaryPrimaryDto:
     thumbnail: Optional[MediaRepresentationDto] = None
 
     @classmethod
-    def of(cls, fragment_id: MuseumNumber, media: Media) -> "MediaSummaryPrimaryDto":
+    def of(
+        cls,
+        fragment_id: MuseumNumber,
+        media: Media,
+        sizes: Mapping[str, tuple[int, int]] | None = None,
+    ) -> "MediaSummaryPrimaryDto":
         return cls(
             id=str(media.id),
             type=media.type,
-            thumbnail=_small_thumbnail_for(fragment_id, media),
+            thumbnail=_small_thumbnail_for(fragment_id, media, sizes),
         )
 
 
@@ -36,19 +41,38 @@ class MediaSummaryDto:
     count: int
     types: Sequence[MediaType]
     primary: Optional[MediaSummaryPrimaryDto] = None
+    thumbnail_media_id: str | None = None
+    thumbnail: MediaRepresentationDto | None = None
 
     @classmethod
-    def of(cls, fragment_id: MuseumNumber, media: Sequence[Media]) -> "MediaSummaryDto":
+    def of(
+        cls,
+        fragment_id: MuseumNumber,
+        media: Sequence[Media],
+        sizes: Mapping[str, tuple[int, int]] | None = None,
+    ) -> "MediaSummaryDto":
         ordered_media = fragment_media_in_order(fragment_id, media)
-        primary = primary_media_for(fragment_id, ordered_media)
+        selected = primary_media_for(fragment_id, ordered_media)
+        primary = (
+            MediaSummaryPrimaryDto.of(fragment_id, selected, sizes)
+            if selected
+            else None
+        )
+        thumbnail = None
+        thumbnail_id = None
+        if not primary or not primary.thumbnail:
+            for item in ordered_media:
+                if item.type is MediaType.PHOTO and item is not selected:
+                    thumbnail = _small_thumbnail_for(fragment_id, item, sizes)
+                    if thumbnail:
+                        thumbnail_id = str(item.id)
+                        break
         return cls(
             count=len(ordered_media),
             types=tuple(dict.fromkeys(item.type for item in ordered_media)),
-            primary=(
-                MediaSummaryPrimaryDto.of(fragment_id, primary)
-                if primary is not None
-                else None
-            ),
+            primary=primary,
+            thumbnail_media_id=thumbnail_id,
+            thumbnail=thumbnail,
         )
 
 
@@ -81,16 +105,13 @@ class FragmentMediaSummaryDto:
 
 
 def _small_thumbnail_for(
-    fragment_id: MuseumNumber, media: Media
+    fragment_id: MuseumNumber, media: Media, sizes: Mapping[str, tuple[int, int]] | None
 ) -> Optional[MediaRepresentationDto]:
-    return next(
-        (
-            MediaRepresentationDto.of(
-                fragment_media_thumbnail_url(fragment_id, media.id, size),
-                representation,
-            )
-            for size, representation in media.representations.thumbnails
-            if size is ThumbnailSize.SMALL
-        ),
-        None,
+    url = fragment_media_thumbnail_url(fragment_id, media.id, ThumbnailSize.SMALL)
+    for size, representation in media.representations.thumbnails:
+        if size is ThumbnailSize.SMALL:
+            return MediaRepresentationDto.of(url, representation)
+    dimensions = sizes.get(str(media.id)) if sizes else None
+    return (
+        MediaRepresentationDto(url, "image/jpeg", *dimensions) if dimensions else None
     )
