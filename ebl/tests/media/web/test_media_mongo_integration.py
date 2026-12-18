@@ -51,7 +51,7 @@ def test_real_mongo_summary_uses_one_batch_read(
     assert counter.count == 1
     assert enriched[0]["mediaSummary"] == {"count": 1, "types": ["PHOTO"]}
     assert enriched[1]["mediaSummary"] == {"count": 0, "types": []}
-    assert enriched[1]["hasPhoto"] is True
+    assert enriched[1]["hasPhoto"] is False
 
 
 def test_api_construction_does_not_create_media_indexes(database: Database) -> None:

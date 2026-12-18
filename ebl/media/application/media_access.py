@@ -6,7 +6,7 @@ from ebl.users.domain.user import Guest, User
 
 
 def legacy_photos_enabled() -> bool:
-    return os.environ.get("LEGACY_PHOTOS_ENABLED", "true").lower() == "true"
+    return os.environ.get("LEGACY_PHOTOS_ENABLED", "false").lower() == "true"
 
 
 def can_read(user: Optional[User], media: Media) -> bool:

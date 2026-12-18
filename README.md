@@ -669,6 +669,10 @@ one revision-checked transaction. Reserve private temporary space for the
 encoded crops and allow enough transaction capacity for the whole set.
 A failed batch leaves the previous revision intact. Interactive saves still
 limit changed boxes to 32 million pixels in total and 2.5 million per crop.
+Only encoded output overflow may split an interactive job into up to four
+smaller batches. All batches must succeed before publishing. Detection
+checks proposed boxes against the upright native dimensions. If the
+detector or raster workers are busy, retry after the HTTP 503 delay.
 
 #### Paging sign images
 
@@ -689,7 +693,15 @@ returns a visible member without changing its `isCentroid` flag.
 Use the matching [data preparation uploader](https://github.com/ElectronicBabylonianLiterature/ebl-api-data-preparation/pull/20)
 with this backend checkout. Update the backend first. Displays must be
 linked to the stored original's checksum. Include older staged displays
-in the migration inventory below.
+in the migration inventory below. Before validation or upload, provision
+the media indexes including `media_file_owner` on `handle.mediaId` and
+`deleted`. Use the existing fragments database on a writable replica set.
+This command skips legacy bucket indexes.
+
+```sh
+poetry run python -m ebl.io.media.backfill prepare-indexes --owned-only \
+  --database "$DB" --confirm-database "$DB" --uri-env MONGODB_URI
+```
 
 On a live upload, the worker commits the original before building native
 tiles for eligible JPEGs above 40 MP. Grant the uploader access to
@@ -697,6 +709,7 @@ tiles for eligible JPEGs above 40 MP. Grant the uploader access to
 Each worker can require three bytes per pixel of decoder scratch space
 plus the source file. Use `--photo-workers 1` to limit parallel work.
 Native tile sources are limited to 512 million pixels and 512 MiB.
+An embedded ICC profile larger than 1 MiB requires operator review.
 The uploader reports originals beyond these limits as `unsupported`.
 Retrying the same source cannot enable zoom. Tile sets whose dimensions
 disagree with the original stay hidden until explicit repair.
@@ -892,25 +905,20 @@ Licensed under MIT License.
 
 ### Legacy transition and retirement
 
-During transition keep `MEDIA_API_ENABLED=true`. The legacy switch
-`LEGACY_PHOTOS_ENABLED` defaults to `true`. A readable legacy photograph
-can remain available alongside a new display. Active photo restrictions
-apply to both archived routes. Detaching, replacing the original content
-of or deleting a restricted photo records a durable per-fragment deny in
-`mediaLegacyBlocks` in the same transaction. The old filename alone cannot
-prove which photo it represents. Do not clear the block or discard this
-collection during backup or recovery. Provision read access for the API
-and write access for media writers. Before enabling fallback, review
-historically detached and deleted protected photos, which cannot be inferred
-from current associations. Keep fallback off if provenance is uncertain.
+Use `MEDIA_API_ENABLED=true` and build the frontend with
+`REACT_APP_MEDIA_GALLERY_ENABLED=true`. Keep `LEGACY_PHOTOS_ENABLED=false`
+(the default). Remove any old override and restart the API. Legacy photo
+and thumbnail endpoints return 404. Fragment search and the gallery use
+authorized media. The interesting-fragment sample uses active, public
+PHOTO associations. Check owned originals, displays, thumbnail coverage,
+bulk export and native zoom before release. Missing media will no longer
+be replaced by a file from a legacy bucket.
 
-After migration, set `LEGACY_PHOTOS_ENABLED=false` and restart the API before
-denying legacy bucket access. Verify fragment details, search, bulk export,
-and the gallery. Photo and thumbnail legacy routes now return 404. The
-interesting-fragment sample uses active, public PHOTO associations.
-Keep legacy routes disabled if rolling back the media API with restricted
-photos. A build predating this switch requires an independent proxy or
-storage block.
+Preserve archived originals and `mediaLegacyBlocks` during migration and
+recovery. Detaching, replacing or deleting a restricted photograph can
+leave a filename that no longer identifies its original permission scope.
+Keep access to legacy buckets denied even during rollback. Deployments
+predating the switch require an independent proxy or storage block.
 
 Development database pulls omit owned GridFS files and chunks, native
 sign crops, legacy photos, thumbnails, folios and tile data. Use a fresh

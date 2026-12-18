@@ -26,6 +26,10 @@ TILE_SIZE = 512
 TileSink = Callable[[int, int, int, bytes], None]
 
 
+class UnsupportedTileSourceError(ValueError):
+    """The original can be archived but cannot be tiled without modification."""
+
+
 @attr.s(auto_attribs=True, frozen=True)
 class BuiltTiles:
     info: TileSet
@@ -63,10 +67,18 @@ def _metadata(content: BinaryIO, size: int) -> _Metadata:
             chunks[data[12]] = data[14:]
     if orientation not in range(1, 9) or set(chunks) != set(range(1, count + 1)):
         raise ValueError("Inconsistent JPEG metadata")
+    if sum(map(len, chunks.values())) > 1024 * 1024:
+        raise UnsupportedTileSourceError("JPEG tile ICC profile exceeds 1 MiB")
     profile = b"".join(chunks[i] for i in sorted(chunks))
-    if len(profile) > 1024 * 1024:
-        raise ValueError("Review oversized ICC profile before making tiles")
     return _Metadata(orientation, profile or None)
+
+
+def verify_tile_profile(content: BinaryIO, size: int) -> None:
+    """Check JPEG metadata during upload validation without decoding tiles."""
+    try:
+        _metadata(content, size)
+    finally:
+        content.seek(0)
 
 
 def _oriented(image: Image.Image, orientation: int) -> Image.Image:

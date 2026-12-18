@@ -18,6 +18,7 @@ from ebl.tests.media.web.helpers import body, get
 
 
 @pytest.mark.parametrize("delete", [False, True])
+@pytest.mark.usefixtures("legacy_photo_routes")
 def test_archived_restriction_outlives_active_association(
     media_client: testing.TestClient,
     media_repository: InMemoryMediaRepository,
@@ -53,6 +54,7 @@ def test_media_only_avoids_legacy_buckets(
         {"_id": "K.1"}, {"$unset": {"authorizedScopes": ""}}
     )
     disable_legacy(media_context, monkeypatch)
+    monkeypatch.delenv("LEGACY_PHOTOS_ENABLED", raising=False)
     client = testing.TestClient(create_app(media_context))
     for suffix in ("photo", "thumbnail/small"):
         assert get(client, f"/fragments/K.1/{suffix}").status_code == 404

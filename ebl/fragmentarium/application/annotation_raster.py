@@ -12,8 +12,10 @@ from ebl.fragmentarium.application.annotation_limits import limit_resources
 from ebl.fragmentarium.application.annotation_pixels import (
     BATCH_LIMIT_EXIT,
     CropBatchLimit,
+    CropOutputLimit,
     MAX_DETECTION_SIDE,
     MAX_OUTPUT_BYTES,
+    OUTPUT_LIMIT_EXIT,
     positions,
     regions,
 )
@@ -81,7 +83,7 @@ def write_crops(path: Path, frame: NativeFrame | Image.Image, geometry: list) ->
             crop.save(output, "PNG", compress_level=2)
         total += output.stat().st_size
         if total > MAX_OUTPUT_BYTES:
-            raise CropBatchLimit("Crop output exceeds the batch limit")
+            raise CropOutputLimit("Crop output exceeds the batch limit")
 
 
 def run(path: Path, job: dict) -> None:
@@ -94,6 +96,8 @@ def run(path: Path, job: dict) -> None:
         if "geometry" in job:
             write_crops(path, image, job["geometry"])
         else:
+            if not job["overview"]:
+                (path / "frame.json").write_text(json.dumps(image.size))
             image.thumbnail((MAX_DETECTION_SIDE, MAX_DETECTION_SIDE))
             with image.convert("RGB") as rgb:
                 rgb.save(path / "detection.png", "PNG", compress_level=2)
@@ -104,5 +108,7 @@ if __name__ == "__main__":
     warnings.simplefilter("error", Image.DecompressionBombWarning)
     try:
         run(Path(sys.argv[1]), json.load(sys.stdin))
+    except CropOutputLimit:
+        raise SystemExit(OUTPUT_LIMIT_EXIT) from None
     except CropBatchLimit:
         raise SystemExit(BATCH_LIMIT_EXIT) from None

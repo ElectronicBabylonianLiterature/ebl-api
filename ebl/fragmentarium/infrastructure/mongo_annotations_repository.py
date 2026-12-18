@@ -35,8 +35,12 @@ COLLECTION = "annotations"
 
 class MongoAnnotationsRepository(AnnotationsRepository):
     def __init__(self, database: Database) -> None:
-        self._database = database
-        self._collection = MongoCollection(database, COLLECTION)
+        # Visibility checks must see committed permission changes, even when
+        # the connection URI prefers a secondary for ordinary reads.
+        self._database = database.with_options(
+            read_preference=pymongo.ReadPreference.PRIMARY
+        )
+        self._collection = MongoCollection(self._database, COLLECTION)
 
     def create_indexes(self) -> None:
         self._collection.create_index([("fragmentNumber", pymongo.ASCENDING)])
@@ -121,8 +125,9 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         cursor: str | None = None,
         overview: bool = False,
     ) -> Iterable[SignMatch]:
+        entry = {"data.signName": sign, "data.type": "HasSign"}
         match_conditions: Dict[str, Any] = {
-            "annotations.data.signName": sign,
+            "annotations": {"$elemMatch": entry},
             "frame": "upright-percent-v1",
             "annotationRevision": {"$gte": 1},
         }
@@ -155,6 +160,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
                 annotation_filter_conditions.append(centroid_condition)
 
         if cluster_id:
+            entry["pcaClustering.clusterId"] = cluster_id
             annotation_filter_conditions.append(
                 {
                     "$eq": [
@@ -176,7 +182,6 @@ class MongoAnnotationsRepository(AnnotationsRepository):
                     "from": "fragments",
                     "localField": "fragmentNumber",
                     "foreignField": "_id",
-                    "pipeline": [{"$project": {"script": 1, "archaeology.site": 1}}],
                     "as": "fragment",
                 }
             },

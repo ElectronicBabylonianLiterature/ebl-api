@@ -1,4 +1,5 @@
 from dataclasses import replace
+from unittest.mock import patch
 
 import attr
 import pytest
@@ -16,6 +17,26 @@ from ebl.users.domain.user import Guest
 @pytest.fixture
 def database(transactional_database):
     return transactional_database
+
+
+@pytest.mark.parametrize("stage", ["save", "generate", "detector"])
+def test_capacity_errors_are_retryable_without_writes(context, database, stage):
+    editor = Editor(database, context)
+    before = editor.state()
+    module = (
+        "ebl.ebl_ai_client"
+        if stage == "detector"
+        else "ebl.fragmentarium.application.annotation_images"
+    )
+    with patch(module + "._SLOTS") as slots:
+        slots.acquire.return_value = False
+        response = (
+            editor.post([box()]) if stage == "save" else editor.get(generate=True)
+        )
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "2"
+    assert "busy" in response.json["description"]
+    assert editor.state() == before
 
 
 def test_media_only_end_to_end(context, database, monkeypatch, user):

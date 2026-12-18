@@ -18,6 +18,11 @@ from ebl.users.infrastructure.auth0 import Auth0User
 from ebl.tests.mongo_replica_set import transactional_client
 
 
+@pytest.fixture
+def legacy_photo_routes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LEGACY_PHOTOS_ENABLED", "true")
+
+
 @pytest.fixture(scope="session")
 def mongo_client() -> MongoClient:
     if os.getenv("CI") == "true":

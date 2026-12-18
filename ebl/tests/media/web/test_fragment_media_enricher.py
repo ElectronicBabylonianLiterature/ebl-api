@@ -38,12 +38,12 @@ def test_empty_page_needs_no_media_queries() -> None:
     assert enricher().enrich_rows([]) == []
 
 
-def test_empty_new_media_preserves_existing_photo_and_thumbnail() -> None:
+def test_empty_media_strips_stale_photo_and_thumbnail() -> None:
     document = {**DOCUMENT, "hasPhoto": True, "thumbnailPath": "/legacy/custom"}
     result = enricher().enrich(document, NUMBER)
-    assert result["hasPhoto"] is True
+    assert result["hasPhoto"] is False
     assert "legacyHasPhoto" not in result
-    assert result["thumbnailPath"] == "/legacy/custom"
+    assert "thumbnailPath" not in result
     assert result["mediaSummary"] == {"count": 0, "types": []}
     assert "mediaSummary" not in document
 

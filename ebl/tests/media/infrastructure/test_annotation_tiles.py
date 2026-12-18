@@ -106,6 +106,28 @@ def test_native_seam_partial_edge_and_overview_projection(media_database) -> Non
             8 / sent.width * 100,
             18 / sent.height * 100,
         )
+    for count, side, limit in ((1, 600, "2.5 MP"), (34, 320, "32 MP")):
+        with (
+            patch.object(
+                EblAiClient,
+                "_request_generate_annotations",
+                return_value=[BoundingBoxPrediction(0, 0, side, side, 0.9)] * count,
+            ),
+            pytest.raises(DataError, match=limit),
+        ):
+            images.generate(NUMBER, stored)
+    with (
+        patch(
+            "ebl.fragmentarium.application.annotation_pixels.MAX_TILE_PIXELS", 512**2
+        ),
+        patch.object(
+            EblAiClient,
+            "_request_generate_annotations",
+            return_value=[BoundingBoxPrediction(x, 0, 5, 5, 0.9) for x in (0, 1000)],
+        ),
+        pytest.raises(DataError, match="Too many native photo tiles"),
+    ):
+        images.generate(NUMBER, stored)
 
 
 @pytest.mark.parametrize(

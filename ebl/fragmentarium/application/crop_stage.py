@@ -6,7 +6,10 @@ from gridfs.errors import CorruptGridFile
 
 from ebl.errors import ConflictError, DataError
 from ebl.fragmentarium.application.annotation_images import AnnotationImages
-from ebl.fragmentarium.application.annotation_pixels import CropBatchLimit
+from ebl.fragmentarium.application.annotation_pixels import (
+    CropBatchLimit,
+    CropOutputLimit,
+)
 from ebl.fragmentarium.application.cropped_sign_image import Base64, CroppedSignImage
 from ebl.fragmentarium.domain.annotation import Annotation
 from ebl.media.application.media_errors import StoredRepresentationMissingError
@@ -27,7 +30,7 @@ class CropStage:
         if not changed:
             return
         try:
-            self._batch(images, changed, rebuild)
+            self._batch(images, changed, rebuild, splits=2)
         except (StoredRepresentationMissingError, CorruptGridFile) as error:
             raise ConflictError(
                 "Photo data unavailable. Verify storage before saving."
@@ -38,16 +41,24 @@ class CropStage:
             ) from error
 
     def _batch(
-        self, images: AnnotationImages, entries: Sequence[Annotation], rebuild: bool
+        self,
+        images: AnnotationImages,
+        entries: Sequence[Annotation],
+        rebuild: bool,
+        splits: int,
     ) -> None:
         try:
             crops = images.crops(self.stored, entries)
-        except CropBatchLimit:
-            if not rebuild or len(entries) < 2:
+        except CropBatchLimit as error:
+            # Interactive saves can split encoded output only. The original
+            # attempt must pass all input, tile and aggregate pixel limits.
+            if len(entries) < 2 or (
+                not rebuild and (splits <= 0 or not isinstance(error, CropOutputLimit))
+            ):
                 raise
             midpoint = len(entries) // 2
-            self._batch(images, entries[:midpoint], rebuild)
-            self._batch(images, entries[midpoint:], rebuild)
+            self._batch(images, entries[:midpoint], rebuild, splits - 1)
+            self._batch(images, entries[midpoint:], rebuild, splits - 1)
             return
         if len(crops) != len(entries):
             raise DataError("Incomplete crops. Verify the source and retry.")

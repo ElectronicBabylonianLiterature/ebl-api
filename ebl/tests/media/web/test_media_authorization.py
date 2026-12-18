@@ -172,6 +172,7 @@ def test_media_restricted_to_a_held_scope_stays_readable(
 
 
 @pytest.mark.parametrize("suffix", ["photo", "thumbnail/small"])
+@pytest.mark.usefixtures("legacy_photo_routes")
 def test_scoped_photo_hides_legacy_duplicates(
     media_client: testing.TestClient,
     media_repository: InMemoryMediaRepository,
@@ -189,6 +190,7 @@ def test_scoped_photo_hides_legacy_duplicates(
     assert "thumbnailPath" not in row
 
 
+@pytest.mark.usefixtures("legacy_photo_routes")
 def test_previewless_media_preserves_permitted_legacy_fallback(
     media_client: testing.TestClient,
     create_media: Callable[..., StoredMedia],

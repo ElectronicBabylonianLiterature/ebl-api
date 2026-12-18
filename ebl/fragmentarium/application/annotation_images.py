@@ -16,14 +16,16 @@ import attr
 import pymongo
 
 from ebl.ebl_ai_client import EblAiApiError, EblAiClient
-from ebl.errors import DataError
+from ebl.errors import DataError, ServiceBusyError
 from ebl.fragmentarium.application.annotation_pixels import (
     BATCH_LIMIT_EXIT,
     CropBatchLimit,
+    CropOutputLimit,
     MAX_BOXES,
     MAX_OUTPUT_BYTES,
-    positions,
+    OUTPUT_LIMIT_EXIT,
     regions,
+    required_tiles,
 )
 from ebl.fragmentarium.application.cropped_sign_image import Base64
 from ebl.fragmentarium.domain.annotation import Annotation, Annotations
@@ -38,11 +40,11 @@ from ebl.media.application.media_runtime import (
     MAX_TILE_SOURCE_BYTES,
     MAX_DISPLAY_BYTES,
     MAX_TILE_SOURCE_PIXELS,
+    valid_tiles,
 )
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
 MAX_TILE_BYTES = 256 * 1024 * 1024
-MAX_TILE_PIXELS = 160_000_000
 IMAGE_TIMEOUT = 20
 _SLOTS = BoundedSemaphore(2)
 
@@ -51,11 +53,7 @@ def _tiles(path: Path, pinned: PinnedTiles, geometry: Sequence[GeometryValues]) 
     info = pinned.info
     size = info.width, info.height
     step = info.tile_size
-    required: set[tuple[int, int]] = set()
-    for box in regions(size, geometry):
-        required.update(positions(box, step))
-        if len(required) * step * step > MAX_TILE_PIXELS:
-            raise CropBatchLimit("Too many native photo tiles. Save fewer changes.")
+    required = required_tiles(regions(size, geometry), step)
     total = 0
     for x, y in required:
         png = pinned.native(x, y)
@@ -80,6 +78,12 @@ def _overview(path: Path, pinned: PinnedTiles) -> dict:
     }
 
 
+def _verify_current(pinned: PinnedTiles | None) -> None:
+    if pinned:
+        with pymongo.timeout(3):
+            pinned.verify_current()
+
+
 def _raster(path: Path, job: dict, deadline: float) -> None:
     try:
         subprocess.run(
@@ -100,6 +104,8 @@ def _raster(path: Path, job: dict, deadline: float) -> None:
             "Photo processing timed out. Retry with fewer changes."
         ) from error
     except subprocess.CalledProcessError as error:
+        if error.returncode == OUTPUT_LIMIT_EXIT:
+            raise CropOutputLimit("Crop output exceeds the batch limit.") from error
         if error.returncode == BATCH_LIMIT_EXIT:
             raise CropBatchLimit("Crop batch exceeds processing limits.") from error
         raise ValueError(
@@ -156,19 +162,16 @@ class AnnotationImages:
         if not self.runtime.tiles or rep.mime_type != "image/jpeg":
             raise ValueError("Prepare verified photo tiles first.")
         pinned = self.runtime.tiles.pin(stored.media)
-        info = pinned.info
-        if sorted((rep.width, rep.height)) != sorted((info.width, info.height)) or abs(
-            info.display_width * info.height - info.display_height * info.width
-        ) > 2 * max(info.width, info.height):
+        if not valid_tiles(rep, pinned.info):
             raise ValueError("Tile frame does not match the photo. Rebuild tiles.")
         return pinned
 
     @contextmanager
     def _prepare(
         self, stored: StoredMedia, annotations: Sequence[Annotation] | None
-    ) -> Iterator[Path]:
+    ) -> Iterator[tuple[Path, PinnedTiles | None]]:
         if not _SLOTS.acquire(timeout=2):
-            raise ValueError("Photo processing is busy. Please retry.")
+            raise ServiceBusyError("Photo processing is busy. Please retry.")
         try:
             with TemporaryDirectory() as directory:
                 deadline = monotonic() + IMAGE_TIMEOUT
@@ -185,19 +188,23 @@ class AnnotationImages:
                 if annotations is not None:
                     job["geometry"] = geometry
                 _raster(path, job, deadline)
-                yield path
-                if pinned:
-                    with pymongo.timeout(3):
-                        pinned.verify_current()
+                yield path, pinned
         finally:
             _SLOTS.release()
 
     def generate(self, number: MuseumNumber, stored: StoredMedia) -> Annotations:
         try:
-            with self._prepare(stored, None) as path:
-                return self.client.generate_annotations(
-                    number, (path / "detection.png").read_bytes()
+            with self._prepare(stored, None) as (path, pinned):
+                png = (path / "detection.png").read_bytes()
+                size = (
+                    (pinned.info.width, pinned.info.height)
+                    if pinned
+                    else json.loads((path / "frame.json").read_text())
                 )
+            # The detector has its own concurrency limit. Free the raster slot
+            # and temporary files before waiting for a network response.
+            annotations = self.client.generate_annotations(number, png)
+            _verify_current(pinned)
         except EblAiApiError as error:
             raise DataError(
                 "Sign detection failed. Retry or annotate manually."
@@ -206,6 +213,15 @@ class AnnotationImages:
             raise DataError(
                 "Verify the photo and its tiles before detection."
             ) from error
+        try:
+            boxes = regions(
+                size, [attr.astuple(a.geometry) for a in annotations.annotations]
+            )
+            if pinned:
+                required_tiles(boxes, pinned.info.tile_size)
+        except ValueError as error:
+            raise DataError(f"Cannot use these predictions. {error}") from error
+        return annotations
 
     def crops(
         self, stored: StoredMedia, annotations: Sequence[Annotation]
@@ -214,13 +230,14 @@ class AnnotationImages:
             return ()
         if len(annotations) > MAX_BOXES:
             raise ValueError("Too many changed annotation boxes.")
-        with self._prepare(stored, annotations) as path:
+        with self._prepare(stored, annotations) as (path, pinned):
             crops = []
             total = 0
             for index in range(len(annotations)):
                 output = path / f"{index}.png"
                 total += output.stat().st_size
                 if total > MAX_OUTPUT_BYTES:
-                    raise CropBatchLimit("Crop output exceeds the batch limit.")
+                    raise CropOutputLimit("Crop output exceeds the batch limit.")
                 crops.append(Base64(b64encode(output.read_bytes()).decode("ascii")))
-            return tuple(crops)
+        _verify_current(pinned)
+        return tuple(crops)

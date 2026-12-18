@@ -205,3 +205,40 @@ def test_regenerate_splits_large_sets_and_publishes_once(
             database["cropped_sign_images"].find_one({"_id": image_id})["image"]
             == row["data"]["id"]
         )
+
+
+def test_interactive_save_splits_encoded_output_only(context, database, monkeypatch):
+    from ebl.fragmentarium.application.annotation_pixels import (
+        CropBatchLimit,
+        CropOutputLimit,
+    )
+
+    editor = Editor(database, context)
+    entries = [box(str(index)) for index in range(8)]
+    batches = []
+    limit = CropBatchLimit
+    capacity = 2
+
+    def crops(self, stored, changed):
+        batches.append(len(changed))
+        if len(changed) > capacity:
+            raise limit("too large")
+        return [entry.data.id for entry in changed]
+
+    monkeypatch.setattr(AnnotationImages, "crops", crops)
+    before = editor.state()
+    assert editor.post(entries).status_code != 200
+    assert batches == [8]
+    assert editor.state() == before
+    batches.clear()
+    limit = CropOutputLimit
+    capacity = 1
+    assert editor.post(entries).status_code != 200
+    assert batches == [8, 4, 2]
+    assert editor.state() == before
+    batches.clear()
+    capacity = 2
+    assert editor.post(entries).status_code == 200
+    assert batches == [8, 4, 2, 2, 4, 2, 2]
+    assert database["changelog"].count_documents({}) == 1
+    assert database["cropped_sign_images"].count_documents({}) == 8

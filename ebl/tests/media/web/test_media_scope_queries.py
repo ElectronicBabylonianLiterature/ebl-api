@@ -5,11 +5,14 @@ import attr
 import pytest
 from falcon import testing
 from falcon_auth import NoneAuthBackend
-from pymongo import monitoring
+from pymongo import ReadPreference, monitoring
 from pymongo.database import Database
 
 from ebl.app import create_app
 from ebl.context import Context
+from ebl.fragmentarium.infrastructure.mongo_annotations_repository import (
+    MongoAnnotationsRepository,
+)
 from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
     MongoFragmentRepository,
 )
@@ -34,6 +37,32 @@ class FragmentReadRecorder(monitoring.CommandListener):
 
     def failed(self, event: monitoring.CommandFailedEvent) -> None:
         pass
+
+
+def test_authorized_lookups_use_primary_and_filter_cluster_before_join(
+    database: Database, media_context: Context, create_media: Callable[..., StoredMedia]
+) -> None:
+    create_media("K.1")
+    recorder = FragmentReadRecorder()
+    with monitored_client(database, recorder) as client:
+        db = client.get_database(database.name, read_preference=ReadPreference.NEAREST)
+        fragments = MongoFragmentRepository(db, media_context.provenance_service)
+        annotations = MongoAnnotationsRepository(db)
+        fragments.query_read_scopes(MuseumNumber.of("K.1"))
+        annotations.fragment(MuseumNumber.of("K.1"))
+        list(annotations.find_by_sign("KU", cluster_id="one", cursor="start"))
+        reads = recorder.commands.copy()
+    assert len(reads) == 3
+    for command in reads:
+        assert command.get("$readPreference", {}).get("mode", "primary") == "primary"
+    pipeline = reads[-1]["pipeline"]
+    assert pipeline[0]["$match"]["annotations"]["$elemMatch"] == {
+        "data.signName": "KU",
+        "data.type": "HasSign",
+        "pcaClustering.clusterId": "one",
+    }
+    # MongoDB 4.4 cannot combine equality fields and a nested pipeline.
+    assert "pipeline" not in pipeline[1]["$lookup"]
 
 
 @pytest.fixture

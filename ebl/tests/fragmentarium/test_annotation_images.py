@@ -1,7 +1,8 @@
 import base64
 from hashlib import sha256
 from io import BytesIO
-from subprocess import TimeoutExpired
+from subprocess import CalledProcessError, TimeoutExpired
+from threading import BoundedSemaphore
 from unittest.mock import Mock, patch
 
 import attr
@@ -11,7 +12,12 @@ from PIL import Image, ImageOps
 from ebl.ebl_ai_client import EblAiClient
 from ebl.errors import DataError
 from ebl.fragmentarium.application.annotation_images import AnnotationImages
-from ebl.fragmentarium.application.annotation_pixels import regions
+from ebl.fragmentarium.application.annotation_pixels import (
+    CropBatchLimit,
+    CropOutputLimit,
+    OUTPUT_LIMIT_EXIT,
+    regions,
+)
 from ebl.fragmentarium.domain.annotation import (
     Annotation,
     BoundingBoxPrediction,
@@ -122,6 +128,38 @@ def test_failed_original_never_reaches_detector(issue: str, generate: bool) -> N
         images.runtime.store.open_representation.assert_not_called()
 
 
+def test_slow_detector_does_not_hold_the_raster_slot() -> None:
+    images, stored = setup_image(source())
+
+    def while_detecting(_png):
+        assert images.crops(stored, [BOX])
+        return []
+
+    with (
+        patch(
+            "ebl.fragmentarium.application.annotation_images._SLOTS",
+            BoundedSemaphore(1),
+        ),
+        patch.object(
+            EblAiClient, "_request_generate_annotations", side_effect=while_detecting
+        ),
+    ):
+        assert not images.generate(NUMBER, stored).annotations
+
+
+def test_detection_uses_exact_upright_dimensions_for_subpixel_boxes() -> None:
+    images, stored = setup_image(source(6))
+    with (
+        patch.object(
+            EblAiClient,
+            "_request_generate_annotations",
+            return_value=[BoundingBoxPrediction(0, 0, 0.4, 10, 0.9)],
+        ),
+        pytest.raises(DataError, match="smaller than one pixel"),
+    ):
+        images.generate(NUMBER, stored)
+
+
 def test_no_work_or_unbounded_work() -> None:
     images, stored = setup_image(source())
     assert images.crops(stored, []) == ()
@@ -152,9 +190,25 @@ def test_pixel_and_batch_guards() -> None:
 
 
 def test_real_worker_reports_recoverable_batch_limit() -> None:
-    from ebl.fragmentarium.application.annotation_pixels import CropBatchLimit
-
     images, stored = setup_image(source())
     full = Annotation.from_prediction(Geometry(0, 0, 100, 100))
-    with pytest.raises(CropBatchLimit):
+    with pytest.raises(CropBatchLimit) as failure:
         images.crops(stored, [full] * 140)
+    assert not isinstance(failure.value, CropOutputLimit)
+
+
+def test_output_limit_is_distinct_from_input_limit() -> None:
+    images, stored = setup_image(source())
+    with (
+        patch(
+            "subprocess.run",
+            side_effect=CalledProcessError(OUTPUT_LIMIT_EXIT, "raster"),
+        ),
+        pytest.raises(CropOutputLimit),
+    ):
+        images.crops(stored, [BOX])
+    with (
+        patch("ebl.fragmentarium.application.annotation_images.MAX_OUTPUT_BYTES", 1),
+        pytest.raises(CropOutputLimit),
+    ):
+        images.crops(stored, [BOX])

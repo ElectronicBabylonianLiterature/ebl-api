@@ -7,6 +7,7 @@ from typing import cast
 
 from marshmallow import Schema, ValidationError, fields, post_load
 
+from ebl.errors import ServiceBusyError
 from ebl.fragmentarium.application.annotation_pixels import MAX_DETECTION_SIDE
 from ebl.fragmentarium.domain.annotation import Annotations, BoundingBoxPrediction
 from ebl.transliteration.domain.museum_number import MuseumNumber
@@ -80,7 +81,7 @@ class EblAiClient:
         if not (0 < min(width, height) and max(width, height) <= MAX_DETECTION_SIDE):
             raise ValueError("Invalid detection image dimensions.")
         if not _SLOTS.acquire(blocking=False):
-            raise EblAiApiError("Detection is busy. Please retry.")
+            raise ServiceBusyError("Detection is busy. Please retry.")
         try:
             results = self._request_generate_annotations(png)
         except (

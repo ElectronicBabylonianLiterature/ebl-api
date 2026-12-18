@@ -35,6 +35,7 @@ def test_new_media_is_discoverable_in_details_and_search(
         assert get(media_client, preview).content == b"preview"
 
 
+@pytest.mark.usefixtures("legacy_photo_routes")
 def test_details_and_search_report_legacy_photos_in_media_mode(
     media_context: Context, media_client: testing.TestClient
 ) -> None:
@@ -53,6 +54,7 @@ def test_details_and_search_report_legacy_photos_in_media_mode(
     assert body(search)["items"][0]["thumbnailPath"] == "/fragments/K.1/thumbnail/small"
 
 
+@pytest.mark.usefixtures("legacy_photo_routes")
 def test_copy_only_detail_keeps_legacy_photo(
     media_client: testing.TestClient, create_media: Callable[..., StoredMedia]
 ) -> None:
@@ -90,9 +92,9 @@ def test_retrieve_all_preserves_absent_legacy_thumbnail(
     assert document["mediaSummary"]["count"] == 1
 
 
-def test_migrated_display_keeps_public_legacy_fallback(
+def test_migrated_display_does_not_expose_legacy_photo_by_default(
     media_client: testing.TestClient, create_media: Callable[..., StoredMedia]
 ) -> None:
     create_media()
-    assert body(get(media_client, "/fragments/K.1"))["hasPhoto"]
-    assert get(media_client, "/fragments/K.1/photo").status_code == 200
+    assert not body(get(media_client, "/fragments/K.1"))["hasPhoto"]
+    assert get(media_client, "/fragments/K.1/photo").status_code == 404
