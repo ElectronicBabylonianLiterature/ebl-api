@@ -6,7 +6,7 @@ import falcon
 from ebl.errors import DataError, Defect
 from ebl.fragmentarium.application.fragment_repository import FragmentRepository
 from ebl.fragmentarium.web.dtos import parse_museum_number
-from ebl.media.application.media_access import can_read, readable_media
+from ebl.media.application.media_access import can_read
 from ebl.media.application.media_dtos import FragmentMediaResponseDto
 from ebl.media.application.media_errors import (
     MediaNotFoundError,
@@ -88,25 +88,15 @@ class MediaResource:
     def on_get(self, req: falcon.Request, resp: falcon.Response) -> None:
         _private_response(resp)
         number = self._authorized_fragment(req)
-        media = readable_media(
-            cast(User, req.context["user"]),
-            self._runtime.service.list_fragment_media(number),
+        user = cast(User, req.context["user"])
+        stored = tuple(
+            entry
+            for entry in self._runtime.service.list_stored_fragment_media(number)
+            if can_read(user, entry.media)
         )
+        media = tuple(entry.media for entry in stored)
         tiles = self._runtime.tiles.available(media) if self._runtime.tiles else {}
-        ready = set()
-        for item in media:
-            identifier = str(item.id)
-            if item.type is not MediaType.PHOTO or (
-                not item.representations.display and identifier not in tiles
-            ):
-                continue
-            stored = self._runtime.service.get_stored_fragment_media(number, item.id)
-            if (
-                stored
-                and stored.media == item
-                and self._runtime.annotation_ready(stored, tiles.get(identifier))
-            ):
-                ready.add(identifier)
+        ready = self._runtime.annotation_ready_ids(stored, tiles)
         resp.media = FragmentMediaResponseDtoSchema().dump(
             FragmentMediaResponseDto.of(number, media, tiles, ready)
         )
@@ -147,9 +137,18 @@ class MediaResource:
                 and stored.media.type is MediaType.PHOTO
                 and not self._runtime.annotation_ready(stored, None)
             ):
-                # Never substitute a different display for a missing tile overview.
                 raise MediaRepresentationNotFoundError(identifier, representation)
         handle = _representation_handle(stored, representation, size)
+        self._serve(resp, identifier, handle, representation, revision_bound)
+
+    def _serve(
+        self,
+        resp: falcon.Response,
+        identifier: MediaId,
+        handle: StoredRepresentationHandle,
+        representation: str,
+        revision_bound: bool,
+    ) -> None:
         opened = self._runtime.store.open_representation(handle)
         if (
             opened.media_id != identifier

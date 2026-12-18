@@ -19,6 +19,12 @@ class MediaService(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def list_stored_fragment_media(
+        self, fragment_id: MuseumNumber
+    ) -> Sequence[StoredMedia]:
+        raise NotImplementedError
+
+    @abstractmethod
     def find_media_by_fragments(
         self, fragment_ids: Sequence[MuseumNumber]
     ) -> Mapping[MuseumNumber, Sequence[Media]]:

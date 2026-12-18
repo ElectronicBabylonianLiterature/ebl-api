@@ -43,6 +43,19 @@ class MongoMediaReader(MediaReader):
     def find_by_fragment(self, fragment_id: MuseumNumber) -> Sequence[Media]:
         return self.find_by_fragments((fragment_id,))[fragment_id]
 
+    def find_stored_by_fragment(
+        self, fragment_id: MuseumNumber
+    ) -> Sequence[StoredMedia]:
+        records = self._collection.find(
+            {"state": "active", "associations.fragmentId": str(fragment_id)}
+        )
+        stored = [load_stored(record) for record in records]
+        by_id = {entry.media.id: entry for entry in stored}
+        ordered = fragment_media_in_order(
+            fragment_id, [entry.media for entry in stored]
+        )
+        return tuple(by_id[item.id] for item in ordered)
+
     def find_by_fragments(
         self, fragment_ids: Sequence[MuseumNumber]
     ) -> Mapping[MuseumNumber, Sequence[Media]]:

@@ -3,6 +3,7 @@ from struct import unpack
 import subprocess
 import sys
 from threading import BoundedSemaphore
+from typing import cast
 
 from marshmallow import Schema, ValidationError, fields, post_load
 
@@ -40,13 +41,11 @@ class BoundingBoxPredictionSchema(Schema):
 class EblAiClient:
     api_url: str
 
-    def __init__(self, api_url: str):
+    def __init__(self, api_url: str) -> None:
         self.api_url = api_url
         self.generate_endpoint = f"{self.api_url}/generate"
 
     def _request_generate_annotations(self, data: bytes) -> list[BoundingBoxPrediction]:
-        # subprocess.run kills and reaps on deadline, even when a peer drips
-        # bytes slowly enough to prevent a socket read timeout.
         completed = subprocess.run(
             [
                 sys.executable,
@@ -64,7 +63,10 @@ class EblAiClient:
             raise EblAiApiError(
                 f"Ebl-Ai-Api Error with status code: {response['status']}"
             )
-        return BoundingBoxPredictionSchema().load(response["boxes"], many=True)
+        return cast(
+            list[BoundingBoxPrediction],
+            BoundingBoxPredictionSchema().load(response["boxes"], many=True),
+        )
 
     def generate_annotations(
         self, number: MuseumNumber, png: bytes, threshold: float = 0.3
@@ -103,8 +105,6 @@ class EblAiClient:
             for box in results
         ):
             raise EblAiApiError("Detection returned invalid coordinates.")
-        # Normalizing separately by each actual input axis also undoes rounding
-        # in both the offline overview and the detector's full-frame resize.
         return Annotations.from_bounding_boxes_predictions(
             number,
             [box for box in results if box.probability >= threshold],

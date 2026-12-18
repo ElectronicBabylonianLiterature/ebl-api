@@ -36,6 +36,16 @@ class MediaReader(ABC):
         """
         raise NotImplementedError
 
+    def find_stored_by_fragment(
+        self, fragment_id: MuseumNumber
+    ) -> Sequence[StoredMedia]:
+        return tuple(
+            stored
+            for item in self.find_by_fragment(fragment_id)
+            if (stored := self.find_stored_in_fragment(item.id, fragment_id))
+            and stored.media == item
+        )
+
     @abstractmethod
     def find_by_fragments(
         self, fragment_ids: Sequence[MuseumNumber]

@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import Mapping, Sequence
 
 from ebl.media.application.media_stored import (
     DisplayRepresentationWriteRequest,
@@ -10,21 +11,35 @@ from ebl.media.application.media_storage_identity import StoredRepresentationHan
 
 
 class MediaRepresentationStore(ABC):
+    def owned_sources(
+        self, handles: Sequence[StoredRepresentationHandle]
+    ) -> dict[StoredRepresentationHandle, str | None]:
+        return {
+            handle: self.display_source(handle)
+            for handle in handles
+            if self.is_owned(handle)
+        }
+
     def display_source(self, handle: StoredRepresentationHandle) -> str | None:
         """SHA-256 recorded by the generator of this specific display version."""
         return None
 
     def has_verified_display(
-        self, original: StoredRepresentationHandle, display: StoredRepresentationHandle
+        self,
+        original: StoredRepresentationHandle,
+        display: StoredRepresentationHandle,
+        *,
+        sources: Mapping[StoredRepresentationHandle, str | None] | None = None,
     ) -> bool:
         checksum = original.representation.checksum
+        verified = self.owned_sources([display]) if sources is None else sources
         return (
             checksum is not None
             and display.representation.checksum is not None
-            and self.is_owned(display)
+            and display in verified
             and (
                 display.representation == original.representation
-                or self.display_source(display) == checksum.value
+                or verified[display] == checksum.value
             )
         )
 

@@ -12,7 +12,11 @@ from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles, cache_ke
 from ebl.media.infrastructure.media_documents import stored_document
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
 from ebl.media.infrastructure.photo_tiles import BuiltTiles
-from ebl.media.infrastructure.tile_integrity import expected_images, fingerprint
+from ebl.media.infrastructure.tile_integrity import (
+    expected_images,
+    fingerprint,
+    verified_info,
+)
 from ebl.tests.media.factories import copy_media, photo_media, stored_media
 from scripts.build_media_tiles import prepare
 
@@ -50,8 +54,16 @@ def test_tiles_require_a_published_set_matching_the_original(
     manifest["fingerprint"] = fingerprint(manifest)
     cache.collection.replace_one({"_id": key}, manifest)
     assert cache.available([media]) == {str(media.id): info}
-    assert cache.overview(media) == b"overview"
-    assert cache.tile(media, 1, 12, 34) == b"tile"
+    with patch(
+        "ebl.media.infrastructure.mongo_media_tiles.verified_info", wraps=verified_info
+    ) as verify:
+        assert cache.overview(media) == b"overview"
+        assert cache.tile(media, 1, 12, 34) == b"tile"
+        assert verify.call_count == 1
+        cache.collection.update_one({"_id": key}, {"$unset": {"hashes.display": 1}})
+        assert cache.tile(media, 1, 12, 34) is None
+        assert verify.call_count == 2
+        cache.collection.replace_one({"_id": key}, manifest)
     assert cache.tile(media, 1, 13, 34) is None
     assert cache.tile(media, 4, 0, 0) is None
     replacement = attr.evolve(original, checksum=MediaChecksum(value="b" * 64))

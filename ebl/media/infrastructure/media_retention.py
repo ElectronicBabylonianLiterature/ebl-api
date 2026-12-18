@@ -14,8 +14,6 @@ from ebl.mongo_transaction import run_in_transaction
 def require_unbound(
     database: Database, media_id: MediaId, session: ClientSession
 ) -> None:
-    # Writers of annotations also write this media document in their transaction.
-    # A concurrent binding therefore causes a write conflict and snapshot retry.
     if database["annotations"].find_one(
         {"mediaId": str(media_id)}, {"_id": 1}, session=session
     ):
@@ -61,8 +59,6 @@ def retire_handle(
     """Reserve cleanup before touching GridFS, which cannot join a transaction."""
 
     def retire(session: ClientSession) -> dict | None:
-        # Share the repository's write lock. Standalone staged files may exist
-        # before repository initialization, when publication is not possible.
         database["mediaLocks"].update_one(
             {"_id": "writes"}, {"$inc": {"revision": 1}}, session=session
         )

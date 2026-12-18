@@ -103,8 +103,6 @@ def test_binding_during_replacement_retried_on_new_snapshot(
         nonlocal attempts
         attempts += 1
         if attempts == 1:
-            # The replacement has acquired mediaLocks and its snapshot.
-            # Commit a binding against that photo just before the document write.
             bind(media_database)
         return replace(*args, **kwargs)
 

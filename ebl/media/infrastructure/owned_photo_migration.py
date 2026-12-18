@@ -42,6 +42,17 @@ class OwnedPhotoMigration:
         self.repository = MongoMediaRepository(database)
         self.store = GridFsMediaRepresentationStore(database)
 
+    def _usable_display(self, stored: StoredMedia) -> bool:
+        original = stored.representations.original
+        display = stored.representations.display
+        if not display or not bounded_display(
+            original.representation, display.representation
+        ):
+            return False
+        return self.store.has_verified_display(
+            original, display
+        ) and self._display_intact(display)
+
     def migrate(
         self, identifier: MediaId, *, apply: bool = False, source: Path | None = None
     ) -> str:
@@ -54,13 +65,7 @@ class OwnedPhotoMigration:
         if not representation.checksum or pixels > MAX_PIXELS:
             raise ValueError("Expected bounded photo with SHA-256.")
         owned = self.store.is_owned(original)
-        display = stored.representations.display
-        needs_display = pixels <= MAX_RASTER_PIXELS and (
-            display is None
-            or not bounded_display(representation, display.representation)
-            or not self.store.has_verified_display(original, display)
-            or not self._display_intact(display)
-        )
+        needs_display = pixels <= MAX_RASTER_PIXELS and not self._usable_display(stored)
         with (
             (
                 source.open("rb")
@@ -93,7 +98,6 @@ class OwnedPhotoMigration:
         return "published owned photo"
 
     def _display_intact(self, display: StoredRepresentationHandle) -> bool:
-        # A healthy registry entry alone cannot prove its chunks are intact.
         try:
             self._verify_staged(display)
         except (ValueError, CorruptGridFile, StoredRepresentationMissingError):
@@ -104,8 +108,6 @@ class OwnedPhotoMigration:
         expected = handle.representation.checksum
         if not expected or not self.store.is_owned(handle):
             raise StoredRepresentationMissingError(handle)
-        # Already decoded before writing. Verify every stored byte against
-        # that same digest and length before allowing the reference swap.
         with self.store.open_representation(handle).content as raw:
             verify_bytes(raw, handle.representation)
 
@@ -149,8 +151,6 @@ class OwnedPhotoMigration:
                     ),
                 )
             replacement = StoredMedia(media, handles)
-            # If acknowledgement is lost, either generation may be live. Only
-            # clean up after a definitive conflict, never an ambiguous commit.
             cleanup = staged.pop_all()
             try:
                 self.repository.publish_owned_photo(stored, replacement)

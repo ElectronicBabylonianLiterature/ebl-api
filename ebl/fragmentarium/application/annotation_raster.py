@@ -39,8 +39,6 @@ def decode(path: Path, mime: str, size: Size, *, canonical: bool) -> Image.Image
             raise ValueError("Invalid raster orientation")
         if canonical and image.mode != "RGB":
             raise ValueError("Expected RGB tile or overview")
-        # exif_transpose copies even an upright image. Reuse its loaded pixels
-        # so a 40 MP original does not require a second full-size allocation.
         normalized = image if orientation == 1 else ImageOps.exif_transpose(image)
         if "transparency" in normalized.info or normalized.mode in ("P", "PA"):
             normalized = normalized.convert("RGBA")
@@ -69,7 +67,6 @@ class NativeFrame:
         left, top, right, bottom = box
         result = Image.new("RGB", (right - left, bottom - top))
         for x, y in positions(box, self.step):
-            # Paste clips the tile against the exact half-open crop rectangle.
             result.paste(self.tile(x, y), (x * self.step - left, y * self.step - top))
         return result
 
@@ -95,7 +92,6 @@ def run(path: Path, job: dict) -> None:
         if "geometry" in job:
             write_crops(path, image, job["geometry"])
         else:
-            # One full-frame scale, no padding, overlap or cropping.
             image.thumbnail((MAX_DETECTION_SIDE, MAX_DETECTION_SIDE))
             with image.convert("RGB") as rgb:
                 rgb.save(path / "detection.png", "PNG", compress_level=2)

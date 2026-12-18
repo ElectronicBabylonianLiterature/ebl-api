@@ -1,6 +1,6 @@
 """All persistent effects share one retriable snapshot transaction."""
 
-from typing import Sequence
+from typing import Sequence, cast
 
 from pymongo.client_session import ClientSession
 from pymongo.database import Database
@@ -41,7 +41,6 @@ def current(
     historical: bool = False,
     session: ClientSession | None = None,
 ) -> dict | None:
-    # Any unresolved history blocks all photos, even a sole or primary photo.
     records = database[COLLECTION].find(
         {"fragmentNumber": str(target.number)},
         {"mediaId": 1, "revision": 1, "annotationRevision": 1, "frame": 1},
@@ -86,7 +85,6 @@ def current(
 def _fence(
     database: Database, snapshot: AnnotationSnapshot, session: ClientSession
 ) -> None:
-    # Conflict with any concurrent change of membership, source, ACL, or text.
     target = snapshot.target
     touch = {"$inc": {"annotationFence": 1}}
     photo = database["media"].find_one_and_update(
@@ -126,7 +124,8 @@ def publish(
     target, old = snapshot.target, snapshot.previous
     historical = old is not None and "mediaId" not in old
     key = target.crop_key
-    images = [{**crop, **key} for crop in CroppedSignImageSchema(many=True).dump(crops)]
+    serialized = cast(list[dict], CroppedSignImageSchema(many=True).dump(crops))
+    images = [{**crop, **key} for crop in serialized]
     active = _ids(document)
     retired = _ids(old) - active if old and not historical else set()
 
@@ -175,7 +174,6 @@ def publish(
     except DuplicateKeyError as error:
         raise ConflictError(STALE) from error
     except PyMongoError as error:
-        # Never compensate outside the transaction. The commit may have succeeded.
         if error.has_error_label("UnknownTransactionCommitResult"):
             raise ConflictError(
                 "Save result unknown. Reload before retrying."

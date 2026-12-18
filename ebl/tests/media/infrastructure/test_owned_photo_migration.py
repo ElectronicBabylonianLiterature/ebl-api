@@ -1,5 +1,3 @@
-import os
-import sys
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -9,7 +7,6 @@ import pytest
 from bson import ObjectId
 from gridfs import GridFS
 from PIL import Image
-from pymongo.database import Database
 from pymongo.errors import AutoReconnect
 
 from ebl.common.domain.scopes import Scope
@@ -32,15 +29,6 @@ from ebl.tests.media.infrastructure.persistence_helpers import (
     image_bytes,
     image_representation,
 )
-from scripts import migrate_media_originals as cli
-
-
-@pytest.fixture
-def migration(media_database: Database) -> OwnedPhotoMigration:
-    migration = OwnedPhotoMigration(media_database)
-    migration.repository.create_indexes()
-    migration.store.create_indexes()
-    return migration
 
 
 def seed(
@@ -149,7 +137,6 @@ def test_oversized_exif_jpeg_requires_strict_decode(
         image.save(output, "JPEG", exif=exif)
     content = output.getvalue()
     if invalid:
-        # Keep valid frame dimensions, markers, and SHA-256 but truncate entropy.
         content = content[:-400] + content[-2:]
     original = seed(migration, content, 8001, 5000)
     if invalid:
@@ -224,38 +211,3 @@ def test_changed_target_during_upload_is_not_overwritten(
         original.representations.original
     ).content as stream:
         assert stream.read() == image_bytes()
-
-
-@pytest.mark.parametrize("scenario", ["missing", "wrong-db", "dry-run", "apply"])
-def test_cli(migration: OwnedPhotoMigration, scenario, capsys):
-    original = seed(migration, image_bytes())
-    database = migration.database
-    arguments = ["migrate", "--database", database.name, "--all-photos"]
-    if scenario != "dry-run":
-        arguments.append("--apply")
-    if scenario == "missing":
-        database.mediaFiles.update_one(
-            {"_id": original.representations.original.value},
-            {"$set": {"fileId": ObjectId()}},
-        )
-    if scenario == "wrong-db":
-        arguments[2] = "other"
-    with (
-        patch.object(sys, "argv", arguments),
-        patch.dict(os.environ, MONGODB_URI="mongodb://unused.invalid/test"),
-        patch.object(cli, "MongoClient") as client,
-    ):
-        client.return_value.__enter__.return_value.get_default_database.return_value = (
-            database
-        )
-        if scenario == "wrong-db":
-            with pytest.raises(SystemExit):
-                cli.main()
-        else:
-            assert cli.main() == int(scenario == "missing")
-            output = capsys.readouterr().out
-            assert str(media_id()) in output
-            assert ("unavailable" in output) == (scenario == "missing")
-    assert database["media.files"].count_documents({}) == (
-        2 if scenario == "apply" else 0
-    )

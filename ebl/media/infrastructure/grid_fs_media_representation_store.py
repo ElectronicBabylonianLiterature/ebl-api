@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from collections.abc import Sequence
 from typing import Optional, cast, BinaryIO
 
 from bson import ObjectId
@@ -31,6 +31,7 @@ from ebl.media.infrastructure.media_binary_validation import (
 )
 from ebl.media.infrastructure.media_documents import handle_document
 from ebl.media.infrastructure.media_retention import retire_handle
+from ebl.media.infrastructure.media_ownership import owned_sources
 from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles
 from ebl.media.infrastructure.media_indexes import (
     MEDIA_STORE_INDEXES,
@@ -63,36 +64,13 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
         )
         return record.get("sourceChecksum") if record else None
 
+    def owned_sources(
+        self, handles: Sequence[StoredRepresentationHandle]
+    ) -> dict[StoredRepresentationHandle, str | None]:
+        return owned_sources(self._database, handles)
+
     def is_owned(self, handle: StoredRepresentationHandle) -> bool:
-        record = self._registry.find_one(
-            {
-                "_id": handle.value,
-                "handle": handle_document(handle),
-                "ownership": "owned",
-                "bucket": OWNED_BUCKET,
-                "ready": True,
-                "deleted": False,
-            },
-            {"fileId": 1, "uploadDate": 1},
-        )
-        if (
-            not record
-            or not isinstance(record.get("fileId"), ObjectId)
-            or not isinstance(record.get("uploadDate"), datetime)
-        ):
-            return False
-        return (
-            self._database[f"{OWNED_BUCKET}.files"].find_one(
-                {
-                    "_id": record["fileId"],
-                    "metadata.handle": handle.value,
-                    "length": handle.representation.file_size,
-                    "uploadDate": record["uploadDate"],
-                },
-                {"_id": 1},
-            )
-            is not None
-        )
+        return handle in self.owned_sources([handle])
 
     def _record(self, handle: StoredRepresentationHandle) -> dict:
         record = self._registry.find_one(

@@ -81,7 +81,7 @@ class DetailRoutes:
     media: Media
 
     def show(self, media: Media) -> None:
-        self.service.list_fragment_media.return_value = [media]
+        self.service.list_stored_fragment_media.return_value = [stored_media(media)]
         self.service.get_stored_fragment_media.return_value = stored_media(media)
         self.service.get_fragment_media.return_value = media
 
@@ -112,6 +112,7 @@ def detail_routes(*, enabled: bool = True) -> DetailRoutes:
     tiles.tile.return_value = b"tile"
     tiles.overview.return_value = b"display"
     store = Mock()
+    store.owned_sources.return_value = {}
     store.open_representation.return_value = OpenRepresentation(
         media.id, original, io.BytesIO(content), len(content)
     )

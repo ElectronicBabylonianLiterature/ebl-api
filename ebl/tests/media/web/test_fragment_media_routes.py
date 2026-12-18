@@ -35,7 +35,7 @@ def test_new_media_is_discoverable_in_details_and_search(
         assert get(media_client, preview).content == b"preview"
 
 
-def test_only_search_reports_legacy_photos_in_media_mode(
+def test_details_and_search_report_legacy_photos_in_media_mode(
     media_context: Context, media_client: testing.TestClient
 ) -> None:
     media_context.fragment_repository.create(
@@ -44,7 +44,7 @@ def test_only_search_reports_legacy_photos_in_media_mode(
     detail = get(media_client, "/fragments/K.1")
     search = get(media_client, "/fragments/query?number=K.1&limit=1")
     assert detail.status_code == search.status_code == 200
-    assert body(detail)["hasPhoto"] is False
+    assert body(detail)["hasPhoto"] is True
     assert body(search)["items"][0]["hasPhoto"] is True
     for document in (body(detail), body(search)["items"][0]):
         assert "legacyHasPhoto" not in document
@@ -53,13 +53,13 @@ def test_only_search_reports_legacy_photos_in_media_mode(
     assert body(search)["items"][0]["thumbnailPath"] == "/fragments/K.1/thumbnail/small"
 
 
-def test_copy_only_detail_avoids_legacy_photo_check(
+def test_copy_only_detail_keeps_legacy_photo(
     media_client: testing.TestClient, create_media: Callable[..., StoredMedia]
 ) -> None:
     create_media("K.1", svg=True)
     result = get(media_client, "/fragments/K.1")
     assert result.status_code == 200
-    assert body(result)["hasPhoto"] is False
+    assert body(result)["hasPhoto"] is True
     assert "legacyHasPhoto" not in body(result)
     assert body(result)["mediaSummary"]["types"] == ["COPY"]
 

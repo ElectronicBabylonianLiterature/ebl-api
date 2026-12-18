@@ -89,6 +89,9 @@ def test_large_photo_requires_published_tiles_even_with_display(width: int):
             stored, attr.evolve(tiles, display_height=8001)
         )
         assert not runtime.annotation_ready(stored, attr.evolve(tiles, width=123))
+        oversized = attr.evolve(original, file_size=512 * 1024 * 1024 + 1)
+        photo = photo_media(media_representations=MediaRepresentations(oversized))
+        assert not runtime.annotation_ready(stored_media(photo), tiles)
         store.is_owned.return_value = False
         assert not runtime.annotation_ready(stored, tiles)
 
@@ -118,6 +121,28 @@ def test_unrelated_same_size_preview_rejected(
     assert (
         get(media_client, url + "&revision=" + revision_for(media)).status_code == 404
     )
+
+
+def test_revision_bound_copy_display_requires_a_checksum(
+    media_client: testing.TestClient,
+    create_media: Callable[..., StoredMedia],
+    media_store: InMemoryRepresentationStore,
+    media_repository: InMemoryMediaRepository,
+) -> None:
+    item = create_media(svg=True).media
+    display = item.representations.display
+    assert display is not None
+    preview = attr.evolve(display, checksum=None)
+    updated = attr.evolve(
+        item, representations=attr.evolve(item.representations, display=preview)
+    )
+    media_repository.replace(stored_media(updated))
+    stream = BytesIO(b"preview")
+    opened = OpenRepresentation(item.id, preview, stream, preview.file_size)
+    with patch.object(media_store, "open_representation", return_value=opened):
+        path = f"/media/{item.id}/display?fragment=K.1&revision={revision_for(updated)}"
+        assert get(media_client, path).status_code == 409
+    assert stream.closed
 
 
 @pytest.mark.parametrize("role", ["display", "original"])

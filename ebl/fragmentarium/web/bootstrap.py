@@ -88,7 +88,12 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
         )
     )
     statistics = make_statistics_resource(context.cache, fragmentarium)
-    media = FragmentMediaEnricher(context.media.service if context.media else None)
+    media_service = context.media.service if context.media else None
+    media = FragmentMediaEnricher(
+        media_service,
+        context.photo_repository.query_if_file_exists,
+        context.media.tiles if context.media else None,
+    )
     dto_factory = FragmentDtoFactory(context.realia_repository, media)
     fragments = FragmentsResource(
         finder, dto_factory, include_text_revision=context.media is not None
@@ -145,7 +150,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
     annotations = AnnotationResource(context.get_annotations_service())
     fragment_pager = make_fragment_pager_resource(finder, context.cache)
     folio_pager = FolioPagerResource(finder)
-    photo = PhotoResource(finder)
+    photo = PhotoResource(finder, media_service)
     folios = FoliosResource(finder)
     chapters = ChaptersByFragmentResource(corpus, finder)
     findspots = FindspotResource(context.findspot_repository)

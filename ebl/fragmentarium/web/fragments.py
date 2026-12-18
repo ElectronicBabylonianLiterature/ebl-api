@@ -97,9 +97,7 @@ class FragmentsRetrieveAllResource:
         )
         fragments = self._repo.retrieve_transliterated_fragments(skip)
         info_by_realia_id = resolve_realia_info_map(fragments, self._realia_repository)
-        fragments_ = []
-        # to improve performance we don't serialize the complete Fragment in fragment_repository
-        # because we would have to deserialize it again here to return it to client
+        documents = []
         for fragment in fragments:
             fragment["atf"] = cast(Text, TextSchema().load(fragment["text"])).atf
             dict.pop(fragment, "text")
@@ -108,11 +106,11 @@ class FragmentsRetrieveAllResource:
             fragment["realiaInfo"] = RealiaInfoSchema(many=True).dump(
                 document_realia_info(fragment, info_by_realia_id)
             )
-            fragments_.append(fragment)
+            documents.append(fragment)
         resp.media = {
             "totalCount": total_count,
             "fragments": self._media.enrich_rows(
-                fragments_, cast(User, req.context["user"])
+                documents, cast(User, req.context["user"])
             ),
         }
 

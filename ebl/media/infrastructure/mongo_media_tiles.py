@@ -4,6 +4,7 @@ import logging
 from collections.abc import Sequence
 
 import attr
+from bson import encode
 from pymongo.collection import Collection
 from pymongo.database import Database
 from pymongo import ReadPreference
@@ -59,6 +60,7 @@ class TileGeneration:
 class MongoMediaTiles(TileReader):
     def __init__(self, database: Database) -> None:
         self._reader = MongoMediaReader(database)
+        self._last_verified: tuple[bytes, TileSet] | None = None
         self.collection = database.get_collection(
             COLLECTION, read_preference=ReadPreference.PRIMARY
         )
@@ -84,8 +86,15 @@ class MongoMediaTiles(TileReader):
     def pin(self, media: Media) -> MongoPinnedTiles:
         key = cache_key(media)
         manifest = self.collection.find_one({"_id": key}) if key else None
-        if not manifest or not (info := verified_info(manifest)):
+        if not manifest:
             raise ValueError("Rebuild verified tiles before annotating this photo.")
+        encoded = encode(manifest)
+        previous = self._last_verified
+        if previous is not None and previous[0] == encoded:
+            return MongoPinnedTiles(self.collection, manifest, previous[1])
+        if not (info := verified_info(manifest)):
+            raise ValueError("Rebuild verified tiles before annotating this photo.")
+        self._last_verified = (encoded, info)
         return MongoPinnedTiles(self.collection, manifest, info)
 
     def _image(self, media: Media, position: tuple[int, ...] = ()) -> bytes | None:
