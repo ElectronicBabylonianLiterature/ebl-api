@@ -18,7 +18,8 @@ import pymongo
 from ebl.ebl_ai_client import EblAiApiError, EblAiClient
 from ebl.errors import DataError
 from ebl.fragmentarium.application.annotation_pixels import (
-    GeometryValues,
+    BATCH_LIMIT_EXIT,
+    CropBatchLimit,
     MAX_BOXES,
     MAX_OUTPUT_BYTES,
     positions,
@@ -26,15 +27,17 @@ from ebl.fragmentarium.application.annotation_pixels import (
 )
 from ebl.fragmentarium.application.cropped_sign_image import Base64
 from ebl.fragmentarium.domain.annotation import Annotation, Annotations
-from ebl.media.application.media_runtime import MAX_SOURCE_BYTES, MediaRuntime
+from ebl.fragmentarium.domain.annotation_geometry import GeometryValues
 from ebl.media.application.media_stored import StoredMedia
 from ebl.media.application.media_tiles import PinnedTiles
 from ebl.media.domain import MediaType
 from ebl.media.domain.representations import MAX_RASTER_PIXELS
-from ebl.media.infrastructure.photo_tiles import (
-    MAX_BYTES,
-    MAX_OVERVIEW_BYTES,
-    MAX_PIXELS,
+from ebl.media.application.media_runtime import (
+    MAX_SOURCE_BYTES,
+    MediaRuntime,
+    MAX_TILE_SOURCE_BYTES,
+    MAX_DISPLAY_BYTES,
+    MAX_TILE_SOURCE_PIXELS,
 )
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
@@ -52,13 +55,13 @@ def _tiles(path: Path, pinned: PinnedTiles, geometry: Sequence[GeometryValues]) 
     for box in regions(size, geometry):
         required.update(positions(box, step))
         if len(required) * step * step > MAX_TILE_PIXELS:
-            raise ValueError("Too many native photo tiles. Save fewer changes.")
+            raise CropBatchLimit("Too many native photo tiles. Save fewer changes.")
     total = 0
     for x, y in required:
         png = pinned.native(x, y)
         total += len(png)
         if len(png) > 3 * 1024 * 1024 or total > MAX_TILE_BYTES:
-            raise ValueError("Native tiles exceed the byte limit.")
+            raise CropBatchLimit("Native tiles exceed the byte limit.")
         (path / f"{x}-{y}").write_bytes(png)
     return {"width": info.width, "height": info.height, "tileSize": step}
 
@@ -66,7 +69,7 @@ def _tiles(path: Path, pinned: PinnedTiles, geometry: Sequence[GeometryValues]) 
 def _overview(path: Path, pinned: PinnedTiles) -> dict:
     info = pinned.info
     data = pinned.overview()
-    if len(data) > MAX_OVERVIEW_BYTES:
+    if len(data) > MAX_DISPLAY_BYTES:
         raise ValueError("Photo overview exceeds the byte limit.")
     (path / "source").write_bytes(data)
     return {
@@ -97,6 +100,8 @@ def _raster(path: Path, job: dict, deadline: float) -> None:
             "Photo processing timed out. Retry with fewer changes."
         ) from error
     except subprocess.CalledProcessError as error:
+        if error.returncode == BATCH_LIMIT_EXIT:
+            raise CropBatchLimit("Crop batch exceeds processing limits.") from error
         raise ValueError(
             "Invalid photo, tiles or crop dimensions, or processing limit exceeded."
         ) from error
@@ -136,7 +141,8 @@ class AnnotationImages:
         handle = stored.representations.original
         rep = handle.representation
         exceeds_budget = (
-            rep.file_size > MAX_BYTES or rep.width * rep.height > MAX_PIXELS
+            rep.file_size > MAX_TILE_SOURCE_BYTES
+            or rep.width * rep.height > MAX_TILE_SOURCE_PIXELS
         )
         if (
             stored.media.type is not MediaType.PHOTO
@@ -215,6 +221,6 @@ class AnnotationImages:
                 output = path / f"{index}.png"
                 total += output.stat().st_size
                 if total > MAX_OUTPUT_BYTES:
-                    raise ValueError("Crop output exceeds the batch limit.")
+                    raise CropBatchLimit("Crop output exceeds the batch limit.")
                 crops.append(Base64(b64encode(output.read_bytes()).decode("ascii")))
             return tuple(crops)

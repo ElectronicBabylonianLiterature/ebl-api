@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional, Sequence, cast
+from typing import Iterable, Any, Dict, List, Optional, Sequence, cast
 
 import pymongo
 from marshmallow import EXCLUDE
@@ -80,7 +80,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         self,
         snapshot: AnnotationSnapshot,
         document: dict,
-        crops: Sequence[CroppedSignImage],
+        crops: Iterable[CroppedSignImage],
         changelog: Changelog,
         profile: dict,
     ) -> None:
@@ -112,7 +112,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         include_unclustered: bool = False,
         cluster_id: Optional[str] = None,
         script_filter: Optional[str] = None,
-    ) -> Sequence[SignMatch]:
+    ) -> Iterable[SignMatch]:
         match_conditions: Dict[str, Any] = {
             "annotations.data.signName": sign,
             "frame": "upright-percent-v1",
@@ -158,6 +158,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
 
         pipeline: list[dict] = [
             {"$match": match_conditions},
+            {"$sort": {"_id": 1}},
             {
                 "$lookup": {
                     "from": "fragments",
@@ -195,7 +196,6 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         )
 
         result = self._collection.aggregate(pipeline)
-        matches = []
         schema = AnnotationsWithScriptSchema()
         for row in result:
             if not row["annotations"]:
@@ -204,14 +204,11 @@ class MongoAnnotationsRepository(AnnotationsRepository):
             target = AnnotationTarget.parse(
                 group.fragment_number, row["mediaId"], row["revision"]
             )
-            matches.append(
-                SignMatch(
-                    fragment_number=group.fragment_number,
-                    annotations=group.annotations,
-                    script=group.script,
-                    provenance=group.provenance,
-                    target=target,
-                    version=row["annotationRevision"],
-                )
+            yield SignMatch(
+                fragment_number=group.fragment_number,
+                annotations=group.annotations,
+                script=group.script,
+                provenance=group.provenance,
+                target=target,
+                version=row["annotationRevision"],
             )
-        return matches

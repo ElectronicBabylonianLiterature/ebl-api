@@ -3,25 +3,25 @@
 from collections.abc import Iterator, Sequence
 from math import isfinite
 
-Size = tuple[int, int]
-Box = tuple[int, int, int, int]
-GeometryValues = tuple[float, float, float, float]
+from ebl.fragmentarium.domain.annotation_geometry import (
+    Box,
+    GeometryValues,
+    Size,
+    edges,
+)
+
+BATCH_LIMIT_EXIT = 42
+
+
+class CropBatchLimit(ValueError):
+    pass
+
+
 MAX_BOXES = 4096
 MAX_CROP_PIXELS = 2_500_000
 MAX_BATCH_PIXELS = 32_000_000
 MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 MAX_DETECTION_SIDE = 2560
-
-
-def edges(size: Size, geometry: GeometryValues) -> Box:
-    width, height = size
-    x, y, w, h = geometry
-    return (
-        round(x / 100 * width),
-        round(y / 100 * height),
-        round((x + w) / 100 * width),
-        round((y + h) / 100 * height),
-    )
 
 
 def regions(size: Size, geometries: Sequence[GeometryValues]) -> list[Box]:
@@ -44,7 +44,9 @@ def regions(size: Size, geometries: Sequence[GeometryValues]) -> list[Box]:
         total += pixels
         if not pixels:
             raise ValueError("Annotation smaller than one pixel.")
-        if pixels > MAX_CROP_PIXELS or total > MAX_BATCH_PIXELS:
+        if total > MAX_BATCH_PIXELS:
+            raise CropBatchLimit("Annotation crops exceed the pixel budget.")
+        if pixels > MAX_CROP_PIXELS:
             raise ValueError("Annotation crops exceed the pixel budget.")
         boxes.append(box)
     return boxes

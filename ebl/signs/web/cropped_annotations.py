@@ -14,7 +14,7 @@ class CroppedAnnotationsResource:
     def __init__(self, cropped_annotations_service: CroppedAnnotationService):
         self._cropped_annotations_service = cropped_annotations_service
 
-    def on_get(self, req: Request, resp: Response, sign_name: str):
+    def on_get(self, req: Request, resp: Response, sign_name: str) -> None:
         centroids_only = req.get_param_as_bool("centroids_only", default=False)
         include_unclustered = req.get_param_as_bool(
             "include_unclustered", default=False
@@ -23,9 +23,10 @@ class CroppedAnnotationsResource:
         private(resp)
         cropped_signs = self._cropped_annotations_service.find_annotations_by_sign(
             sign_name,
-            user=req.context.user,
-            centroids_only=centroids_only,
-            include_unclustered=include_unclustered,
+            user=req.context["user"],
+            offset=req.get_param_as_int("offset", min_value=0, max_value=2147483647),
+            centroids_only=bool(centroids_only),
+            include_unclustered=bool(include_unclustered),
         )
         resp.media = cropped_signs
 
@@ -34,7 +35,9 @@ class ClusterCroppedAnnotationsResource:
     def __init__(self, cropped_annotations_service: CroppedAnnotationService):
         self._cropped_annotations_service = cropped_annotations_service
 
-    def on_get(self, req: Request, resp: Response, sign_name: str, cluster_id: str):
+    def on_get(
+        self, req: Request, resp: Response, sign_name: str, cluster_id: str
+    ) -> None:
         script_filter = req.get_param("script")
 
         if not script_filter:
@@ -49,7 +52,8 @@ class ClusterCroppedAnnotationsResource:
         private(resp)
         cropped_signs = self._cropped_annotations_service.find_annotations_by_sign(
             sign_name,
-            user=req.context.user,
+            user=req.context["user"],
+            offset=req.get_param_as_int("offset", min_value=0, max_value=2147483647),
             centroids_only=False,
             include_unclustered=False,
             cluster_id=cluster_id,

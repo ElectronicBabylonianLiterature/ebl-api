@@ -1,4 +1,4 @@
-from typing import cast
+from typing import Iterator, cast
 
 from marshmallow import EXCLUDE
 from pymongo.database import Database
@@ -19,14 +19,11 @@ class MongoCroppedSignImagesRepository(CroppedSignImagesRepository):
     def __init__(self, database: Database) -> None:
         self._collection = MongoCollection(database, CROPS)
 
-    def query_batch(
-        self, requests: dict[AnnotationTarget, set[str]]
-    ) -> dict[AnnotationTarget, dict[str, CroppedSignImage]]:
-        grouped: dict[AnnotationTarget, dict[str, CroppedSignImage]] = {
-            target: {} for target in requests
-        }
+    def _matching(
+        self, requests: dict[AnnotationTarget, set[str]], projection: dict | None = None
+    ) -> Iterator[tuple[AnnotationTarget, dict]]:
         if not requests:
-            return grouped
+            return
         by_media = {
             (str(target.number), str(target.media_id), target.revision): target
             for target in requests
@@ -37,13 +34,31 @@ class MongoCroppedSignImagesRepository(CroppedSignImagesRepository):
                     {**target.crop_key, "_id": {"$in": list(identifiers)}}
                     for target, identifiers in requests.items()
                 ]
-            }
+            },
+            projection,
         )
-        schema = CroppedSignImageSchema(unknown=EXCLUDE)
         for document in documents:
             target = by_media[
                 document["fragment_number"], document["mediaId"], document["revision"]
             ]
+            yield target, document
+
+    def available(
+        self, requests: dict[AnnotationTarget, set[str]]
+    ) -> set[tuple[AnnotationTarget, str]]:
+        projection = {"fragment_number": 1, "mediaId": 1, "revision": 1}
+        return {
+            (target, row["_id"]) for target, row in self._matching(requests, projection)
+        }
+
+    def query_batch(
+        self, requests: dict[AnnotationTarget, set[str]]
+    ) -> dict[AnnotationTarget, dict[str, CroppedSignImage]]:
+        grouped: dict[AnnotationTarget, dict[str, CroppedSignImage]] = {
+            target: {} for target in requests
+        }
+        schema = CroppedSignImageSchema(unknown=EXCLUDE)
+        for target, document in self._matching(requests):
             grouped[target][document["_id"]] = cast(
                 CroppedSignImage, schema.load(document)
             )

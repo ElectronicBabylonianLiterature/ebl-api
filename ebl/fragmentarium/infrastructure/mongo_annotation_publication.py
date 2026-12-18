@@ -1,6 +1,6 @@
 """All persistent effects share one retriable snapshot transaction."""
 
-from typing import Sequence, cast
+from typing import Iterable, cast
 
 from pymongo.client_session import ClientSession
 from pymongo.database import Database
@@ -117,15 +117,14 @@ def publish(
     database: Database,
     snapshot: AnnotationSnapshot,
     document: dict,
-    crops: Sequence[CroppedSignImage],
+    crops: Iterable[CroppedSignImage],
     changelog: Changelog,
     profile: dict,
 ) -> None:
     target, old = snapshot.target, snapshot.previous
     historical = old is not None and "mediaId" not in old
     key = target.crop_key
-    serialized = cast(list[dict], CroppedSignImageSchema(many=True).dump(crops))
-    images = [{**crop, **key} for crop in serialized]
+    schema = CroppedSignImageSchema()
     active = _ids(document)
     retired = _ids(old) - active if old and not historical else set()
 
@@ -133,6 +132,15 @@ def publish(
         _fence(database, snapshot, session)
         if current(database, target, historical=historical, session=session) != old:
             raise ConflictError(STALE)
+        images = []
+        size = 0
+        for crop in crops:
+            images.append({**cast(dict, schema.dump(crop)), **key})
+            size += len(crop.image)
+            if size >= 8 * 1024 * 1024 or len(images) >= 128:
+                database[CROPS].insert_many(images, session=session)
+                images = []
+                size = 0
         if images:
             database[CROPS].insert_many(images, session=session)
         if active and database[CROPS].count_documents(

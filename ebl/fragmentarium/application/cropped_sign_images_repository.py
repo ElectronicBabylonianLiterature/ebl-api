@@ -6,6 +6,12 @@ from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
 
 class CroppedSignImagesRepository(ABC):
     @abstractmethod
+    def available(
+        self, requests: dict[AnnotationTarget, set[str]]
+    ) -> set[tuple[AnnotationTarget, str]]:
+        raise NotImplementedError
+
+    @abstractmethod
     def query_batch(
         self, requests: dict[AnnotationTarget, set[str]]
     ) -> dict[AnnotationTarget, dict[str, CroppedSignImage]]:

@@ -67,7 +67,7 @@ class FragmentsRetrieveAllResource:
     def __init__(
         self,
         repository: FragmentRepository,
-        photos_repository: FileRepository,
+        photos_repository: Optional[FileRepository],
         realia_repository: RealiaRepository,
         media: Optional[FragmentMediaEnricher] = None,
     ):
@@ -91,10 +91,7 @@ class FragmentsRetrieveAllResource:
 
     def on_get(self, req: Request, resp: Response):
         total_count = self._repo.count_transliterated_fragments(only_authorized=True)
-        skip = self._parse_skip(
-            req.params.get("skip", 0),
-            total_count,
-        )
+        skip = self._parse_skip(req.params.get("skip", 0), total_count)
         fragments = self._repo.retrieve_transliterated_fragments(skip)
         info_by_realia_id = resolve_realia_info_map(fragments, self._realia_repository)
         documents = []
@@ -102,7 +99,9 @@ class FragmentsRetrieveAllResource:
             fragment["atf"] = cast(Text, TextSchema().load(fragment["text"])).atf
             dict.pop(fragment, "text")
             number = MuseumNumberSchema().load(fragment["museumNumber"])
-            fragment["hasPhoto"] = self._photos.query_if_file_exists(f"{number}.jpg")
+            fragment["hasPhoto"] = bool(
+                self._photos and self._photos.query_if_file_exists(f"{number}.jpg")
+            )
             fragment["realiaInfo"] = RealiaInfoSchema(many=True).dump(
                 document_realia_info(fragment, info_by_realia_id)
             )

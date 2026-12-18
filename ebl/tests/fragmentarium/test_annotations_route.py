@@ -161,7 +161,7 @@ def test_standalone_boxes_survive_edition_changes_outside_sign_search(
         entries.append(entry)
     saved = editor.post(entries)
     assert saved.status_code == 200
-    assert not editor.context.annotations_repository.find_by_sign("KU")
+    assert not list(editor.context.annotations_repository.find_by_sign("KU"))
     assert editor.sign_images("KU") == []
     edited = editor.client.simulate_post(
         "/fragments/K.1/edition", json={"transliteration": "$ single ruling"}

@@ -80,3 +80,81 @@ def test_stale_media_and_cross_photo_references_hidden(editor, database):
     assert len(editor.client.simulate_get("/signs/KU/images").json) == 1
     database["media"].update_one({}, {"$set": {"state": "deleted"}})
     assert editor.client.simulate_get("/signs/KU/images").json == []
+
+
+@pytest.mark.parametrize("reason", ["restricted", "missing", "misbound"])
+def test_overview_keeps_public_variant_when_centroid_unavailable(
+    editor, database, reason
+):
+    from ebl.tests.fragmentarium.annotation_support import seed
+    from ebl.tests.media.factories import SECOND_PHOTO_MEDIA_ID
+
+    second = seed(
+        editor.repository, editor.runtime, editor.number, SECOND_PHOTO_MEDIA_ID, "blue"
+    )
+    assert editor.post([box("variant")], target=second).status_code == 200
+    cluster = database["annotations"].find_one(editor.target.key)["annotations"][0][
+        "pcaClustering"
+    ]
+    database["annotations"].update_one(
+        second.key,
+        {"$set": {"annotations.0.pcaClustering": {**cluster, "isCentroid": False}}},
+    )
+
+    def overview():
+        return editor.client.simulate_get(
+            "/signs/KU/images?centroids_only=true&include_unclustered=true&offset=0"
+        ).json["items"]
+
+    assert {row["annotationId"] for row in overview()} == {"one", "second"}
+    if reason == "restricted":
+        database["media"].update_one(
+            {"_id": str(editor.target.media_id)},
+            {"$set": {"authorizedScopes": ["read:ARNAUD-media"]}},
+        )
+    else:
+        entries = database["annotations"].find_one(editor.target.key)["annotations"]
+        key = {"_id": entries[0]["croppedSign"]["imageId"]}
+        if reason == "missing":
+            database["cropped_sign_images"].delete_one(key)
+        else:
+            database["cropped_sign_images"].update_one(
+                key, {"$set": {"mediaId": "other"}}
+            )
+        assert [
+            row["annotationId"] for row in overview() if "pcaClustering" not in row
+        ] == ["second"]
+    [visible] = [row for row in overview() if "pcaClustering" in row]
+    assert visible["annotationId"] == "variant"
+    assert visible["pcaClustering"]["isCentroid"] is False
+    assert visible["mediaId"] == SECOND_PHOTO_MEDIA_ID
+
+
+def test_sign_pages_resume_at_first_unreturned_image(editor, monkeypatch):
+    from ebl.fragmentarium.application import cropped_annotations_service as service
+
+    url = "/signs/KU/images"
+    first, second = editor.client.simulate_get(url).json
+    monkeypatch.setattr(
+        service, "MAX_IMAGE_BYTES", max(len(row["image"]) for row in (first, second))
+    )
+    assert editor.client.simulate_get(url).status_code in (400, 422)
+    assert editor.client.simulate_get(url + "?offset=-1").status_code == 400
+    assert editor.client.simulate_get(url + "?offset=0").json == {
+        "items": [first],
+        "nextOffset": 1,
+    }
+    assert editor.client.simulate_get(url + "?offset=1").json == {
+        "items": [second],
+        "nextOffset": None,
+    }
+    monkeypatch.setattr(service, "MAX_IMAGE_BYTES", 1_000_000)
+    monkeypatch.setattr(service, "PAGE_SIZE", 1)
+    assert editor.client.simulate_get(url + "?offset=0").json == {
+        "items": [first],
+        "nextOffset": 1,
+    }
+    assert editor.client.simulate_get(url + "?offset=2").json == {
+        "items": [],
+        "nextOffset": None,
+    }

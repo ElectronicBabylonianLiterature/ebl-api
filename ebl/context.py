@@ -39,6 +39,7 @@ from ebl.dossiers.application.dossiers_repository import DossiersRepository
 from ebl.provenance.application.provenance_repository import ProvenanceRepository
 from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.realia.application.realia_repository import RealiaRepository
+from ebl.media.application.media_access import legacy_photos_enabled
 from ebl.media.application.media_runtime import MediaRuntime
 from ebl.sumerian_dictionary.application.sumerian_word_repository import (
     SumerianWordRepository,
@@ -91,7 +92,9 @@ class Context:
             self.fragment_repository,
             self.changelog,
             self.get_bibliography(),
-            self.photo_repository if self.media is None else None,
+            self.photo_repository
+            if self.media is None and legacy_photos_enabled()
+            else None,
             self.parallel_line_injector,
         )
 

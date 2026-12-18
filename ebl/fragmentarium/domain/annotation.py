@@ -8,7 +8,7 @@ from uuid import uuid4
 import attr
 
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSign, Base64
-from ebl.fragmentarium.application.annotation_pixels import edges
+from ebl.fragmentarium.domain.annotation_geometry import edges
 from ebl.fragmentarium.domain.fragment import Script
 from ebl.transliteration.domain.museum_number import MuseumNumber
 

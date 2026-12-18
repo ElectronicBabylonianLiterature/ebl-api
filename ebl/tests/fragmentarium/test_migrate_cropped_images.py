@@ -161,3 +161,47 @@ def test_review_stale_paths_keeps_crops_and_records_new_digest(context, database
     )
     with pytest.raises(ConflictError):
         restore(editor.target, user, review, [moved])
+
+
+def test_regenerate_splits_large_sets_and_publishes_once(
+    context, database, user, monkeypatch
+):
+    from ebl.fragmentarium.application.annotation_pixels import CropBatchLimit
+
+    editor = Editor(database, context)
+    entries = [box(str(index)) for index in range(40)]
+    batches = []
+
+    def crops(self, stored, changed):
+        batches.append(len(changed))
+        if len(changed) > 32:
+            raise CropBatchLimit("pixel budget")
+        return [entry.data.id for entry in changed]
+
+    monkeypatch.setattr(AnnotationImages, "crops", crops)
+    assert editor.post(entries[:20]).status_code == 200
+    assert editor.post(entries, 1).status_code == 200
+    before = editor.state()
+
+    def failed_batch(self, stored, changed):
+        if changed[0].data.id == "20":
+            raise ValueError("invalid tile")
+        return crops(self, stored, changed)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(AnnotationImages, "crops", failed_batch)
+        with pytest.raises(DataError):
+            editor.service.regenerate(editor.target, user, 2)
+    assert editor.state() == before
+    batches.clear()
+    result = editor.service.regenerate(editor.target, user, 2)
+    assert batches == [40, 20, 20]
+    assert result["annotationRevision"] == 3
+    assert database["changelog"].count_documents({}) == 3
+    assert database["cropped_sign_images"].count_documents({}) == 40
+    for row in result["annotations"]:
+        image_id = row["croppedSign"]["imageId"]
+        assert (
+            database["cropped_sign_images"].find_one({"_id": image_id})["image"]
+            == row["data"]["id"]
+        )

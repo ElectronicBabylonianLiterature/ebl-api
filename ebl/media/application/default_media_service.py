@@ -16,6 +16,9 @@ class DefaultMediaService(MediaService):
         self._repository = repository
         self._store = store
 
+    def blocked_legacy_photos(self, numbers: Sequence[MuseumNumber]) -> set[str]:
+        return self._repository.blocked_legacy_photos(numbers)
+
     def list_fragment_media(self, fragment_id: MuseumNumber) -> Sequence[Media]:
         return self._repository.find_by_fragment(fragment_id)
 

@@ -48,7 +48,7 @@ def test_find_by_sign(database, annotations_repository, fragment_repository):
     sign_query = annotations[0].annotations[0].data.sign_name
     insert_bound(database, AnnotationsWithScriptSchema(many=True).dump(annotations))
 
-    results = annotations_repository.find_by_sign(sign_query)
+    results = list(annotations_repository.find_by_sign(sign_query))
 
     assert len(results) >= 1
     for result in results:
@@ -78,8 +78,10 @@ def test_find_by_sign_with_script_filter(
 
     insert_bound(database, AnnotationsWithScriptSchema(many=True).dump(annotations))
 
-    results = annotations_repository.find_by_sign(
-        sign_query, script_filter=target_script.period.long_name
+    results = list(
+        annotations_repository.find_by_sign(
+            sign_query, script_filter=target_script.period.long_name
+        )
     )
 
     assert len(results) >= 1

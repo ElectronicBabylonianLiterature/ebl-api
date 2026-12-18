@@ -23,6 +23,7 @@ from ebl.media.infrastructure.media_documents import (
 )
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
 from ebl.media.infrastructure.media_retention import (
+    block_legacy_photos,
     check_not_retired,
     check_replacement,
     require_unbound,
@@ -210,7 +211,9 @@ class MongoMediaRepository(MongoMediaReader, MediaRepository):
                     {"_id": str(media_id)}, document, session=session
                 )
             require_unbound(self._database, media_id, session)
-            return load_stored(document)
+            stored = load_stored(document)
+            block_legacy_photos(self._database, session, stored.media)
+            return stored
 
         return self._transaction(tombstone)
 

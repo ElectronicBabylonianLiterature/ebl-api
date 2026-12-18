@@ -8,6 +8,10 @@ from ebl.transliteration.domain.museum_number import MuseumNumber
 
 class MediaReader(ABC):
     @abstractmethod
+    def blocked_legacy_photos(self, numbers: Sequence[MuseumNumber]) -> set[str]:
+        raise NotImplementedError
+
+    @abstractmethod
     def find_by_id(self, media_id: MediaId) -> Optional[Media]:
         """Return the current domain state, or None when no such media exists."""
         raise NotImplementedError

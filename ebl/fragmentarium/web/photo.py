@@ -30,8 +30,11 @@ class PhotoResource:
         if service is not None:
             resp.set_header("Cache-Control", "private, no-store")
             resp.set_header("Vary", "Authorization")
-            media = service.list_fragment_media(parse_museum_number(number))
-            if not legacy_photo_allowed(req.context["user"], media):
+            fragment = parse_museum_number(number)
+            media = service.list_fragment_media(fragment)
+            if service.blocked_legacy_photos([fragment]) or not legacy_photo_allowed(
+                req.context["user"], media
+            ):
                 raise falcon.HTTPNotFound()
         if resolution is None:
             file = self._finder.find_photo(number)

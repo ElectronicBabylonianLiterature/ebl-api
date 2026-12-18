@@ -6,7 +6,8 @@ from pymongo.database import Database
 from ebl.errors import ConflictError
 from ebl.media.application.media_storage_identity import StoredRepresentationHandle
 from ebl.media.application.media_stored import StoredMedia
-from ebl.media.domain import MediaId
+from ebl.media.application.media_access import retired_legacy_fragments
+from ebl.media.domain import Media, MediaId
 from ebl.media.infrastructure.media_documents import handle_document, load_stored
 from ebl.mongo_transaction import run_in_transaction
 
@@ -20,6 +21,21 @@ def require_unbound(
         raise ConflictError(
             "This photo has bound annotations. Preserve the original and its "
             "fragment associations or review the annotation binding first."
+        )
+
+
+def block_legacy_photos(
+    database: Database,
+    session: ClientSession,
+    previous: Media,
+    replacement: Media | None = None,
+) -> None:
+    for number in retired_legacy_fragments(previous, replacement):
+        database["mediaLegacyBlocks"].update_one(
+            {"_id": number},
+            {"$setOnInsert": {"mediaId": str(previous.id)}},
+            upsert=True,
+            session=session,
         )
 
 
@@ -37,6 +53,7 @@ def check_replacement(
         )
     ):
         require_unbound(database, previous.media.id, session)
+        block_legacy_photos(database, session, previous.media, replacement.media)
 
 
 def check_not_retired(

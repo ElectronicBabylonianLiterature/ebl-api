@@ -134,3 +134,66 @@ def test_late_publication_is_removed_after_deletion(media_database: Database) ->
     ):
         prepare(media_database, media.id, apply=True)
     assert MongoMediaTiles(media_database).collection.count_documents({}) == 0
+
+
+def publish_tile(
+    cache: MongoMediaTiles,
+    key: str,
+    generation: str,
+    data: bytes,
+) -> None:
+    info = TileSet(8001, 5000, 1, 4001, 2500)
+    digest = sha256(data).hexdigest()
+    manifest = {
+        "_id": key,
+        "generation": generation,
+        "info": attr.asdict(info),
+        "hashes": dict.fromkeys(expected_images(info), digest),
+    }
+    manifest["fingerprint"] = fingerprint(manifest)
+    cache.collection.insert_one(
+        {"_id": f"{key}:{generation}:1:0:0", "generation": generation, "image": data}
+    )
+    cache.collection.replace_one({"_id": key}, manifest, upsert=True)
+
+
+def test_gallery_cache_rechecks_generation_and_requested_hash(
+    media_database: Database,
+) -> None:
+    cache = MongoMediaTiles(media_database)
+    original = MediaRepresentation(
+        "image/jpeg", 8001, 5000, 40_000_000, MediaChecksum(value="a" * 64)
+    )
+    media = photo_media(media_representations=MediaRepresentations(original))
+    key = cache_key(media)
+    assert key
+    publish_tile(cache, key, "old", b"first")
+    assert cache.tile(media, 1, 0, 0) == b"first"
+    with patch.object(
+        cache.collection, "find_one", wraps=cache.collection.find_one
+    ) as find:
+        assert cache.tile(media, 1, 0, 0) == b"first"
+        assert find.call_count == 2
+        projection = find.call_args_list[0].args[1]
+        assert "hashes" not in projection
+        assert projection["hashes.1:0:0"] == 1
+    publish_tile(cache, key, "new", b"second")
+    assert cache.tile(media, 1, 0, 0) == b"second"
+    cache.collection.update_one({"_id": key}, {"$unset": {"hashes.1:0:0": ""}})
+    assert cache.tile(media, 1, 0, 0) is None
+
+
+def test_manifest_cache_is_bounded(media_database: Database) -> None:
+    cache = MongoMediaTiles(media_database)
+    first = ""
+    for index in range(9):
+        checksum = MediaChecksum(value=f"{index:064x}")
+        original = MediaRepresentation("image/jpeg", 8001, 5000, 1000, checksum)
+        media = photo_media(media_representations=MediaRepresentations(original))
+        key = cache_key(media)
+        assert key
+        first = first or key
+        publish_tile(cache, key, "ready", b"tile")
+        assert cache.tile(media, 1, 0, 0) == b"tile"
+    assert first not in cache._verified
+    assert len(cache._verified) == 8

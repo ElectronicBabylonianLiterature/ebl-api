@@ -1,10 +1,11 @@
 """Content-bound, derived data. Only a completed set is visible to readers."""
 
 import logging
+from collections import OrderedDict
 from collections.abc import Sequence
+from threading import Lock
 
 import attr
-from bson import encode
 from pymongo.collection import Collection
 from pymongo.database import Database
 from pymongo import ReadPreference
@@ -60,7 +61,8 @@ class TileGeneration:
 class MongoMediaTiles(TileReader):
     def __init__(self, database: Database) -> None:
         self._reader = MongoMediaReader(database)
-        self._last_verified: tuple[bytes, TileSet] | None = None
+        self._verified: OrderedDict[str, MongoPinnedTiles] = OrderedDict()
+        self._cache_lock = Lock()
         self.collection = database.get_collection(
             COLLECTION, read_preference=ReadPreference.PRIMARY
         )
@@ -86,23 +88,52 @@ class MongoMediaTiles(TileReader):
     def pin(self, media: Media) -> MongoPinnedTiles:
         key = cache_key(media)
         manifest = self.collection.find_one({"_id": key}) if key else None
-        if not manifest:
+        if not manifest or not (info := verified_info(manifest)):
             raise ValueError("Rebuild verified tiles before annotating this photo.")
-        encoded = encode(manifest)
-        previous = self._last_verified
-        if previous is not None and previous[0] == encoded:
-            return MongoPinnedTiles(self.collection, manifest, previous[1])
-        if not (info := verified_info(manifest)):
-            raise ValueError("Rebuild verified tiles before annotating this photo.")
-        self._last_verified = (encoded, info)
         return MongoPinnedTiles(self.collection, manifest, info)
+
+    def _gallery_tiles(self, media: Media, suffix: str) -> MongoPinnedTiles:
+        key = cache_key(media)
+        if key is None:
+            raise ValueError("Photo does not support native tiles.")
+        with self._cache_lock:
+            cached = self._verified.get(key)
+            if cached:
+                self._verified.move_to_end(key)
+        if cached and self._current(cached, suffix):
+            return cached
+        pinned = self.pin(media)
+        with self._cache_lock:
+            self._verified[key] = pinned
+            self._verified.move_to_end(key)
+            if len(self._verified) > 8:
+                self._verified.popitem(last=False)
+        return pinned
+
+    def _current(self, pinned: MongoPinnedTiles, suffix: str) -> bool:
+        manifest = pinned.manifest
+        hashes = manifest["hashes"]
+        expected = {
+            field: manifest[field]
+            for field in ("_id", "generation", "info", "fingerprint")
+        }
+        projection = {
+            **dict.fromkeys(expected, 1),
+            "hashes.display": 1,
+            f"hashes.{suffix}": 1,
+        }
+        current = self.collection.find_one({"_id": manifest["_id"]}, projection)
+        expected["hashes"] = {
+            name: hashes[name] for name in ("display", suffix) if name in hashes
+        }
+        return current == expected
 
     def _image(self, media: Media, position: tuple[int, ...] = ()) -> bytes | None:
         try:
-            pinned = self.pin(media)
+            suffix = ":".join(map(str, position)) if position else "display"
+            pinned = self._gallery_tiles(media, suffix)
             if position and not pinned.info.contains(*position):
                 return None
-            suffix = ":".join(map(str, position)) if position else "display"
             return pinned.read(suffix)
         except ValueError:
             return None

@@ -55,6 +55,7 @@ from ebl.fragmentarium.application.findspot_map_data_service import (
 from ebl.corpus.web.chapters import ChaptersByFragmentResource
 from ebl.corpus.application.corpus import Corpus, CorpusDependencies
 from ebl.fragmentarium.web.colophons import ColophonResource, ColophonNamesResource
+from ebl.media.application.media_access import legacy_photos_enabled
 from ebl.media.web.bootstrap import create_media_routes
 from ebl.media.web.fragment_media_enricher import FragmentMediaEnricher
 
@@ -66,6 +67,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
     provenance_service = context.provenance_service
     fragmentarium = Fragmentarium(context.fragment_repository)
 
+    photos = context.photo_repository if legacy_photos_enabled() else None
     finder = FragmentFinder(
         context.get_bibliography(),
         context.fragment_repository,
@@ -74,7 +76,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
         context.folio_repository,
         context.thumbnail_repository,
         context.parallel_line_injector,
-        legacy_photo_status=context.media is None,
+        legacy_photo_status=photos is not None and context.media is None,
     )
     updater = context.get_fragment_updater()
     corpus = Corpus(
@@ -91,8 +93,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
     media_service = context.media.service if context.media else None
     media = FragmentMediaEnricher(
         media_service,
-        context.photo_repository.query_if_file_exists,
-        context.media.tiles if context.media else None,
+        photos.query_if_file_exists if photos is not None else None,
     )
     dto_factory = FragmentDtoFactory(context.realia_repository, media)
     fragments = FragmentsResource(
@@ -101,7 +102,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
 
     fragments_retrieve_all = FragmentsRetrieveAllResource(
         context.fragment_repository,
-        context.photo_repository,
+        photos,
         context.realia_repository,
         media,
     )
@@ -194,8 +195,6 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
         ("/fragments/{number}/archaeology", archaeology),
         ("/fragments/{number}/colophon", colophon),
         ("/fragments/{number}/annotations", annotations),
-        ("/fragments/{number}/thumbnail/{resolution}", photo),
-        ("/fragments/{number}/photo", photo),
         ("/fragments/{number}/corpus", chapters),
         ("/genres", genres),
         ("/periods", periods),
@@ -218,5 +217,8 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
 
     for uri, resource in routes:
         api.add_route(uri, resource)
+    if photos is not None:
+        api.add_route("/fragments/{number}/thumbnail/{resolution}", photo)
+        api.add_route("/fragments/{number}/photo", photo)
     if context.media is not None:
         create_media_routes(api, context.fragment_repository, context.media)

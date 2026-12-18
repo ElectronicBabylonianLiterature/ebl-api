@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from tempfile import SpooledTemporaryFile
 from typing import Sequence, cast
 
 from gridfs.errors import CorruptGridFile
@@ -6,7 +7,7 @@ from gridfs.errors import CorruptGridFile
 from ebl.changelog import Changelog
 from ebl.common.domain.scopes import Scope
 from ebl.ebl_ai_client import EblAiClient
-from ebl.errors import ConflictError, DataError
+from ebl.errors import ConflictError
 from ebl.fragmentarium.application.annotation_history import (
     HistoricalReview,
     TextReview,
@@ -27,7 +28,7 @@ from ebl.fragmentarium.application.annotations_repository import (
     AnnotationsRepository,
 )
 from ebl.fragmentarium.application.annotations_schema import AnnotationSchema, response
-from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
+from ebl.fragmentarium.application.crop_stage import CropStage
 from ebl.fragmentarium.domain.annotation import Annotation
 from ebl.media.application.media_errors import StoredRepresentationMissingError
 from ebl.media.application.media_runtime import MediaRuntime
@@ -192,47 +193,23 @@ class AnnotationsService:
                 changed.append(entry)
             rows.append(row)
 
-        crops = self._stage(snapshot, changed)
-        for row in rows:
-            identifier = row["data"]["id"]
-            if identifier in crops:
-                row["croppedSign"] = {"imageId": crops[identifier].image_id}
-            row["croppedSign"] = {**row["croppedSign"], "label": labels[identifier]}
-        document.update(
-            annotations=rows,
-            annotationRevision=snapshot.version + 1,
-            textRevision=snapshot.text_revision,
-        )
-        if evidence:
-            document.update(evidence)
-        require_ready(self.runtime, snapshot.stored)
-        self.repository.publish(
-            snapshot, document, list(crops.values()), self.changelog, user.profile
-        )
-        return response(document)
-
-    def _stage(
-        self, snapshot: AnnotationSnapshot, changed: Sequence[Annotation]
-    ) -> dict[str, CroppedSignImage]:
-        if not changed:
-            return {}
-        try:
-            images = AnnotationImages(self.runtime, self.client).crops(
-                snapshot.stored, changed
+        with SpooledTemporaryFile(max_size=8 * 1024 * 1024) as stream:
+            crops = CropStage(stream, snapshot.stored, snapshot.target.number)
+            crops.prepare(AnnotationImages(self.runtime, self.client), changed, rebuild)
+            for row in rows:
+                identifier = row["data"]["id"]
+                if identifier in crops.ids:
+                    row["croppedSign"] = {"imageId": crops.ids[identifier]}
+                row["croppedSign"] = {**row["croppedSign"], "label": labels[identifier]}
+            document.update(
+                annotations=rows,
+                annotationRevision=snapshot.version + 1,
+                textRevision=snapshot.text_revision,
             )
-        except (StoredRepresentationMissingError, CorruptGridFile) as error:
-            raise ConflictError(
-                "Photo data unavailable. Verify storage before saving."
-            ) from error
-        except ValueError as error:
-            raise DataError(
-                "Check crop sizes and photo integrity or save fewer changes."
-            ) from error
-        if len(images) != len(changed):
-            raise DataError("Incomplete crops. Verify the source and retry.")
-        return {
-            entry.data.id: CroppedSignImage.create(
-                images[index], snapshot.target.number
+            if evidence:
+                document.update(evidence)
+            require_ready(self.runtime, snapshot.stored)
+            self.repository.publish(
+                snapshot, document, crops, self.changelog, user.profile
             )
-            for index, entry in enumerate(changed)
-        }
+            return response(document)

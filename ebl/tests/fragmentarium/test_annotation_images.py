@@ -97,7 +97,7 @@ def test_prediction_recrops_exact_upright_pixels(orientation: int, fmt: str) -> 
 )
 def test_failed_original_never_reaches_detector(issue: str, generate: bool) -> None:
     data = source(9 if issue == "orientation" else 1)
-    changes = {
+    changes: dict[str, dict] = {
         "checksum": {"checksum": checksum()},
         "size": {"width": 600},
         "format": {"mime_type": "image/png"},
@@ -118,6 +118,7 @@ def test_failed_original_never_reaches_detector(issue: str, generate: bool) -> N
             images.crops(stored, [BOX])
     detect.assert_not_called()
     if issue in {"unowned", "limit"}:
+        assert isinstance(images.runtime.store, Mock)
         images.runtime.store.open_representation.assert_not_called()
 
 
@@ -126,6 +127,7 @@ def test_no_work_or_unbounded_work() -> None:
     assert images.crops(stored, []) == ()
     with pytest.raises(ValueError):
         images.crops(stored, [BOX] * 4097)
+    assert isinstance(images.runtime.store, Mock)
     images.runtime.store.open_representation.assert_not_called()
     with (
         patch("subprocess.run", side_effect=TimeoutExpired("test", 20)),
@@ -147,3 +149,12 @@ def test_pixel_and_batch_guards() -> None:
     ]:
         with pytest.raises(ValueError):
             regions((100, 100), [invalid])
+
+
+def test_real_worker_reports_recoverable_batch_limit() -> None:
+    from ebl.fragmentarium.application.annotation_pixels import CropBatchLimit
+
+    images, stored = setup_image(source())
+    full = Annotation.from_prediction(Geometry(0, 0, 100, 100))
+    with pytest.raises(CropBatchLimit):
+        images.crops(stored, [full] * 140)

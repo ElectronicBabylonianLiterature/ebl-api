@@ -11,15 +11,18 @@ import attr
 from PIL import Image, ImageOps
 
 from ebl.media.application.media_tiles import TileSet
+from ebl.media.application.media_runtime import (
+    MAX_TILE_SOURCE_BYTES as MAX_BYTES,
+    MAX_TILE_SOURCE_PIXELS as MAX_PIXELS,
+    MAX_DISPLAY_BYTES as MAX_OVERVIEW_BYTES,
+    MAX_DISPLAY_EDGE,
+)
 from ebl.media.domain import MediaRepresentation
 from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg_structure
 from ebl.media.infrastructure.backfill_jpeg_segments import read_marker, read_payload
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
 
 TILE_SIZE = 512
-MAX_BYTES = 512 * 1024 * 1024
-MAX_PIXELS = 512_000_000
-MAX_OVERVIEW_BYTES = 14 * 1024 * 1024
 TileSink = Callable[[int, int, int, bytes], None]
 
 
@@ -147,7 +150,7 @@ def _overview(raw: IO[bytes], size: tuple[int, int], metadata: _Metadata) -> _Ov
     width, height = size
     with Image.frombytes("RGB", size, raw.read(width * height * 3)) as decoded:
         with _oriented(decoded, metadata.orientation) as view:
-            view.thumbnail((5120, 5120), resampling.LANCZOS)
+            view.thumbnail((MAX_DISPLAY_EDGE, MAX_DISPLAY_EDGE), resampling.LANCZOS)
             with io.BytesIO() as data:
                 view.save(
                     data,

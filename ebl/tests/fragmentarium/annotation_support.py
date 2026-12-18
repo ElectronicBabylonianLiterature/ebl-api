@@ -3,7 +3,6 @@ from io import BytesIO
 from typing import Protocol, cast
 
 import attr
-import falcon
 from falcon import testing
 from PIL import Image
 from pymongo.collection import Collection
@@ -157,11 +156,7 @@ class Editor:
 
 
 def disable_legacy(context, monkeypatch):
-    register = falcon.App.add_route
-
-    def add_route(app, path, *args, **kwargs):
-        if not path.endswith("/photo") and "/thumbnail/{resolution}" not in path:
-            register(app, path, *args, **kwargs)
+    monkeypatch.setenv("LEGACY_PHOTOS_ENABLED", "false")
 
     def deny(*args, **kwargs):
         raise AssertionError("Legacy photo access")
@@ -181,7 +176,6 @@ def disable_legacy(context, monkeypatch):
         return aggregate(collection, pipeline, *args, **kwargs)
 
     monkeypatch.setattr(Collection, "aggregate", guarded_pipeline)
-    monkeypatch.setattr(falcon.App, "add_route", add_route)
     monkeypatch.setattr(Collection, "find", guarded)
     for method in ("query_by_file_name", "query_if_file_exists"):
         monkeypatch.setattr(context.photo_repository, method, deny)

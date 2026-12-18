@@ -23,6 +23,12 @@ class MongoMediaReader(MediaReader):
         self._database = database.with_options(read_preference=ReadPreference.PRIMARY)
         self._collection: Collection = self._database[MEDIA_COLLECTION]
 
+    def blocked_legacy_photos(self, numbers: Sequence[MuseumNumber]) -> set[str]:
+        records = self._database["mediaLegacyBlocks"].find(
+            {"_id": {"$in": [str(number) for number in numbers]}}, {"_id": 1}
+        )
+        return {record["_id"] for record in records}
+
     def _find(self, query: dict) -> Optional[StoredMedia]:
         document = self._collection.find_one({**query, "state": "active"})
         return load_stored(document) if document is not None else None

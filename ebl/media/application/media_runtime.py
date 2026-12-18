@@ -10,6 +10,8 @@ from ebl.media.application.media_tiles import TileReader, TileSet
 from ebl.media.domain import MediaRepresentation, MediaType
 from ebl.media.domain.representations import MAX_RASTER_PIXELS
 
+MAX_TILE_SOURCE_BYTES = 512 * 1024 * 1024
+MAX_TILE_SOURCE_PIXELS = 512_000_000
 MAX_DISPLAY_EDGE = 5120
 MAX_DISPLAY_BYTES = 14 * 1024 * 1024
 MAX_SOURCE_BYTES = 128 * 1024 * 1024
@@ -30,8 +32,8 @@ def bounded_display(
 def _valid_tiles(original: MediaRepresentation, tiles: TileSet) -> bool:
     if (
         original.mime_type != "image/jpeg"
-        or original.file_size > 512 * 1024 * 1024
-        or original.width * original.height > 512_000_000
+        or original.file_size > MAX_TILE_SOURCE_BYTES
+        or original.width * original.height > MAX_TILE_SOURCE_PIXELS
     ):
         return False
     axes = (original.width, original.height)

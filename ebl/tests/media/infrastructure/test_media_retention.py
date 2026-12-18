@@ -5,6 +5,7 @@ import attr
 import pytest
 from pymongo.database import Database
 
+from ebl.common.domain.scopes import Scope
 from ebl.errors import ConflictError
 from ebl.media.application.media_stored import (
     OriginalRepresentationWriteRequest,
@@ -132,3 +133,25 @@ def test_stale_writer_cannot_publish_retired_handle(
     with pytest.raises(ConflictError, match="retired"):
         mongo_media_repository.create(stored)
     assert mongo_media_repository.find_stored_by_id(media_id()) is None
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_legacy_blocks_persist_in_mongo(
+    mongo_media_repository: MongoMediaRepository,
+    delete: bool,
+) -> None:
+
+    repo = mongo_media_repository
+    photo = attr.evolve(photo_media(), authorized_scopes=(Scope.READ_ARNAUD_MEDIA,))
+    repo.create(stored_media(photo))
+    numbers = [MuseumNumber.of("K.1"), MuseumNumber.of("K.2")]
+    assert not repo.blocked_legacy_photos(numbers)
+    if delete:
+        removed = repo.delete(photo.id)
+        assert removed
+        assert repo.blocked_legacy_photos(numbers) == {"K.1"}
+        repo.finish_delete(removed)
+    else:
+        shifted = attr.evolve(photo, associations=(association(fragment_id="K.2"),))
+        repo.replace(stored_media(shifted))
+    assert repo.blocked_legacy_photos(numbers) == {"K.1"}

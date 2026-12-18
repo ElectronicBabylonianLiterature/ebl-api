@@ -10,13 +10,15 @@ from PIL import Image, ImageOps
 
 from ebl.fragmentarium.application.annotation_limits import limit_resources
 from ebl.fragmentarium.application.annotation_pixels import (
-    Box,
+    BATCH_LIMIT_EXIT,
+    CropBatchLimit,
     MAX_DETECTION_SIDE,
     MAX_OUTPUT_BYTES,
-    Size,
     positions,
     regions,
 )
+from ebl.fragmentarium.domain.annotation_geometry import Box, Size
+from ebl.media.domain.representations import MAX_RASTER_PIXELS
 
 FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 
@@ -26,7 +28,7 @@ def decode(path: Path, mime: str, size: Size, *, canonical: bool) -> Image.Image
     with Image.open(path, formats=formats) as source:
         if (
             source.size != size
-            or source.width * source.height > 40_000_000
+            or source.width * source.height > MAX_RASTER_PIXELS
             or max(size) > 65535
             or getattr(source, "n_frames", 1) != 1
         ):
@@ -79,7 +81,7 @@ def write_crops(path: Path, frame: NativeFrame | Image.Image, geometry: list) ->
             crop.save(output, "PNG", compress_level=2)
         total += output.stat().st_size
         if total > MAX_OUTPUT_BYTES:
-            raise ValueError("Crop output exceeds the batch limit")
+            raise CropBatchLimit("Crop output exceeds the batch limit")
 
 
 def run(path: Path, job: dict) -> None:
@@ -100,4 +102,7 @@ def run(path: Path, job: dict) -> None:
 if __name__ == "__main__":
     limit_resources(memory_mib=768, cpu_seconds=12, file_bytes=MAX_OUTPUT_BYTES)
     warnings.simplefilter("error", Image.DecompressionBombWarning)
-    run(Path(sys.argv[1]), json.load(sys.stdin))
+    try:
+        run(Path(sys.argv[1]), json.load(sys.stdin))
+    except CropBatchLimit:
+        raise SystemExit(BATCH_LIMIT_EXIT) from None

@@ -1,5 +1,10 @@
-from typing import Optional, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from itertools import islice
+from typing import Optional
 
+import attr
+
+from ebl.errors import DataError
 from ebl.fragmentarium.application.annotation_target import AnnotationTarget
 from ebl.fragmentarium.application.annotations_repository import (
     AnnotationsRepository,
@@ -15,6 +20,30 @@ from ebl.media.application.media_runtime import MediaRuntime
 from ebl.users.domain.user import User
 
 BATCH_SIZE = 32
+IMAGE_BATCH = 4
+PAGE_SIZE = 64
+MAX_IMAGE_BYTES = 16 * 1024 * 1024
+
+
+def representatives(groups: Iterable[SignMatch]) -> Iterator[SignMatch]:
+    """Prefer a readable centroid. Keep one fallback per script and cluster."""
+    emitted: set[tuple[str, str]] = set()
+    fallback: dict[tuple[str, str], SignMatch] = {}
+    for group in groups:
+        cluster = group.annotations[0].pca_clustering
+        if not cluster:
+            yield group
+            continue
+        key = (str(group.script), cluster.cluster_id)
+        if key in emitted:
+            continue
+        if cluster.is_centroid:
+            emitted.add(key)
+            fallback.pop(key, None)
+            yield group
+        else:
+            fallback.setdefault(key, group)
+    yield from fallback.values()
 
 
 class CroppedAnnotationService:
@@ -62,56 +91,95 @@ class CroppedAnnotationService:
         include_unclustered: bool = False,
         cluster_id: Optional[str] = None,
         script_filter: Optional[str] = None,
-    ) -> Sequence[dict]:
+        offset: int | None = None,
+    ) -> list[dict] | dict:
         runtime = self._runtime
         if not runtime:
-            return []
-        annotations = self._annotations_repository.find_by_sign(
-            sign, centroids_only, include_unclustered, cluster_id, script_filter
+            return [] if offset is None else {"items": [], "nextOffset": None}
+        overview = centroids_only and include_unclustered
+        matches = self._annotations_repository.find_by_sign(
+            sign,
+            centroids_only and not overview,
+            include_unclustered and not overview,
+            cluster_id,
+            script_filter,
         )
-        results = []
-        for offset in range(0, len(annotations), BATCH_SIZE):
-            stop = offset + BATCH_SIZE
-            batch = annotations[offset:stop]
-            results.extend(self._batch(batch, user, runtime))
+        visible = self._visible(matches, user, runtime)
+        candidates = representatives(self._available(visible)) if overview else visible
+        start = offset or 0
+        page = list(islice(candidates, start, start + PAGE_SIZE + 1))
+        results: list[dict] = []
+        size = 0
+        resume = start + PAGE_SIZE if len(page) > PAGE_SIZE else None
+        for index, row in self._rows(page[:PAGE_SIZE], user, runtime):
+            size += len(row["image"])
+            if size > MAX_IMAGE_BYTES:
+                if not results:
+                    raise DataError("Sign image exceeds the response limit.")
+                resume = start + index
+                break
+            results.append(row)
+        if offset is not None:
+            return {"items": results, "nextOffset": resume}
+        if resume is not None:
+            raise DataError(
+                "Too many sign images. Request pages starting with offset=0."
+            )
         return results
 
+    def _visible(
+        self, matches: Iterable[SignMatch], user: User, runtime: MediaRuntime
+    ) -> Iterator[SignMatch]:
+        iterator = iter(matches)
+        while groups := list(islice(iterator, BATCH_SIZE)):
+            visible = self._annotations_repository.visible_signs(groups, user, runtime)
+            for group in groups:
+                if group.target not in visible:
+                    continue
+                for entry in group.annotations:
+                    if (
+                        entry.data.type == AnnotationValueType.HAS_SIGN
+                        and entry.cropped_sign
+                    ):
+                        yield attr.evolve(group, annotations=(entry,))
+
     @staticmethod
-    def _requests(
-        groups: Sequence[SignMatch], visible: dict[AnnotationTarget, dict]
-    ) -> dict[AnnotationTarget, set[str]]:
+    def _requests(groups: Sequence[SignMatch]) -> dict[AnnotationTarget, set[str]]:
         requests: dict[AnnotationTarget, set[str]] = {}
         for group in groups:
-            if group.target not in visible:
-                continue
-            for entry in group.annotations:
-                crop = entry.cropped_sign
-                if entry.data.type == AnnotationValueType.HAS_SIGN and crop:
-                    requests.setdefault(group.target, set()).add(crop.image_id)
+            crop = group.annotations[0].cropped_sign
+            if crop:
+                requests.setdefault(group.target, set()).add(crop.image_id)
         return requests
 
-    def _batch(
-        self, groups: Sequence[SignMatch], user: User, runtime: MediaRuntime
-    ) -> list[dict]:
-        visible = self._annotations_repository.visible_signs(groups, user, runtime)
-        requests = self._requests(groups, visible)
-        if not requests:
-            return []
-        images = self._cropped_sign_image_repository.query_batch(requests)
-        selected = [group for group in groups if group.target in images]
-        current = self._annotations_repository.visible_signs(selected, user, runtime)
-        result = []
-        for group in selected:
-            if group.target not in current:
-                continue
-            for entry in group.annotations:
+    def _available(self, visible: Iterator[SignMatch]) -> Iterator[SignMatch]:
+        while groups := list(islice(visible, 128)):
+            available = self._cropped_sign_image_repository.available(
+                self._requests(groups)
+            )
+            for group in groups:
+                crop = group.annotations[0].cropped_sign
+                if crop and (group.target, crop.image_id) in available:
+                    yield group
+
+    def _rows(
+        self, page: Sequence[SignMatch], user: User, runtime: MediaRuntime
+    ) -> Iterator[tuple[int, dict]]:
+        for start in range(0, len(page), IMAGE_BATCH):
+            stop = start + IMAGE_BATCH
+            groups = page[start:stop]
+            requests = self._requests(groups)
+            images = self._cropped_sign_image_repository.query_batch(requests)
+            current = self._annotations_repository.visible_signs(groups, user, runtime)
+            for index, group in enumerate(groups, start):
+                entry = group.annotations[0]
                 crop = entry.cropped_sign
-                if crop and entry.data.type == AnnotationValueType.HAS_SIGN:
-                    image = images[group.target].get(crop.image_id)
+                if crop and group.target in current:
+                    image = images.get(group.target, {}).get(crop.image_id)
                     if image is not None:
-                        result.append(
+                        yield (
+                            index,
                             self._build_response(
                                 group, entry, image, crop.label, current[group.target]
-                            )
+                            ),
                         )
-        return result

@@ -338,10 +338,11 @@ updates to work with latest version of the API.
 
 [frag-parser]: https://github.com/ElectronicBabylonianLiterature/fragmentarium-parser
 
-`pull-db.sh` script can be used to pull a database from an another MongoDB
-instance to
-your development MongoDB. It will use `mongodump` and `mongorestore` to get
-all data except `changelog` collection, and `photos` and `folios` buckets.
+Use `pull-db.sh` to copy a database to a development MongoDB instance.
+It excludes the changelog, selected derived collections, tiles, legacy
+photo and folio buckets, owned media binaries and native sign crops by
+default. See [media exclusions](#legacy-transition-and-retirement) before
+copying private data.
 
 To make the use less tedious the scripts reads defaults from the following
 environment varaiables:
@@ -663,6 +664,30 @@ Use empty image and annotation directories for each export. A successful
 run writes a separate manifest with the media and annotation revisions.
 Keep incomplete runs isolated and use fresh directories after any failure.
 
+Regeneration and historical binding stage large sets in batches before
+one revision-checked transaction. Reserve private temporary space for the
+encoded crops and allow enough transaction capacity for the whole set.
+A failed batch leaves the previous revision intact. Interactive saves still
+limit changed boxes to 32 million pixels in total and 2.5 million per crop.
+
+#### Paging sign images
+
+For the sign overview and cluster endpoints, add `offset=0` and follow
+`nextOffset` until it is null. Each page contains `items` and `nextOffset`.
+Pages contain up to 64 candidates and 16 MiB of base64 image data. Offsets
+count visible candidates. Restart from zero after edits or access changes.
+Without an offset, small results remain arrays. Larger requests fail with
+instructions to use paging. The overview with `centroids_only=true` and
+`include_unclustered=true` prefers a readable centroid, otherwise it
+returns a visible member without changing its `isCentroid` flag.
+
+#### Institutional uploads
+
+Use the matching [data preparation uploader](https://github.com/ElectronicBabylonianLiterature/ebl-api-data-preparation/pull/20)
+with this backend checkout. Displays must be linked to the checksum of
+the stored original. Include uploads completed with an older staged
+display in the migration inventory below.
+
 #### Prepare owned photographs before enabling Tag Signs
 
 1. Rehearse on an isolated replica set with a recoverable snapshot of the
@@ -742,7 +767,7 @@ Keep incomplete runs isolated and use fresh directories after any failure.
    regenerates all crops, and publishes the audited binding atomically.
    Verify the result and changelog before resuming editing. Keep the old
    crops and archive. On failure or an uncertain result re-read first.
-   Sets exceeding the service's count or pixel budget require separate review.
+   Sets exceeding the box count or individual crop limit require separate review.
    An archived empty set may be verified with a count of zero under the same
    evidence requirements. This allows other photographs to be annotated.
 
@@ -843,3 +868,32 @@ CSL-JSON schema is based on
 [citation-style-language/schema](https://github.com/citation-style-language/schema)
 Copyright (c) 2007-2018 Citation Style Language and contributors.
 Licensed under MIT License.
+
+### Legacy transition and retirement
+
+During transition keep `MEDIA_API_ENABLED=true`. The legacy switch
+`LEGACY_PHOTOS_ENABLED` defaults to `true`. A readable legacy photograph
+can remain available alongside a new display. Active photo restrictions
+apply to both archived routes. Detaching, replacing the original content
+of or deleting a restricted photo records a durable per-fragment deny in
+`mediaLegacyBlocks` in the same transaction. The old filename alone cannot
+prove which photo it represents. Do not clear the block or discard this
+collection during backup or recovery. Provision read access for the API
+and write access for media writers. Before enabling fallback, review
+historically detached and deleted protected photos, which cannot be inferred
+from current associations. Keep fallback off if provenance is uncertain.
+
+After migration, set `LEGACY_PHOTOS_ENABLED=false` and restart the API before
+denying legacy bucket access. Verify fragment details, search, bulk export,
+and the gallery. Photo and thumbnail legacy routes now return 404. The
+interesting-fragment sample uses active, public PHOTO associations.
+Keep legacy routes disabled if rolling back the media API with restricted
+photos. A build predating this switch requires an independent proxy or
+storage block.
+
+Development database pulls omit owned GridFS files and chunks, native
+sign crops, legacy photo and folio buckets and tile data. Use a fresh
+private dump folder and an isolated target. Existing local files and
+collections remain in place. Set `PULL_DB_INCLUDE_MEDIA=true` only for
+authorized copies that need the owned media bucket and sign crops.
+Legacy photos, folios and tile data stay excluded even with this option.

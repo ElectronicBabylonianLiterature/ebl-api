@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Optional, Sequence
+from typing import Iterable, Optional, Sequence
 
 import attr
 
@@ -80,7 +80,7 @@ class AnnotationsRepository(ABC):
         include_unclustered: bool = False,
         cluster_id: Optional[str] = None,
         script_filter: Optional[str] = None,
-    ) -> Sequence[SignMatch]:
+    ) -> Iterable[SignMatch]:
         raise NotImplementedError
 
     @abstractmethod
@@ -102,7 +102,7 @@ class AnnotationsRepository(ABC):
         self,
         snapshot: AnnotationSnapshot,
         document: dict,
-        crops: Sequence[CroppedSignImage],
+        crops: Iterable[CroppedSignImage],
         changelog: Changelog,
         profile: dict,
     ) -> None:

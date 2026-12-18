@@ -88,3 +88,11 @@ def test_retrieve_all_preserves_absent_legacy_thumbnail(
     assert "thumbnailPath" not in document
     assert "legacyHasPhoto" not in document
     assert document["mediaSummary"]["count"] == 1
+
+
+def test_migrated_display_keeps_public_legacy_fallback(
+    media_client: testing.TestClient, create_media: Callable[..., StoredMedia]
+) -> None:
+    create_media()
+    assert body(get(media_client, "/fragments/K.1"))["hasPhoto"]
+    assert get(media_client, "/fragments/K.1/photo").status_code == 200

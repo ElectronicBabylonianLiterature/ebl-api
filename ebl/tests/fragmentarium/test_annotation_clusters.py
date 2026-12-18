@@ -63,7 +63,7 @@ def test_find_by_sign_with_centroids_only(
 
     insert_bound(database, AnnotationsWithScriptSchema(many=True).dump(annotations))
 
-    results = annotations_repository.find_by_sign(sign_query, centroids_only=True)
+    results = list(annotations_repository.find_by_sign(sign_query, centroids_only=True))
 
     assert len(results) >= 1
     for result in results:
@@ -131,10 +131,12 @@ def test_find_by_sign_with_centroids_only_and_include_unclustered(
 
     insert_bound(database, AnnotationsWithScriptSchema(many=True).dump(annotations))
 
-    results = annotations_repository.find_by_sign(
-        sign_query,
-        centroids_only=True,
-        include_unclustered=True,
+    results = list(
+        annotations_repository.find_by_sign(
+            sign_query,
+            centroids_only=True,
+            include_unclustered=True,
+        )
     )
 
     returned_annotations = [
@@ -229,10 +231,12 @@ def test_find_by_sign_with_cluster_id_and_script_filter(
         ),
     )
 
-    results = annotations_repository.find_by_sign(
-        sign_query,
-        cluster_id=target_cluster_id,
-        script_filter=scripts[0].period.long_name,
+    results = list(
+        annotations_repository.find_by_sign(
+            sign_query,
+            cluster_id=target_cluster_id,
+            script_filter=scripts[0].period.long_name,
+        )
     )
 
     assert len(results) >= 1
