@@ -15,6 +15,7 @@ from ebl.media.infrastructure.photo_tiles import BuiltTiles, TileSink
 from ebl.media.infrastructure.tile_integrity import fingerprint
 from ebl.media.infrastructure.tile_preparation import ensure_uploaded_photo_tiles
 from ebl.media.infrastructure.tile_publication import TilePublication
+from ebl.tests.media.infrastructure.persistence_helpers import image_bytes
 from ebl.tests.media.factories import checksum, photo_media, stored_media
 
 
@@ -38,7 +39,7 @@ def build(
     for x in range(16):
         for y in range(10):
             emit(1, x, y, b"native")
-    return BuiltTiles(TileSet(8001, 5000, 1, 4001, 2500), b"preview")
+    return BuiltTiles(TileSet(8001, 5000, 1, 4001, 2500), image_bytes("JPEG"))
 
 
 def test_small_upload_does_not_open_storage(media_database: Database) -> None:
@@ -60,7 +61,7 @@ def test_retry_verifies_all_tiles_and_preserves_a_damaged_generation(
         result = ensure_uploaded_photo_tiles(media_database, uploaded)
         assert result.startswith("published 160 tiles")
         assert cache.tile(uploaded.media, 1, 15, 9) == b"native"
-        assert cache.overview(uploaded.media) == b"preview"
+        assert cache.overview(uploaded.media) == image_bytes("JPEG")
         assert (
             ensure_uploaded_photo_tiles(media_database, uploaded) == "already published"
         )
@@ -106,9 +107,9 @@ def test_failed_build_withdraws_only_pending_tiles(
         if failure == "decode":
             raise ValueError("decode failure")
         if failure == "dimensions":
-            return BuiltTiles(TileSet(400, 400, 1, 200, 200), b"overview")
+            return BuiltTiles(TileSet(400, 400, 1, 200, 200), image_bytes("JPEG"))
         media_database["media"].update_one({}, {"$set": {"caption": "revised"}})
-        return BuiltTiles(TileSet(8001, 5000, 1, 4001, 2500), b"overview")
+        return BuiltTiles(TileSet(8001, 5000, 1, 4001, 2500), image_bytes("JPEG"))
 
     with patch.object(worker, "GridFsMediaRepresentationStore"):
         with (
@@ -124,10 +125,9 @@ def test_failed_build_withdraws_only_pending_tiles(
                 encode.assert_not_called()
             else:
                 ensure_uploaded_photo_tiles(media_database, uploaded)
-                assert (
-                    MongoMediaTiles(media_database).overview(uploaded.media)
-                    == b"preview"
-                )
+                assert MongoMediaTiles(media_database).overview(
+                    uploaded.media
+                ) == image_bytes("JPEG")
 
 
 @pytest.mark.parametrize("automatic", [False, True])

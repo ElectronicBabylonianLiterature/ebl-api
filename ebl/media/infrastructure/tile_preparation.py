@@ -12,7 +12,7 @@ from ebl.media.infrastructure.grid_fs_media_representation_store import (
     GridFsMediaRepresentationStore,
 )
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
-from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles, cache_key
+from ebl.media.infrastructure.mongo_media_tiles import cache_key
 from ebl.media.infrastructure.photo_tiles import BuiltTiles, build_tiles
 from ebl.media.infrastructure.tile_publication import TilePublication
 
@@ -47,6 +47,8 @@ def _build(
         built = build_tiles(opened.content, publication.handle.representation, emit)
     if not valid_tiles(publication.handle.representation, built.info):
         raise ValueError("Generated tiles do not match the original frame")
+    if apply:
+        publication.prepare_thumbnail(built.overview)
     return built, (
         f"{'published' if apply else 'dry run'} {count} tiles and "
         f"{built.info.display_width}x{built.info.display_height} display, "
@@ -60,11 +62,11 @@ def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> 
     if stored is None:
         raise ValueError("Missing or inactive media")
     publication = _publication(database, stored)
-    if publication.already_published():
-        return "already published"
     store = GridFsMediaRepresentationStore(database)
     if not store.is_owned(publication.handle):
         raise ValueError("Migrate the original to owned storage before tiling.")
+    if publication.already_published():
+        return publication.repair_thumbnail(stored.media, apply=apply)
     try:
         built, result = _build(publication, store, apply=apply)
         if apply:
@@ -97,11 +99,9 @@ def ensure_uploaded_photo_tiles(database: Database, stored: StoredMedia) -> str:
                 "Tile generation in progress or incomplete. Retry after the worker "
                 "finishes or review with scripts.build_media_tiles."
             )
-        pinned = MongoMediaTiles(database).pin(stored.media)
-        if pinned.manifest != publication.previous:
-            raise ValueError("Published tile set changed during verification")
+        result = publication.repair_thumbnail(stored.media, apply=True)
         require_current()
-        return "already published"
+        return result
 
     try:
         built, result = _build(publication, store, apply=True)

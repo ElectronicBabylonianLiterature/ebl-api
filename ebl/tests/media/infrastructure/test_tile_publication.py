@@ -13,6 +13,7 @@ from ebl.media.infrastructure.photo_tiles import BuiltTiles, TileSink
 from ebl.media.infrastructure.tile_integrity import expected_images
 from ebl.media.infrastructure.tile_preparation import prepare
 from ebl.media.infrastructure.tile_publication import TilePublication, reconcile
+from ebl.tests.media.infrastructure.persistence_helpers import image_bytes
 from ebl.tests.media.factories import checksum, photo_media, stored_media
 
 INFO = TileSet(9000, 5000, 2, 4500, 2500)
@@ -42,7 +43,7 @@ def build(
             divisor, x, y = map(int, suffix.split(":"))
             tile = b"coarse" if divisor == 2 else b"edge" if x else b"left"
             emit(divisor, x, y, tile)
-    return BuiltTiles(INFO, b"overview")
+    return BuiltTiles(INFO, image_bytes("JPEG"))
 
 
 def apply(database: Database, stored: StoredMedia) -> str:
@@ -66,9 +67,9 @@ def test_rebuild_incomplete_set_and_skip_only_complete_retry(
     cache.collection.delete_one({"image": b"coarse"})
     assert apply(media_database, active).startswith("published 225 tiles")
     assert cache.tile(active.media, 2, 0, 0) == b"coarse"
-    cache.collection.delete_one({"image": b"overview"})
+    cache.collection.delete_one({"image": image_bytes("JPEG")})
     assert apply(media_database, active).startswith("published 225 tiles")
-    assert cache.overview(active.media) == b"overview"
+    assert cache.overview(active.media) == image_bytes("JPEG")
     assert cache.collection.count_documents({}) == 227
 
 
@@ -140,3 +141,38 @@ def test_old_workers_cannot_replace_or_abort_a_completed_publication(
         old.publish(INFO, b"display")
     old.abort()
     assert MongoMediaTiles(media_database).tile(active.media, 1, 0, 0) == b"left"
+
+
+def test_thumbnail_repair_is_bound_to_the_verified_generation(
+    media_database: Database, active: StoredMedia
+) -> None:
+    cache = MongoMediaTiles(media_database)
+    apply(media_database, active)
+    key = cache_key(active.media)
+    assert key
+    pinned = cache.pin(active.media)
+    assert "small" not in pinned.manifest
+    original = cache.thumbnail(active.media)
+    assert original
+    assert cache.thumbnail_sizes([active.media]) == {str(active.media.id): (8, 6)}
+    manifest = cache.collection.find_one({"_id": key})
+    assert manifest
+    with patch(
+        "ebl.media.infrastructure.tile_preparation.GridFsMediaRepresentationStore"
+    ):
+        for invalid in (
+            None,
+            [{"image": b"bad"}],
+            {**manifest["small"], "width": 9},
+            {**manifest["small"], "image": b"bad"},
+        ):
+            cache.collection.update_one({"_id": key}, {"$set": {"small": invalid}})
+            assert cache.thumbnail(active.media) is None
+            if not isinstance(invalid, dict):
+                assert cache.thumbnail_sizes([active.media]) == {}
+            pinned.verify_current()
+            assert prepare(media_database, active.media.id).startswith("dry run")
+            assert cache.thumbnail(active.media) is None
+            assert apply(media_database, active) == "published small thumbnail"
+            assert cache.thumbnail(active.media) == original
+            assert cache.collection.find_one({"_id": key}) == manifest

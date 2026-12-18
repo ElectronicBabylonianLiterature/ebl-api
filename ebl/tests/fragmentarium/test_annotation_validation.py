@@ -46,9 +46,18 @@ def test_paths_match_editor_token_semantics(atf, kind, value, path):
 def test_standalone_controls(kind, value):
     entry = box()
     entry["data"].update(type=kind, value=value, path=[])
-    assert validate_annotations(parse_annotations([entry]), parse_atf_lark("")) == {
-        "one": ""
-    }
+    other = box("two")
+    other["data"].update(type=kind, value=value, path=[])
+    assert validate_annotations(
+        parse_annotations([entry, other]), parse_atf_lark("")
+    ) == {"one": "", "two": ""}
+
+
+def test_reading_paths_are_unique_even_with_different_box_ids():
+    with pytest.raises(DataError, match="only be linked once"):
+        validate_annotations(
+            parse_annotations([box(), box("two", x=50)]), parse_atf_lark("1. ku")
+        )
 
 
 @pytest.mark.parametrize(

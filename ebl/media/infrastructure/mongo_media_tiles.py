@@ -14,9 +14,16 @@ from pymongo.errors import PyMongoError
 from ebl.media.application.media_runtime import valid_tiles
 from ebl.media.application.media_storage_identity import StoredRepresentationHandle
 from ebl.media.application.media_tiles import TileReader, TileSet
-from ebl.media.domain import Media, MediaId, MediaRepresentation, MediaType
+from ebl.media.domain import (
+    Media,
+    MediaId,
+    MediaRepresentation,
+    MediaType,
+    ThumbnailSize,
+)
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
+from ebl.media.infrastructure.tile_thumbnail import dimensions, verified_thumbnail
 from ebl.media.infrastructure.tile_integrity import MongoPinnedTiles, verified_info
 
 COLLECTION = "mediaTiles"
@@ -68,6 +75,46 @@ class MongoMediaTiles(TileReader):
             COLLECTION, read_preference=ReadPreference.PRIMARY
         )
 
+    def thumbnail_sizes(self, items: Sequence[Media]) -> dict[str, tuple[int, int]]:
+        keys = {
+            key: str(item.id)
+            for item in items
+            if (key := cache_key(item))
+            and not any(
+                size is ThumbnailSize.SMALL
+                for size, _ in item.representations.thumbnails
+            )
+        }
+        if not keys:
+            return {}
+        query = {
+            "_id": {"$in": list(keys)},
+            "info": {"$exists": True},
+            "small.image": {"$type": "binData"},
+        }
+        projection = {"small.width": 1, "small.height": 1}
+        sizes = {}
+        try:
+            for doc in self.collection.find(query, projection):
+                if size := dimensions(doc):
+                    sizes[keys[doc["_id"]]] = size
+        except PyMongoError:
+            LOGGER.warning("Tile thumbnail listing unavailable", exc_info=True)
+        return sizes
+
+    def thumbnail(self, media: Media) -> bytes | None:
+        key = cache_key(media)
+        if not key:
+            return None
+        try:
+            doc = self.collection.find_one(
+                {"_id": key, "info": {"$exists": True}}, {"small": 1, "generation": 1}
+            )
+            return verified_thumbnail(doc) if doc else None
+        except PyMongoError:
+            LOGGER.warning("Tile thumbnail unavailable", exc_info=True)
+            return None
+
     def available(self, items: Sequence[Media]) -> dict[str, TileSet]:
         try:
             return self.published(items)
@@ -82,7 +129,7 @@ class MongoMediaTiles(TileReader):
         if not keys:
             return {}
         docs = self.collection.find(
-            {"_id": {"$in": list(keys)}, "info": {"$exists": True}}
+            {"_id": {"$in": list(keys)}, "info": {"$exists": True}}, {"small": 0}
         )
         result: dict[str, TileSet] = {}
         for doc in docs:
@@ -93,7 +140,7 @@ class MongoMediaTiles(TileReader):
 
     def pin(self, media: Media) -> MongoPinnedTiles:
         key = cache_key(media)
-        manifest = self.collection.find_one({"_id": key}) if key else None
+        manifest = self.collection.find_one({"_id": key}, {"small": 0}) if key else None
         if not manifest or not (
             info := verified_info(manifest, media.representations.original)
         ):

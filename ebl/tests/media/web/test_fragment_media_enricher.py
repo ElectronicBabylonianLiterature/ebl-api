@@ -7,6 +7,7 @@ from ebl.tests.media.factories import (
     association,
     copy_media,
     photo_media,
+    representations,
     stored_media_sequence,
 )
 from ebl.tests.media.in_memory_media import (
@@ -65,7 +66,10 @@ def test_new_photo_keeps_legacy_fields_absent() -> None:
 
 
 def test_original_only_nonprimary_media_remains_discoverable() -> None:
-    media = photo_media(associations=(association(is_primary=False),))
+    media = photo_media(
+        associations=(association(is_primary=False),),
+        media_representations=representations(thumbnails=()),
+    )
     result = enricher(media).enrich(DOCUMENT, NUMBER)
     assert result["mediaSummary"] == {"count": 1, "types": ["PHOTO"]}
     assert "hasPhoto" not in result

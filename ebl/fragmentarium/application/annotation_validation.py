@@ -115,6 +115,7 @@ def validate_annotations(
     document = cast(dict, TextSchema().dump(text))
     lines = [line for line in document["lines"] if line["type"] != "NoteLine"]
     result = {}
+    linked_paths: set[tuple[int, ...]] = set()
     readings: set[ReadingLabel] = set()
     for entry in entries:
         data, g = entry.data, entry.geometry
@@ -134,6 +135,11 @@ def validate_annotations(
                 "Annotation must be a positive rectangle inside the photograph."
             )
         result[data.id] = _label(data, lines, labels, readings)
+        if data.path:
+            path = tuple(data.path)
+            if path in linked_paths:
+                raise DataError("A reading can only be linked once per photograph.")
+            linked_paths.add(path)
     if readings and verify_readings:
         verify_readings(readings)
     return result

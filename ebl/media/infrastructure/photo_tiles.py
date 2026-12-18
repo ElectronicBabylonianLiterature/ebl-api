@@ -30,6 +30,10 @@ class UnsupportedTileSourceError(ValueError):
     """The original can be archived but cannot be tiled without modification."""
 
 
+class InvalidTileProfileError(UnsupportedTileSourceError):
+    """The embedded ICC segments do not form a complete profile."""
+
+
 @attr.s(auto_attribs=True, frozen=True)
 class BuiltTiles:
     info: TileSet
@@ -61,11 +65,18 @@ def _metadata(content: BinaryIO, size: int) -> _Metadata:
             exif.load(data)
             orientation = int(exif.get(274, 1))
         if marker == 0xE2 and data.startswith(b"ICC_PROFILE\0"):
-            if len(data) < 14 or data[12] in chunks or (chunks and count != data[13]):
-                raise ValueError("Invalid ICC profile")
+            if (
+                len(data) <= 14
+                or not 1 <= data[12] <= data[13]
+                or data[12] in chunks
+                or (chunks and count != data[13])
+            ):
+                raise InvalidTileProfileError("Invalid ICC profile")
             count = data[13]
             chunks[data[12]] = data[14:]
-    if orientation not in range(1, 9) or set(chunks) != set(range(1, count + 1)):
+    if len(chunks) != count:
+        raise InvalidTileProfileError("Incomplete ICC profile")
+    if orientation not in range(1, 9):
         raise ValueError("Inconsistent JPEG metadata")
     if sum(map(len, chunks.values())) > 1024 * 1024:
         raise UnsupportedTileSourceError("JPEG tile ICC profile exceeds 1 MiB")

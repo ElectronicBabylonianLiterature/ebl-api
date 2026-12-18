@@ -1,12 +1,14 @@
 """Optional precomputed detail images. Never decode originals on the request path."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence, Set
 from hashlib import sha256
 
 import attr
 
 from ebl.media.domain import Media
+
+TilePosition = tuple[int, int]
 
 
 def revision_for(media: Media) -> str:
@@ -44,6 +46,18 @@ class PinnedTiles(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def native_sizes(self, positions: Set[TilePosition]) -> Iterator[int]:
+        """Return encoded lengths without transferring the native PNGs."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def native_tiles(
+        self, positions: Set[TilePosition]
+    ) -> Iterator[tuple[TilePosition, bytes]]:
+        """Yield each requested position and its verified PNG exactly once."""
+        raise NotImplementedError
+
+    @abstractmethod
     def overview(self) -> bytes:
         raise NotImplementedError
 
@@ -70,3 +84,10 @@ class TileReader(ABC):
     def tile(self, media: Media, divisor: int, x: int, y: int) -> bytes | None:
         """Return the requested PNG, or None for absent or out-of-range tiles."""
         raise NotImplementedError
+
+    def thumbnail_sizes(self, items: Sequence[Media]) -> Mapping[str, tuple[int, int]]:
+        """Sizes of published small JPEGs for photos without a stored thumbnail."""
+        return {}
+
+    def thumbnail(self, media: Media) -> bytes | None:
+        return None

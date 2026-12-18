@@ -21,6 +21,7 @@ from ebl.media.domain import MediaRepresentation, MediaRepresentations
 from ebl.media.infrastructure.media_documents import stored_document
 from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles, cache_key
 from ebl.media.infrastructure.photo_tiles import build_tiles
+from ebl.media.infrastructure.tile_integrity import MongoPinnedTiles
 from ebl.media.infrastructure.tile_publication import TilePublication
 from ebl.tests.media.factories import checksum, photo_media, stored_media
 from ebl.transliteration.domain.museum_number import MuseumNumber
@@ -129,6 +130,49 @@ def test_native_seam_partial_edge_and_overview_projection(media_database) -> Non
     ):
         images.generate(NUMBER, stored)
 
+    pinned = MongoMediaTiles(media_database).pin(stored.media)
+    expected_bytes = sum(len(pinned.native(x, 0)) for x in (0, 1))
+    with (
+        patch.object(
+            EblAiClient,
+            "_request_generate_annotations",
+            return_value=[BoundingBoxPrediction(x, 0, 5, 5, 0.9) for x in (0, 10, 200)],
+        ),
+        patch.object(MongoPinnedTiles, "native_tiles", side_effect=AssertionError),
+        patch.object(MongoPinnedTiles, "native", side_effect=AssertionError),
+    ):
+        limit = "ebl.fragmentarium.application.annotation_pixels.MAX_TILE_BYTES"
+        with patch(limit, expected_bytes):
+            predictions = images.generate(NUMBER, stored).annotations
+            assert len(predictions) == 3  # First two share a tile.
+        with (
+            patch(limit, expected_bytes - 1),
+            pytest.raises(DataError, match="byte limit"),
+        ):
+            images.generate(NUMBER, stored)
+    with (
+        patch(limit, expected_bytes - 1),
+        pytest.raises(ValueError, match="byte limit"),
+    ):
+        images.crops(stored, predictions)
+
+    original_sizes = MongoPinnedTiles.native_sizes
+
+    def replace_after_sizes(reader, positions):
+        yield from original_sizes(reader, positions)
+        publication.collection.delete_one({"_id": publication.version.key})
+
+    with (
+        patch.object(
+            EblAiClient,
+            "_request_generate_annotations",
+            return_value=[BoundingBoxPrediction(0, 0, 5, 5, 0.9)],
+        ),
+        patch.object(MongoPinnedTiles, "native_sizes", replace_after_sizes),
+        pytest.raises(ConflictError, match="changed"),
+    ):
+        images.generate(NUMBER, stored)
+
 
 @pytest.mark.parametrize(
     "failure",
@@ -175,17 +219,14 @@ def test_failed_native_publication_rejects_operation(
         collection.update_one({"_id": key}, {"$unset": {"hashes.1:15:9": ""}})
     box = Annotation.from_prediction(Geometry(1, 1, 1, 1))
     if failure == "stale":
-        from ebl.media.infrastructure.tile_integrity import MongoPinnedTiles
+        native = MongoPinnedTiles.native_tiles
 
-        native = MongoPinnedTiles.native
-
-        def replace(pinned, x, y):
-            content = native(pinned, x, y)
+        def replace(pinned, positions):
+            yield from native(pinned, positions)
             collection.update_one({"_id": key}, {"$set": {"generation": "new"}})
-            return content
 
         with (
-            patch.object(MongoPinnedTiles, "native", replace),
+            patch.object(MongoPinnedTiles, "native_tiles", replace),
             pytest.raises(ConflictError, match="changed"),
         ):
             images.crops(stored, [box])

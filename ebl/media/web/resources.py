@@ -138,6 +138,17 @@ class MediaResource:
                 and not self._runtime.annotation_ready(stored, None)
             ):
                 raise MediaRepresentationNotFoundError(identifier, representation)
+        if (
+            representation == "thumbnail"
+            and size == ThumbnailSize.SMALL.value
+            and not stored.representations.thumbnail(ThumbnailSize.SMALL)
+            and self._runtime.tiles
+        ):
+            thumbnail = self._runtime.tiles.thumbnail(stored.media)
+            if thumbnail:
+                resp.content_type = "image/jpeg"
+                resp.data = thumbnail
+                return
         handle = _representation_handle(stored, representation, size)
         self._serve(resp, identifier, handle, representation, revision_bound)
 

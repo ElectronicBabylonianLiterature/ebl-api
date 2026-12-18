@@ -141,9 +141,19 @@ def test_random(client, fragmentarium):
     assert "Cache-Control" not in result.headers
 
 
-def test_interesting(client, fragmentarium):
+def test_interesting(client, fragmentarium, database, monkeypatch):
+    monkeypatch.setenv("LEGACY_PHOTOS_ENABLED", "false")
     fragment = InterestingFragmentFactory.build(number=MuseumNumber("K", "1"))
     fragmentarium.create(fragment)
+    assert client.simulate_get("/fragments", params={"interesting": True}).json == []
+    database["media"].insert_one(
+        {
+            "state": "active",
+            "type": "PHOTO",
+            "associations": [{"fragmentId": str(fragment.number)}],
+            "authorizedScopes": [],
+        }
+    )
 
     result = client.simulate_get("/fragments", params={"interesting": True})
 

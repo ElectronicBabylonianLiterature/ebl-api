@@ -80,7 +80,17 @@ def test_media_summary_without_primary_keeps_legacy_thumbnail_path() -> None:
 
     result = dump((photo,))
 
-    assert mapped(result["mediaSummary"]) == {"count": 1, "types": ["PHOTO"]}
+    assert mapped(result["mediaSummary"]) == {
+        "count": 1,
+        "types": ["PHOTO"],
+        "thumbnailMediaId": DEFAULT_MEDIA_ID,
+        "thumbnail": {
+            "url": f"/media/{DEFAULT_MEDIA_ID}/thumbnail/small?fragment=K.1",
+            "mimeType": "image/jpeg",
+            "width": 240,
+            "height": 180,
+        },
+    }
     assert result["hasPhoto"] is True
     assert result["thumbnailPath"] == LEGACY_THUMBNAIL_PATH
 
@@ -148,3 +158,17 @@ def test_media_summary_selects_first_primary_photo_by_sort_order() -> None:
     assert media_summary["count"] == 2
     assert mapped(media_summary["primary"])["id"] == DEFAULT_MEDIA_ID
     assert result["thumbnailPath"] == LEGACY_THUMBNAIL_PATH
+
+
+def test_secondary_thumbnail_does_not_replace_a_curated_primary() -> None:
+    primary = photo_media(media_representations=representations(thumbnails=()))
+    other = photo_media(
+        media_id_=SECOND_PHOTO_MEDIA_ID,
+        associations=(association(sort_order=1, is_primary=False),),
+    )
+    summary = mapped(dump((other, primary))["mediaSummary"])
+    assert summary["primary"] == {"id": DEFAULT_MEDIA_ID, "type": "PHOTO"}
+    assert summary["thumbnailMediaId"] == SECOND_PHOTO_MEDIA_ID
+    assert mapped(summary["thumbnail"])["url"] == (
+        f"/media/{SECOND_PHOTO_MEDIA_ID}/thumbnail/small?fragment=K.1"
+    )

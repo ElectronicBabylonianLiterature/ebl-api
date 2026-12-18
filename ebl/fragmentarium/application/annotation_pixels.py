@@ -26,6 +26,7 @@ MAX_BOXES = 4096
 MAX_CROP_PIXELS = 2_500_000
 MAX_BATCH_PIXELS = 32_000_000
 MAX_TILE_PIXELS = 160_000_000
+MAX_TILE_BYTES = 256 * 1024 * 1024
 MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 MAX_DETECTION_SIDE = 2560
 
@@ -74,3 +75,9 @@ def required_tiles(boxes: Sequence[Box], step: int) -> set[Size]:
         if len(required) * step * step > MAX_TILE_PIXELS:
             raise CropBatchLimit("Too many native photo tiles. Save fewer changes.")
     return required
+
+
+def checked_tile_bytes(total: int, length: int) -> int:
+    if length > 3 * 1024 * 1024 or total + length > MAX_TILE_BYTES:
+        raise CropBatchLimit("Native tiles exceed the byte limit. Save fewer changes.")
+    return total + length

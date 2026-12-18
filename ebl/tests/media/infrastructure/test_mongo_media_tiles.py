@@ -17,6 +17,7 @@ from ebl.media.infrastructure.tile_integrity import (
     fingerprint,
     verified_info,
 )
+from ebl.tests.media.infrastructure.persistence_helpers import image_bytes
 from ebl.tests.media.factories import copy_media, photo_media, stored_media
 from ebl.media.infrastructure.tile_preparation import prepare
 
@@ -130,7 +131,7 @@ def test_late_publication_is_removed_after_deletion(media_database: Database) ->
         ),
         patch(
             "ebl.media.infrastructure.tile_preparation.build_tiles",
-            return_value=BuiltTiles(info, b"overview"),
+            return_value=BuiltTiles(info, image_bytes("JPEG")),
         ),
         pytest.raises(ValueError, match="Original changed"),
     ):

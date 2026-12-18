@@ -7,7 +7,8 @@ from pymongo.database import Database
 
 from ebl.media.application.media_stored import StoredMedia
 from ebl.media.application.media_tiles import TileSet
-from ebl.media.domain import MediaId, MediaRepresentation
+from ebl.media.domain import Media, MediaId, MediaRepresentation, ThumbnailSize
+from ebl.media.infrastructure.tile_thumbnail import small_thumbnail, verified_thumbnail
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
 from ebl.media.infrastructure.tile_integrity import (
     expected_images,
@@ -41,12 +42,43 @@ def complete(
 
 class TilePublication:
     def __init__(self, database: Database, stored: StoredMedia, key: str) -> None:
-        self.collection = MongoMediaTiles(database).collection
+        self.tiles = MongoMediaTiles(database)
+        self.collection = self.tiles.collection
         self.reader = MongoMediaReader(database)
         self.handle = stored.representations.original
         self.version = TileGeneration(key, uuid4().hex)
         self.previous = self.collection.find_one({"_id": key})
         self.hashes: dict[str, str] = {}
+        self.needs_thumbnail = (
+            stored.representations.thumbnail(ThumbnailSize.SMALL) is None
+        )
+        self.thumbnail: dict | None = None
+
+    def prepare_thumbnail(self, overview: bytes) -> None:
+        if self.needs_thumbnail:
+            self.thumbnail = small_thumbnail(
+                self.version.key, str(self.version.generation), overview
+            )
+
+    def repair_thumbnail(self, media: Media, *, apply: bool) -> str:
+        pinned = self.tiles.pin(media)
+        if not self.previous or pinned.manifest != {
+            k: v for k, v in self.previous.items() if k != "small"
+        }:
+            raise ValueError("Published tile set changed during verification")
+        if not self.needs_thumbnail or verified_thumbnail(self.previous):
+            return "already published"
+        identity = {k: pinned.manifest[k] for k in ("_id", "generation", "fingerprint")}
+        small = small_thumbnail(
+            identity["_id"], identity["generation"], pinned.overview()
+        )
+        if not apply:
+            return "dry run: add small thumbnail"
+        self.verify_current()
+        result = self.collection.update_one(identity, {"$set": {"small": small}})
+        if not result.matched_count:
+            raise ValueError("Tile publication superseded")
+        return "published small thumbnail"
 
     def already_published(self) -> bool:
         return self.previous is not None and complete(
@@ -92,6 +124,8 @@ class TilePublication:
         details = attr.asdict(info)
         identity = {"_id": self.version.key, "generation": self.version.generation}
         fields: dict = {"info": details, "hashes": self.hashes}
+        if self.thumbnail:
+            fields["small"] = self.thumbnail
         fields["fingerprint"] = fingerprint({**identity, **fields})
         if not complete(
             self.collection, {**identity, **fields}, self.handle.representation

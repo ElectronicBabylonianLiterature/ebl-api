@@ -1,13 +1,14 @@
-from typing import Callable, Optional, Sequence, cast
+from typing import Callable, Mapping, Optional, Sequence, cast
 
 from ebl.media.application.media_access import (
     legacy_photo_allowed,
     legacy_photos_enabled,
     readable_media,
 )
-from ebl.media.application.media_schemas import FragmentMediaSummaryDtoSchema
+from ebl.media.application.media_schemas import MediaSummaryDtoSchema
 from ebl.media.application.media_service import MediaService
-from ebl.media.application.media_summary_dtos import FragmentMediaSummaryDto
+from ebl.media.application.media_summary_dtos import MediaSummaryDto
+from ebl.media.application.media_tiles import TileReader
 from ebl.media.domain import Media
 from ebl.transliteration.application.museum_number_schema import MuseumNumberSchema
 from ebl.transliteration.domain.museum_number import MuseumNumber
@@ -19,7 +20,9 @@ class FragmentMediaEnricher:
         self,
         service: Optional[MediaService] = None,
         legacy_exists: Callable[[str], bool] | None = None,
+        tiles: TileReader | None = None,
     ) -> None:
+        self._tiles = tiles
         self._legacy_exists = legacy_exists
         self._service = service
 
@@ -31,7 +34,22 @@ class FragmentMediaEnricher:
         media = self._service.list_fragment_media(number)
         blocked = self._blocked([number])
         return self._with_media(
-            document, number, media, user, blocked, self._legacy_exists
+            document,
+            number,
+            media,
+            user,
+            blocked,
+            self._sizes(media, user),
+            self._legacy_exists,
+        )
+
+    def _sizes(
+        self, items: Sequence[Media], user: Optional[User]
+    ) -> Mapping[str, tuple[int, int]]:
+        return (
+            self._tiles.thumbnail_sizes(readable_media(user, items))
+            if self._tiles
+            else {}
         )
 
     def _blocked(self, numbers: Sequence[MuseumNumber]) -> set[str]:
@@ -50,6 +68,9 @@ class FragmentMediaEnricher:
         ]
         media_by_fragment = self._service.find_media_by_fragments(numbers)
         blocked = self._blocked(numbers)
+        sizes = self._sizes(
+            [item for group in media_by_fragment.values() for item in group], user
+        )
         return [
             self._with_media(
                 document,
@@ -57,6 +78,7 @@ class FragmentMediaEnricher:
                 media_by_fragment[numbers[index]],
                 user,
                 blocked,
+                sizes,
             )
             for index, document in enumerate(documents)
         ]
@@ -68,16 +90,11 @@ class FragmentMediaEnricher:
         media: Sequence[Media],
         user: Optional[User],
         blocked: set[str],
+        sizes: Mapping[str, tuple[int, int]],
         legacy_exists: Callable[[str], bool] | None = None,
     ) -> dict:
-        summary = FragmentMediaSummaryDto.of(number, readable_media(user, media))
-        result = {
-            **document,
-            **cast(
-                dict,
-                FragmentMediaSummaryDtoSchema(only=("media_summary",)).dump(summary),
-            ),
-        }
+        summary = MediaSummaryDto.of(number, readable_media(user, media), sizes)
+        result = {**document, "mediaSummary": MediaSummaryDtoSchema().dump(summary)}
         if str(number) in blocked or not legacy_photo_allowed(user, media):
             result.pop("thumbnailPath", None)
             if "hasPhoto" in result:

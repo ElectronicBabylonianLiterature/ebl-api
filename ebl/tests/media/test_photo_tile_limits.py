@@ -92,6 +92,10 @@ def _icc(chunk: bytes) -> bytes:
     "segments",
     [
         _icc(b"\x01"),
+        _icc(b"\x01\x01"),
+        _icc(b"\x00\x01a"),
+        _icc(b"\x02\x01a"),
+        _icc(b"\x01\x02a"),
         _icc(b"\x01\x01a") * 2,
         _icc(b"\x01\x02a") + _icc(b"\x02\x03b"),
     ],
@@ -99,14 +103,21 @@ def _icc(chunk: bytes) -> bytes:
 def test_reject_incomplete_or_conflicting_icc_metadata(segments: bytes) -> None:
     content = _jpeg()
     malformed = content[:2] + segments + content[2:]
-    _reject(malformed, _representation(malformed), "Invalid ICC profile")
+    source = io.BytesIO(malformed)
+    with pytest.raises(photo_tiles.InvalidTileProfileError):
+        photo_tiles.verify_tile_profile(source, len(malformed))
+    assert source.tell() == 0
+    emit = Mock()
+    with pytest.raises(photo_tiles.InvalidTileProfileError):
+        photo_tiles.build_tiles(source, _representation(malformed), emit)
+    emit.assert_not_called()
 
 
 def test_oversized_profile_and_invalid_orientation_fail_before_decode() -> None:
     with Image.new("RGB", (2, 2)) as image, io.BytesIO() as data:
         image.save(data, "JPEG", icc_profile=b"x" * (1024 * 1024 + 1))
         content = data.getvalue()
-    _reject(content, _representation(content, 2, 2), "oversized ICC")
+    _reject(content, _representation(content, 2, 2), "ICC profile exceeds 1 MiB")
     invalid = _jpeg(orientation=9)
     _reject(invalid, _representation(invalid), "invalid-exif-orientation")
 

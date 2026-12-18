@@ -85,6 +85,8 @@ class MediaSummaryDtoSchema(OmitEmptyMixin, Schema):
     count = fields.Integer(required=True)
     types = fields.List(NameEnumField(MediaType), required=True)
     primary = fields.Nested(MediaSummaryPrimaryDtoSchema)
+    thumbnail_media_id = fields.String(data_key="thumbnailMediaId")
+    thumbnail = fields.Nested(MediaRepresentationDtoSchema)
 
 
 class FragmentMediaSummaryDtoSchema(OmitEmptyMixin, Schema):

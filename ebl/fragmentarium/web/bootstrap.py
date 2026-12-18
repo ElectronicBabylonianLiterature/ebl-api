@@ -94,6 +94,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
     media = FragmentMediaEnricher(
         media_service,
         photos.query_if_file_exists if photos is not None else None,
+        context.media.tiles if context.media else None,
     )
     dto_factory = FragmentDtoFactory(context.realia_repository, media)
     fragments = FragmentsResource(

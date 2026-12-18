@@ -24,6 +24,7 @@ from ebl.fragmentarium.application.annotation_pixels import (
     MAX_BOXES,
     MAX_OUTPUT_BYTES,
     OUTPUT_LIMIT_EXIT,
+    checked_tile_bytes,
     regions,
     required_tiles,
 )
@@ -44,7 +45,6 @@ from ebl.media.application.media_runtime import (
 )
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
-MAX_TILE_BYTES = 256 * 1024 * 1024
 IMAGE_TIMEOUT = 20
 _SLOTS = BoundedSemaphore(2)
 
@@ -55,11 +55,8 @@ def _tiles(path: Path, pinned: PinnedTiles, geometry: Sequence[GeometryValues]) 
     step = info.tile_size
     required = required_tiles(regions(size, geometry), step)
     total = 0
-    for x, y in required:
-        png = pinned.native(x, y)
-        total += len(png)
-        if len(png) > 3 * 1024 * 1024 or total > MAX_TILE_BYTES:
-            raise CropBatchLimit("Native tiles exceed the byte limit.")
+    for (x, y), png in pinned.native_tiles(required):
+        total = checked_tile_bytes(total, len(png))
         (path / f"{x}-{y}").write_bytes(png)
     return {"width": info.width, "height": info.height, "tileSize": step}
 
@@ -204,7 +201,6 @@ class AnnotationImages:
             # The detector has its own concurrency limit. Free the raster slot
             # and temporary files before waiting for a network response.
             annotations = self.client.generate_annotations(number, png)
-            _verify_current(pinned)
         except EblAiApiError as error:
             raise DataError(
                 "Sign detection failed. Retry or annotate manually."
@@ -218,7 +214,12 @@ class AnnotationImages:
                 size, [attr.astuple(a.geometry) for a in annotations.annotations]
             )
             if pinned:
-                required_tiles(boxes, pinned.info.tile_size)
+                required = required_tiles(boxes, pinned.info.tile_size)
+                total = 0
+                with pymongo.timeout(IMAGE_TIMEOUT):
+                    for length in pinned.native_sizes(required):
+                        total = checked_tile_bytes(total, length)
+                _verify_current(pinned)
         except ValueError as error:
             raise DataError(f"Cannot use these predictions. {error}") from error
         return annotations

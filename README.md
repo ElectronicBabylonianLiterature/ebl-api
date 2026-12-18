@@ -709,10 +709,21 @@ tiles for eligible JPEGs above 40 MP. Grant the uploader access to
 Each worker can require three bytes per pixel of decoder scratch space
 plus the source file. Use `--photo-workers 1` to limit parallel work.
 Native tile sources are limited to 512 million pixels and 512 MiB.
-An embedded ICC profile larger than 1 MiB requires operator review.
+A malformed ICC profile or one larger than 1 MiB requires operator review.
+The worker distinguishes invalid ICC segments (`InvalidTileProfileError`)
+from oversized profiles so neither causes indefinite automatic retries.
 The uploader reports originals beyond these limits as `unsupported`.
 Retrying the same source cannot enable zoom. Tile sets whose dimensions
 disagree with the original stay hidden until explicit repair.
+
+For photos without a stored small thumbnail, tile preparation generates
+a JPEG with a maximum edge of 240 pixels from the upright overview.
+On an existing publication, a verified upload retry or a targeted
+`scripts.build_media_tiles` run with `--apply` can restore a missing or
+corrupt thumbnail without replacing the native tiles. Review the dry run
+first. Search rows preserve the selected primary. If it has no small
+thumbnail, the API can return `mediaSummary.thumbnailMediaId` and
+`mediaSummary.thumbnail` for the first readable photo with a small preview.
 
 A pending tile result preserves the upload and allows a verified retry
 using the same receipt. Automatic retries verify published generations
