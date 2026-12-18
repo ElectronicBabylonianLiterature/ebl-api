@@ -2,10 +2,16 @@ from unittest.mock import Mock
 
 import falcon
 import pytest
+from marshmallow import ValidationError
 
+from ebl.errors import DataError
+from ebl.transliteration.application.reading_lexicon import compile_readings
 from ebl.transliteration.application.signs_visitor import SignsVisitor
 from ebl.transliteration.application.transliteration_query_factory import (
     TransliterationQueryFactory,
+    MAX_QUERY_BYTES,
+    MAX_QUERY_STEPS,
+    MAX_QUERY_LINES,
 )
 from ebl.transliteration.domain.atf import Joiner
 from ebl.transliteration.domain.atf_parsers.lark_parser import parse_line
@@ -106,3 +112,73 @@ def test_duplicate_transliteration_is_rejected(client, route):
         route, query_string="transliteration=ma&transliteration=ti&paginationIndex=0"
     )
     assert response.status == falcon.HTTP_UNPROCESSABLE_ENTITY
+
+
+@pytest.mark.parametrize("route", ["/fragments/query", "/corpus/query", "/textsearch"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        "*" * (MAX_QUERY_STEPS + 1),
+        "?\n" * (MAX_QUERY_LINES + 1),
+        "a" * (MAX_QUERY_BYTES + 1),
+    ],
+)
+def test_over_budget_transliteration_is_rejected(
+    client, route: str, query: str
+) -> None:
+    response = client.simulate_get(
+        route, params={"transliteration": query, "paginationIndex": "0"}
+    )
+    assert response.status == falcon.HTTP_UNPROCESSABLE_ENTITY
+
+
+def test_query_budget_boundaries(compiler) -> None:
+    assert len(compiler.create("?" * MAX_QUERY_STEPS).lines[0]) == MAX_QUERY_STEPS
+    assert len(compiler.create("*\n" * MAX_QUERY_LINES).lines) == MAX_QUERY_LINES
+    assert compiler.create("?".ljust(MAX_QUERY_BYTES)).match("A") == [(0, 0)]
+
+
+@pytest.mark.parametrize(
+    "text", ["ma " * (MAX_QUERY_STEPS + 1), "ma" + "?*" * MAX_QUERY_STEPS]
+)
+def test_unambiguous_excess_steps_rejected_before_lookup(text: str) -> None:
+    repository = Mock()
+    factory = TransliterationQueryFactory(repository, use_lexicon=True)
+    with pytest.raises(DataError, match="search steps"):
+        factory.create(text)
+    assert not repository.mock_calls
+
+
+def test_compiled_choices_budget(compiler) -> None:
+    with pytest.raises(DataError, match="search steps"):
+        compiler.create("[ma|ti] " * 26)
+
+
+def test_invalid_lexicon_batch_falls_back_to_parser() -> None:
+    repository = Mock()
+    repository.find_many.side_effect = ValidationError("bad value")
+    assert compile_readings(repository, "ma") == {}
+    repository.find_many.assert_called_once()
+
+
+def test_unindexed_value_does_not_override_requested_subscript() -> None:
+    repository = Mock()
+    repository.find_many.return_value = [
+        Sign(SignName("TI"), values=(Value("ma"), Value("ti", 1)))
+    ]
+    assert set(compile_readings(repository, "ma ti")) == {"ti"}
+
+
+def test_invalid_subscript_skips_lexicon() -> None:
+    repository = Mock()
+    assert compile_readings(repository, "ma\u2081") == {}
+    repository.find_many.assert_not_called()
+
+
+def test_empty_and_invalid_input_skip_lookup() -> None:
+    repository = Mock()
+    factory = TransliterationQueryFactory(repository, use_lexicon=True)
+    assert factory.create_empty().is_empty()
+    with pytest.raises(DataError, match="single string"):
+        factory.create(Mock())
+    assert not repository.mock_calls

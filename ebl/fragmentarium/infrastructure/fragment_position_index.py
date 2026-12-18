@@ -12,8 +12,6 @@ from ebl.transliteration.domain.transliteration_query import LinePattern
 
 
 def _sort_component(value: object) -> tuple:
-    # Legacy period keys include empty strings and decimal digits. MongoDB
-    # sorts strings after all numbers, with numericOrdering inside strings.
     if value is None:
         return (0,)
     if (
@@ -54,8 +52,6 @@ def build_fragment_index(source: Collection, keys: list | None = None) -> Positi
         pipeline.append({"$sort": {"scriptKey": 1, "_sortKey": 1, "identity": 1}})
     else:
         pipeline.insert(0, {"$match": {"_id": {"$in": keys}}})
-    # Patch reads need exact IDs and the ordinary _id index. Display
-    # collation would both conflate museum numbers and force a scan.
     collation = QUERY_COLLATION if keys is None else Collation("simple")
     previous: tuple | None = None
     for doc in source.aggregate(pipeline, collation=collation, allowDiskUse=True):
@@ -65,15 +61,11 @@ def build_fragment_index(source: Collection, keys: list | None = None) -> Positi
             i for i, kind in enumerate(doc.get("types") or []) if kind == "TextLine"
         ]
         index.keys.append(doc["_id"])
-        # MongoDB orders null before numbers, and compares the field name
-        # of the escaped identity object bytewise even under display collation.
         order = (
             _sort_component(doc.get("scriptKey")),
             _sort_component(doc.get("_sortKey")),
             next(iter(doc["identity"])),
         )
-        # A patch is an unordered exact-ID read. Only a full build uses
-        # MongoDB's numeric display collation as an independent order check.
         if keys is None and previous is not None and order <= previous:
             raise ValueError("Fragment order disagrees with MongoDB")
         previous = order
@@ -88,8 +80,6 @@ def build_fragment_index(source: Collection, keys: list | None = None) -> Positi
 def fragment_page(
     index: PositionIndex, lines: tuple[LinePattern, ...], query: dict
 ) -> dict:
-    # The pipeline counts all starts, but omits a document when none of
-    # its sign lines can be mapped to text. Mapped rows form a prefix.
     starts = [
         (order, part, document, rows)
         for order, part, document, rows in index.matching_documents(lines)
@@ -97,7 +87,8 @@ def fragment_page(
     ]
     offset = query.get("offset", 0)
     starts.sort(key=lambda hit: hit[0])
-    page = starts[offset : offset + query["limit"]]
+    end = offset + query["limit"]
+    page = starts[offset:end]
     return {
         "items": [
             {

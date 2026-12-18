@@ -1,6 +1,7 @@
 from typing import List, Dict
 from ebl.common.query.query_result import LemmaQueryType
 from ebl.common.query.util import drop_duplicates, flatten_field
+from ebl.corpus.infrastructure.corpus_lemma_lines import rejoin_lemma_lines
 from ebl.corpus.infrastructure.corpus_phrase_matcher import phrase_matches_variant
 
 
@@ -16,10 +17,8 @@ class CorpusLemmaMatcher:
         self.pattern = pattern
         self.query_type = query_type
 
-    def build_pipeline(self, count_matches_per_item=True) -> List[Dict]:
+    def build_pipeline(self, count_matches_per_item: bool = True) -> List[Dict]:
         if len(self.pattern) == 1 and self.query_type == LemmaQueryType.AND:
-            # A single term needs no chapter-level vocabulary union. Matching
-            # a variant directly also avoids multiplying it by manuscript count.
             return [
                 {"$match": self._create_chapter_prefilter()},
                 {
@@ -45,7 +44,7 @@ class CorpusLemmaMatcher:
                         ]
                     }
                 },
-                *self._rejoin_lines(count_matches_per_item),
+                *rejoin_lemma_lines(count_matches_per_item),
             ]
         _dispatcher = {
             LemmaQueryType.AND: self._and,
@@ -54,46 +53,6 @@ class CorpusLemmaMatcher:
             LemmaQueryType.PHRASE: self._phrase,
         }
         return _dispatcher[self.query_type](count_matches_per_item)
-
-    def _rejoin_lines(self, count_matches_per_item=True) -> List[Dict]:
-        return [
-            {
-                "$group": {
-                    "_id": {
-                        "stage": "$stage",
-                        "name": "$name",
-                        "textId": "$textId",
-                        "lineIndex": "$lineIndex",
-                        "variantIndex": "$variantIndex",
-                    },
-                }
-            },
-            {"$replaceRoot": {"newRoot": "$_id"}},
-            {"$sort": {"lineIndex": 1, "variantIndex": 1}},
-            {
-                "$group": {
-                    "_id": {
-                        "stage": "$stage",
-                        "name": "$name",
-                        "textId": "$textId",
-                    },
-                    "lines": {"$push": "$lineIndex"},
-                    "variants": {"$push": "$variantIndex"},
-                    **({"matchCount": {"$sum": 1}} if count_matches_per_item else {}),
-                }
-            },
-            {
-                "$project": {
-                    "_id": False,
-                    "stage": "$_id.stage",
-                    "name": "$_id.name",
-                    "textId": "$_id.textId",
-                    "lines": True,
-                    "variants": True,
-                    **({"matchCount": True} if count_matches_per_item else {}),
-                }
-            },
-        ]
 
     def _join_vocabulary(self) -> List[dict]:
         return [
@@ -185,7 +144,7 @@ class CorpusLemmaMatcher:
         self,
         chapter_query: Dict,
         line_query: Dict,
-        count_matches_per_item=True,
+        count_matches_per_item: bool = True,
     ) -> List[Dict]:
         return [
             {"$match": self._create_chapter_prefilter()},
@@ -204,7 +163,7 @@ class CorpusLemmaMatcher:
             *self._unwind_variants(),
             *self._unwind_manuscripts(),
             {"$match": line_query},
-            *self._rejoin_lines(count_matches_per_item),
+            *rejoin_lemma_lines(count_matches_per_item),
         ]
 
     @property
@@ -229,21 +188,21 @@ class CorpusLemmaMatcher:
             {path: lemma} for lemma in self.pattern for path in self._flat_lemma_paths
         ]
 
-    def _and(self, count_matches_per_item=True) -> List[Dict]:
+    def _and(self, count_matches_per_item: bool = True) -> List[Dict]:
         return self._create_match_pipeline(
             {"fullVocabulary": {"$all": self.pattern}},
             {"$or": self._lemma_path_combinations()},
             count_matches_per_item,
         )
 
-    def _or(self, count_matches_per_item=True) -> List[Dict]:
+    def _or(self, count_matches_per_item: bool = True) -> List[Dict]:
         return self._create_match_pipeline(
             {"$or": [{"fullVocabulary": lemma} for lemma in self.pattern]},
             {"$or": self._lemma_path_combinations()},
             count_matches_per_item,
         )
 
-    def _line(self, count_matches_per_item=True) -> List[Dict]:
+    def _line(self, count_matches_per_item: bool = True) -> List[Dict]:
         return self._create_match_pipeline(
             {"fullVocabulary": {"$all": self.pattern}},
             {
@@ -264,5 +223,5 @@ class CorpusLemmaMatcher:
             *self._unwind_lines(),
             {"$unwind": {"path": "$variants", "includeArrayIndex": "variantIndex"}},
             {"$match": {"$expr": phrase_matches_variant(self.pattern)}},
-            *self._rejoin_lines(count_matches_per_item),
+            *rejoin_lemma_lines(count_matches_per_item),
         ]

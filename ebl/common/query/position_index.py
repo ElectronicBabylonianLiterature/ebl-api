@@ -29,8 +29,6 @@ class PositionIndex:
         self.documents: list[dict] = []
         self.keys: list[object] = []
         self.order: dict[object, tuple] = {}
-        # A missing replacement suppresses a deleted or no-longer-visible
-        # document in the immutable base. Never renumber posting lists.
         self._changes: dict[object, Optional["PositionIndex"]] = {}
         self.locations: list = []
         self._postings: dict[str, dict[int, int]] = defaultdict(dict)
@@ -83,7 +81,6 @@ class PositionIndex:
             elif op == "any":
                 at = (at & valid) << 1
             elif op == "plus":
-                # All positions after the lowest reachable bit are possible.
                 at = ((-(at & -at)) & valid) << 1
             else:
                 at = (at & self._postings.get(text, {}).get(row, 0)) << 1
@@ -92,9 +89,6 @@ class PositionIndex:
     def _anchor(
         self, lines: Sequence[LinePattern]
     ) -> tuple[int, Sequence[int] | dict[int, int]]:
-        # Within a choice, each branch must supply a literal. Its rarest
-        # literal is enough for the union. A wildcard-only branch forbids
-        # narrowing by that choice. Verify the complete program afterwards.
         best = len(self.locations)
         shift = 0
         selected: list[dict[int, int]] = []
@@ -181,8 +175,6 @@ class PositionIndex:
                 changes[key] = patch
             elif key in self.order:
                 changes[key] = None
-        # Count all retained rows in partially superseded patches as well
-        # as tombstones. Compact via a fresh build when the budget is spent.
         retained = {part for part in changes.values() if part is not None}
         limit = min(256, max(16, len(self.documents) // 4))
         if (

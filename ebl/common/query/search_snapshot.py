@@ -52,9 +52,6 @@ class SearchSnapshot:
         if not hello.get("isWritablePrimary") or not hello.get("setName"):
             return None
         identity = hello["topologyVersion"]["processId"], hello["electionId"]
-        # Wait for the write observed at entry, even if unrelated collections
-        # keep advancing the replica's latest timestamp. Never chase a moving
-        # target or consult a stream before that write is majority visible.
         target = hello["lastWrite"]["opTime"]["ts"]
         deadline = monotonic() + MAJORITY_WAIT_SECONDS
         while hello["lastWrite"]["majorityOpTime"]["ts"] < target:
@@ -71,9 +68,6 @@ class SearchSnapshot:
         return identity
 
     def _validate(self, index: PositionIndex) -> PositionIndex | None:
-        # Coalesce events by ID and read the final majority-visible state.
-        # Never publish an insert directly from a change event: the document
-        # may already have been deleted, restricted or reinserted.
         changes, indexed_fields = self._changes, self._indexed_fields
         if changes is None or self._identity is None:
             return None
@@ -124,7 +118,6 @@ class SearchSnapshot:
             if updated is None:
                 return None
             index = updated
-            # Recheck the stream after fetching the changed rows.
         return None
 
     def _discard(self) -> None:
@@ -141,7 +134,6 @@ class SearchSnapshot:
                 return
             source = self._source.with_options(read_concern=ReadConcern("majority"))
             self._changes = source.watch(max_await_time_ms=1)
-            # Include writes immediately before the stream opened in our scan.
             if self._primary() != self._identity:
                 return
             index = self._build(source)
@@ -162,9 +154,6 @@ class SearchSnapshot:
                     self._discard()
 
     def _check_exclusively(self, index: PositionIndex) -> PositionIndex | None:
-        # Called with the state lock held. Let other readers register while
-        # one thread owns the cursor. Only share a check that began after
-        # the caller arrived, even when another check has since started.
         self._checking = True
         self._lock.release()
         try:

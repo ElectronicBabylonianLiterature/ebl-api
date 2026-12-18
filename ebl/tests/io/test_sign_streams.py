@@ -97,7 +97,9 @@ def test_chapter_repair_uses_manuscript_lines_colophon_and_unplaced_lines(
         signs=("OLD",),
     )
     source = database.chapters
-    source.insert_one({**ChapterSchema().dump(chapter), "_cacheRevision": "old"})
+    document = ChapterSchema().dump(chapter)
+    assert isinstance(document, dict)
+    source.insert_one({**document, "_cacheRevision": "old"})
     before = source.find_one()
     assert list(maintain(database, "chapters"))[-1]["stale"] == 1
     assert source.find_one() == before

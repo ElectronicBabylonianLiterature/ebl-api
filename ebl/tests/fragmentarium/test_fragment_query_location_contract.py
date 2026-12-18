@@ -178,8 +178,6 @@ def test_malformed_marker_does_not_fail_other_search_results(
         item["museumNumber"]["number"]: item["matchingLinePreview"]
         for item in payload["items"]
     }
-    # Even a null marker keeps its slot. Both text lines are searchable,
-    # but a damaged marker makes the location context unreliable.
     assert previews["1"]["totalMatchingLines"] == 2
     assert [line["index"] for line in previews["1"]["lines"]] == [1, 3]
     for line in previews["1"]["lines"]:

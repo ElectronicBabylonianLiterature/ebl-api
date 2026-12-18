@@ -169,7 +169,6 @@ def test_majority_check_waits_for_observed_write_only(monkeypatch):
     assert snapshot._primary() == ("server", 1)
     source.database.command.side_effect = [hello(20, 19), hello(21, 20, election=2)]
     assert snapshot._primary() is None
-    # Stop waiting when replication lags beyond the production request budget.
     clock.side_effect = [0, 0.1]
     source.database.command.side_effect = [hello(20, 19)]
     assert snapshot._primary() is None

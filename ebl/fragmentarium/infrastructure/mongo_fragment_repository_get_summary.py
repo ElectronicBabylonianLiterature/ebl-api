@@ -91,10 +91,10 @@ class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
                             **(
                                 {
                                     "sourceRevision": source_revision(
-                                        "lemmas" in items[0]["sourceRevision"]
+                                        items[0]["sourceRevision"]
                                     )
                                 }
-                                if any("sourceRevision" in item for item in items)
+                                if items and "sourceRevision" in items[0]
                                 else {}
                             ),
                             "text.lines": preview_lines_projection(items),

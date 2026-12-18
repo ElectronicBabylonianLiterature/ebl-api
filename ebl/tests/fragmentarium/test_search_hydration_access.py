@@ -61,10 +61,18 @@ def test_visibility_change_recomputes_counts_and_page(
     assert page.items[0].description != "restricted"
 
 
+@pytest.mark.parametrize("warm", [False, True])
 def test_changed_stream_recomputes_counts_before_hydration(
-    fragment_repository, database, monkeypatch
+    fragment_repository, database, monkeypatch, warm: bool
 ):
-    fragment_repository.create(TransliteratedFragmentFactory.build())
+    fragment_repository.create(
+        TransliteratedFragmentFactory.build(authorized_scopes=())
+    )
+    if warm:
+        index = build_fragment_index(database.fragments)
+        monkeypatch.setattr(
+            fragment_repository._positions, "current", Mock(side_effect=[index, None])
+        )
     read_page = fragment_repository._find_fragment_query_summary_data
 
     def race(items, **kwargs):
@@ -123,7 +131,8 @@ def test_fragment_index_and_mongo_agree_on_malformed_streams_and_line_tags(datab
     query = {"transliteration": lines, "limit": 1}
     expected = next(
         database.fragments.aggregate(
-            PatternMatcher(query, Mock()).build_pipeline(), collation=QUERY_COLLATION
+            PatternMatcher(query, Mock()).build_pipeline(),
+            collation=QUERY_COLLATION,
         )
     )
     assert expected["totalDocuments"] == 1
@@ -132,3 +141,30 @@ def test_fragment_index_and_mongo_agree_on_malformed_streams_and_line_tags(datab
         fragment_page(build_fragment_index(database.fragments), lines, query)
         == expected
     )
+
+
+@pytest.mark.parametrize("with_signs", [True, False])
+def test_changed_project_recomputes_filtered_page(
+    fragment_repository, database, monkeypatch, with_signs: bool
+) -> None:
+    fragment_repository.create(
+        TransliteratedFragmentFactory.build(authorized_scopes=())
+    )
+    database.fragments.update_one({}, {"$set": {"projects": ["CAIC"]}})
+    read_page = fragment_repository._find_fragment_query_summary_data
+    page_sizes = []
+
+    def race(items, **kwargs):
+        page_sizes.append(len(items))
+        if items:
+            database.fragments.update_one({}, {"$set": {"projects": []}})
+        return read_page(items, **kwargs)
+
+    monkeypatch.setattr(fragment_repository, "_find_fragment_query_summary_data", race)
+    query: dict = {"project": "CAIC", "limit": 1}
+    if with_signs:
+        query["transliteration"] = ["X"]
+    page = fragment_repository.query(query)
+    assert page_sizes == [1, 0]
+    assert page.total_documents == page.match_count_total == 0
+    assert not page.items

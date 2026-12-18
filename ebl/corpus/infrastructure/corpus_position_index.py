@@ -19,8 +19,6 @@ _IDENTITY = {
 
 
 def corpus_order(source: Collection) -> dict[object, tuple]:
-    # Let MongoDB compare names and stages with the same ICU collation as
-    # a full build. Only chapter IDs are returned, never streams or lines.
     cursor = source.aggregate(
         [
             {"$project": _IDENTITY},
@@ -64,7 +62,9 @@ def build_corpus_index(source: Collection, keys: list | None = None) -> Position
         index.keys.append(doc["_id"])
         if keys is None:
             index.order[doc["_id"]] = (len(index.documents),)
-        for key, stream in doc.get("streams") or []:
+        for pair in doc.get("streams") or []:
+            key = pair["manuscriptId"]
+            stream = pair["signs"]
             if stream:
                 index.add_stream(
                     len(index.documents), stream, locations[key], mapped_only=True
@@ -78,8 +78,6 @@ def build_corpus_index(source: Collection, keys: list | None = None) -> Position
 def corpus_page(
     index: PositionIndex, lines: tuple[LinePattern, ...], query: dict
 ) -> dict:
-    # Deduplicate across manuscripts one chapter at a time. Keep only the
-    # starts for ranking, then materialize ordered pairs for the page.
     width = len(lines)
     hits = []
     total = 0

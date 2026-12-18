@@ -14,6 +14,7 @@ from pymongo.database import Database
 
 from ebl.common.domain.scopes import Scope
 from ebl.errors import NotFoundError
+from ebl.tests.transliteration.lexicon_cases import EXPECTED, TEMPLATES
 from ebl.fragmentarium.infrastructure.canonical_signs import (
     CODES,
     INDEX,
@@ -32,53 +33,6 @@ from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
 from ebl.transliteration.domain.sign import Sign, SignName
 from ebl.transliteration.domain.standardization import Standardization, is_splittable
 from ebl.transliteration.domain.tokens import SignsCollectingVisitor
-
-# Expected (documents, hits) for Library and (chapters, variants) for Corpus.
-# Enumerated from the eight templates independently of the query implementation.
-EXPECTED = {
-    "*": ((1455, 5820), (96, 384)),
-    "?": ((1455, 5820), (96, 384)),
-    "KUR": ((182, 182), (24, 24)),
-    "[ma|ti] šu": ((909, 909), (72, 108)),
-    "[ud|ta|nu] ma": ((545, 545), (60, 72)),
-    "[ud|ta|nu] ma\nki * ba": ((182, 182), (24, 48)),
-    "an": ((546, 546), (60, 72)),
-    "ana ma šu": ((181, 181), (24, 24)),
-    "ba ? ta": ((546, 546), (72, 72)),
-    "ba ma ba ma": ((181, 181), (24, 24)),
-    "dingir": ((546, 546), (60, 72)),
-    "gid₂": ((364, 364), (36, 36)),
-    "gi₆": ((182, 182), (24, 24)),
-    "ki * ba": ((363, 363), (48, 48)),
-    "ki du u ba": ((363, 363), (48, 48)),
-    "kur": ((182, 182), (24, 24)),
-    "ma": ((1273, 2363), (96, 240)),
-    "ma\nma": ((363, 363), (48, 96)),
-    "ma ma ma": ((182, 182), (24, 24)),
-    "ma šu\nba": ((545, 545), (48, 108)),
-    "ma-ta": ((182, 182), (24, 24)),
-    "ma/ti šu": ((0, 0), (0, 0)),
-    "mu ta ma": ((181, 181), (24, 24)),
-    "na na na": ((182, 182), (24, 24)),
-    "ti ba na": ((182, 182), (24, 24)),
-    "ti₂": ((182, 182), (24, 24)),
-    "tu₂": ((364, 364), (48, 48)),
-    "u₄": ((364, 364), (48, 48)),
-    "|U.BA|": ((545, 545), (60, 72)),
-    "še": ((364, 364), (36, 48)),
-    "šu": ((1091, 1091), (84, 132)),
-}
-
-TEMPLATES = [
-    ["ana ma šu", "ba ma ba ma", "ki du u ba", "mu ta ma"],
-    ["ma ma ma", "ta ma", "ki du u ba", "ti ba na"],
-    ["an dingir še", "gi₆ u₄ tu₂", "mu gid₂ ta", "ma šu"],
-    ["na na na", "ma/ti šu", "ba mu ta", "ti₂ ma"],
-    ["ki ma nu ma", "u ba", "ma-ta", "an ti"],
-    ["ma šu", "ba nu ta", "an še gid₂", "na ta mu"],
-    ["kur ma", "u₄ ta", "ti šu", "ma ma"],
-    ["nu ta en", "ti ta mu", "ba šu ta", "ki du"],
-]
 
 
 def _seed(db: Database, repo: MongoSignRepository) -> None:
@@ -112,7 +66,7 @@ def _seed(db: Database, repo: MongoSignRepository) -> None:
     set_guard(db.fragments, False)
     set_guard(db.fragments, True)
     assert candidate_stages(db.fragments, factory.create("ma").lines)
-    lines = [
+    chapter_lines = [
         {
             "variants": [
                 {
@@ -132,7 +86,7 @@ def _seed(db: Database, repo: MongoSignRepository) -> None:
                 "textId": {"genre": "L", "category": 1, "index": i + 1},
                 "name": f"Tablet {i + 1}",
                 "stage": "Old Babylonian",
-                "lines": lines,
+                "lines": chapter_lines,
                 "manuscripts": [{"id": 1}, {"id": 2}],
                 "signs": [
                     docs[i % len(docs)]["signs"],
@@ -180,7 +134,6 @@ class TrialLexicon(MongoSignRepository):
 
     def search(self, reading: str, sub_index: int | None = None) -> Sign | None:
         signs = self.readings.get((reading, sub_index), {})
-        # MongoDB distinguishes omitted subIndex from explicit null.
         if sub_index is None or len(signs) > 1:
             return super().search(reading, sub_index)
         return next(iter(signs.values()), None)
@@ -247,7 +200,6 @@ def test_lexicon_api(database, client, guest_client, monkeypatch):
                 rng.shuffle(versions)
             for version in versions:
                 factory, literal = engines[version]
-                # Bind the original method before replacing it on the class.
                 with monkeypatch.context() as patch:
                     patch.setattr(tq, "_literal", literal)
                     patch.setattr(Factory, "create", factory.create)

@@ -39,7 +39,13 @@ def test_warm_only_in_serving_workers(bootstrap_environment, monkeypatch, enable
         } == {"fragments", "chapters"}
 
 
-def fragment(key, rank, period=1, signs="A", private=False):
+def fragment(
+    key: str,
+    rank: int | None,
+    period: float | str | None = 1,
+    signs: str = "A",
+    private: bool = False,
+) -> dict:
     return {
         "_id": key,
         "museumNumber": {"number": key},
@@ -116,6 +122,7 @@ def test_membership_tracks_mongo_without_rebuilding(replica, corpus):
 
         def verify():
             for worker, original in zip(workers, originals, strict=True):
+                assert original is not None
                 current = worker.current()
                 assert current is not None and current.documents is original.documents
                 check_pages(source, current, corpus=corpus)
@@ -125,7 +132,6 @@ def test_membership_tracks_mongo_without_rebuilding(replica, corpus):
 
         source.insert_many(added)
         verify()
-        # Edit a member of the new patch, keeping its sibling.
         source.update_one({"_id": added[0]["_id"]}, {"$set": edited})
         verify()
         source.delete_one({"_id": initial[0]["_id"]})

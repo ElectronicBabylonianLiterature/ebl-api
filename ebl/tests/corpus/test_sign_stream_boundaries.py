@@ -17,6 +17,7 @@ from ebl.fragmentarium.infrastructure.canonical_signs import QUERY_COLLATION
 from ebl.tests.corpus.mongo_text_repository_fixtures import CHAPTER_FILTERED_QUERY
 from ebl.transliteration.application.signs_visitor import SignsVisitor
 from ebl.transliteration.domain.transliteration_query import Step, TransliterationQuery
+from ebl.transliteration.domain.sign import Sign, SignName, Value
 
 
 def _entry(key, tag="TextLine"):
@@ -140,3 +141,22 @@ def test_detail_search_counts_colophon_but_excludes_unplaced_suffix(
     assert matches[0].colophon_lines_in_query.colophon_lines_in_query == {"1": [0]}
     assert lookup("NU") == ([], 0)
     assert lookup("KU\nNU") == ([], 0)
+
+
+@pytest.mark.parametrize("last_line_is_colophon", [False, True])
+def test_detail_keeps_unique_tail_of_shared_line_matches(
+    sign_repository, last_line_is_colophon: bool
+) -> None:
+    for reading in ("ma", "ti"):
+        sign_repository.create(
+            Sign(SignName(reading.upper()), values=(Value(reading, 1),))
+        )
+    query = TransliterationQuery("ma\nti", SignsVisitor(sign_repository))
+    rows = [{"number": number, **_line(_entry(1))} for number in range(3)]
+    stream = "MA\nTI MA\nTI"
+    literary = rows[:2] if last_line_is_colophon else rows
+    chapter = _chapter(1, [stream], literary)
+    result = filter_query_by_transliteration(query, [chapter])[0]
+    assert result["lines"] == literary
+    expected = {"1": [0]} if last_line_is_colophon else {}
+    assert result["colophonLinesInQuery"]["colophonLinesInQuery"] == expected

@@ -47,6 +47,16 @@ from ebl.transliteration.infrastructure.collections import (
 TARGETS = (FRAGMENTS_COLLECTION, CHAPTERS_COLLECTION)
 
 
+STREAM_ERRORS: tuple[type[Exception], ...] = (
+    ValidationError,
+    DataError,
+    KeyError,
+    TypeError,
+    ValueError,
+    *LINE_PARSE_ERRORS,
+)
+
+
 def sign_list_digest(database: Database) -> str:
     """Fingerprint the fields used for canonical sign resolution."""
     digest = hashlib.sha256()
@@ -90,7 +100,6 @@ class StreamBuilder:
         return stored_with_signs({"signs": stream})
 
     def chapter(self, document: dict) -> dict:
-        # Do not let a malformed derived field prevent loading the source.
         chapter = cast(Chapter, self._chapter.load({**document, "signs": []}))
         updated = self._chapters.update(chapter)
         if updated.invalid_lines:
@@ -181,14 +190,7 @@ def maintain(
             counts["scanned"] += 1
             try:
                 derived = derive(document)
-            except (
-                ValidationError,
-                DataError,
-                KeyError,
-                TypeError,
-                ValueError,
-                *LINE_PARSE_ERRORS,
-            ) as error:
+            except STREAM_ERRORS as error:
                 counts["blocked"] += 1
                 yield {"id": document["_id"], "blockedBy": type(error).__name__}
                 continue

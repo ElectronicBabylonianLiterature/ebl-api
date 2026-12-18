@@ -22,8 +22,6 @@ class Step(NamedTuple):
 
     @property
     def is_variant(self) -> bool:
-        # A stored variant lists several readings at one position. It is
-        # not itself a reading. Slashes inside |compound| belong to ATF.
         return "/" in self.text and any(
             "/" in part for part in self.text.split("|")[::2]
         )
@@ -37,10 +35,12 @@ def literal_line(text: str) -> LinePattern:
     return tuple(Step("sign", token) for token in text.split(" ") if token)
 
 
-def as_pattern(line: Sequence[Step | str] | str) -> LinePattern:
+def as_pattern(line: Sequence[Step] | Sequence[str] | str) -> LinePattern:
     if isinstance(line, str):
         return literal_line(line)
-    return tuple(Step("sign", s) if isinstance(s, str) else s for s in line)
+    return tuple(
+        Step("sign", token) if isinstance(token, str) else token for token in line
+    )
 
 
 def _literal(text: str, visitor: SignsCollectingVisitor) -> LinePattern:
@@ -59,30 +59,27 @@ _COMPOUND_PREFIXES = {joiner.value for joiner in Joiner} | set(" \t–/({}[<⸢�
 
 
 def _compound_end(text: str, opening: int, start: int) -> int | None:
-    # A pipe immediately after a reading separates choices, as in [a|b|c].
     if opening > start and text[opening - 1] not in _COMPOUND_PREFIXES:
         return None
     closing = text.find("|", opening + 1)
     if closing <= opening + 1:
         return None
     try:
-        parse_compound_grapheme(text[opening : closing + 1])
+        end = closing + 1
+        parse_compound_grapheme(text[opening:end])
     except PARSE_ERRORS:
         return None
     return closing + 1
 
 
 def _choice_branches(inner: str) -> list[str]:
-    # ATF restored text can contain complete compounds, e.g. [ma |U.BA| ta].
     branches = []
     start = cursor = 0
     while (pipe := inner.find("|", cursor)) >= 0:
         end = _compound_end(inner, pipe, start)
-        # Preserve whitespace-tolerant choices such as [ma |ti| ta].
-        # A plain reading between two nonempty branches remains a choice.
         if (
             end is not None
-            and inner[pipe + 1 : end - 1].isalnum()
+            and inner[pipe:end].strip("|").isalnum()
             and inner[start:pipe].strip()
             and inner[end:].strip()
         ):
@@ -109,7 +106,6 @@ def _compile_line(
                 return tuple(readings[word] for word in words)
         return _literal(value, visitor)
 
-    # Preserve ordinary ATF brackets and compound graphemes for the ATF parser.
     result: list[Step] = []
     start = cursor = 0
     while cursor < len(text):
@@ -117,12 +113,12 @@ def _compile_line(
         if char == "|":
             end = _compound_end(text, cursor, start)
             if end is not None:
-                # Flags within a compound belong to ATF, even '?' and '*'.
                 cursor = end
                 continue
         if char == "[":
             closing = text.find("]", cursor + 1)
-            inner = text[cursor + 1 : closing] if closing >= 0 else ""
+            first = cursor + 1
+            inner = text[first:closing] if closing >= 0 else ""
             branches = _choice_branches(inner)
             if len(branches) > 1:
                 if in_choice or "[" in inner:
@@ -151,7 +147,6 @@ def _compile_line(
 
 
 def _accepts(token: str, sign: str) -> bool:
-    # Slash readings occupy a single position. A pipe may begin a component.
     return f"/{sign}/" in f"/{token}/" or f"|{sign}/" in f"{token}/"
 
 
@@ -217,19 +212,17 @@ class TransliterationQuery:
             return []
         rows = transliteration.split("\n")
         size = len(self.lines)
-        # Detail views render each matched passage once. The search summary
-        # separately counts every overlapping start, including shared lines.
-        result = []
-        i = 0
-        while i + size <= len(rows):
+        result: list[tuple[int, int]] = []
+        for start in range(len(rows) - size + 1):
             if all(
-                matches_line(pattern, rows[i + n])
-                for n, pattern in enumerate(self.lines)
+                matches_line(pattern, rows[start + offset])
+                for offset, pattern in enumerate(self.lines)
             ):
-                result.append((i, i + size - 1))
-                i += size
-            else:
-                i += 1
+                end = start + size - 1
+                if result and result[-1][1] >= start:
+                    result[-1] = (result[-1][0], end)
+                else:
+                    result.append((start, end))
         return result
 
 

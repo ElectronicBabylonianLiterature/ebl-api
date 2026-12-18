@@ -18,8 +18,6 @@ class PreparedLines:
         self._lines: OrderedDict[bytes, BSON] = OrderedDict()
 
     def __call__(self, index: int, line: dict, schema: TextLineSchema | None) -> dict:
-        # Content includes flags, lemmas, labels and token annotations. A sign
-        # revision alone would miss changes that leave the sign stream intact.
         key = sha256(BSON.encode(line)).digest()
         with self._lock:
             if key in self._lines:

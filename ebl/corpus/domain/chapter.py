@@ -24,17 +24,12 @@ from ebl.transliteration.domain.translation_line import (
     TranslationLine,
 )
 from ebl.transliteration.domain.transliteration_query import TransliterationQuery
-from ebl.corpus.domain.chapter_query import ChapterQueryColophonLines
+from ebl.corpus.domain.chapter_query import (
+    ChapterQueryColophonLines,
+    manuscript_matches,
+)
 
 ChapterItem = Union["Chapter", Manuscript, Line, ManuscriptLine]
-
-
-def searchable_signs(signs: str, unplaced_count: int) -> str:
-    """Keep the text and colophon prefix shown by chapter search."""
-    if not unplaced_count:
-        return signs
-    parts = signs.rsplit("\n", unplaced_count)
-    return parts[0] if len(parts) > unplaced_count else ""
 
 
 class ChapterVisitor:
@@ -250,15 +245,4 @@ class Chapter:
     def _match(
         self, query: TransliterationQuery
     ) -> Sequence[Sequence[Tuple[int, int]]]:
-        # Preserve empty slots. The position in this result identifies the
-        # manuscript that supplies the text lines and colophon.
-        return [
-            query.match(
-                searchable_signs(
-                    signs, len(self.manuscripts[index].unplaced_lines.text_lines)
-                )
-            )
-            if signs is not None
-            else []
-            for index, signs in enumerate(self.signs[: len(self.manuscripts)])
-        ]
+        return manuscript_matches(query, self.signs, self.manuscripts)

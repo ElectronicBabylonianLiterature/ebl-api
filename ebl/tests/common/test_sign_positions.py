@@ -222,3 +222,20 @@ def test_malformed_stream_cannot_abort_a_scan_of_valid_fragments(database):
         result = next(collection.aggregate(pipeline, collation=QUERY_COLLATION))
         assert result["totalDocuments"] == 1
         assert result["items"][0]["_id"] == "4"
+
+
+def test_wildcard_width_matches_positions_without_a_program(database) -> None:
+    database.inputs.insert_many(
+        [
+            {"_id": index, "signs": line}
+            for index, line in enumerate(["A/B", "A  B", "A/B X C"])
+        ]
+    )
+    starts = matching_starts([(ANY, PLUS)], "$signs")
+    assert "$reduce" not in repr(starts)
+    assert [
+        row["start"]
+        for row in database.inputs.aggregate(
+            [{"$sort": {"_id": 1}}, {"$project": {"start": starts}}]
+        )
+    ] == [[], [0], [0]]

@@ -15,6 +15,7 @@ from pymongo.errors import ConnectionFailure, PyMongoError
 
 from ebl.transliteration.domain.transliteration_query import LinePattern, as_pattern
 from ebl.common.query.sign_positions import mandatory_signs
+from ebl.fragmentarium.infrastructure.canonical_postings import valid_postings
 
 VERSION = 2
 FIELD = "_canonicalSigns"
@@ -73,11 +74,10 @@ def stored_with_signs(document: dict) -> dict:
 
 
 def indexable(sign: str) -> bool:
-    # Complex literal readings still use the same token matcher.
     return bool(sign) and not any(char in sign for char in "|/ \n")
 
 
-def candidate_code(patterns: Sequence[LinePattern | str]) -> Optional[str]:
+def candidate_code(patterns: Sequence[LinePattern] | Sequence[str]) -> Optional[str]:
     if len(patterns) == 1:
         line = as_pattern(patterns[0])
         if len(line) == 1 and line[0].op == "sign" and indexable(line[0].text):
@@ -86,8 +86,6 @@ def candidate_code(patterns: Sequence[LinePattern | str]) -> Optional[str]:
 
 
 def indexed_rows(code: str) -> dict:
-    # Equality in the multikey index is a superset under the display collation.
-    # Check the bytes too, so ABZ01 and ABZ1 cannot share results.
     codes = "$" + CODES
     sign = {"$literal": code}
     matching = {
@@ -126,129 +124,6 @@ def indexed_rows(code: str) -> dict:
     }
 
 
-def _row_codes(stream: dict) -> dict:
-    return {
-        "$map": {
-            "input": {"$split": [stream, "\n"]},
-            "as": "line",
-            "in": {
-                "$map": {
-                    "input": {
-                        "$split": [
-                            {
-                                "$replaceAll": {
-                                    "input": "$$line",
-                                    "find": " ",
-                                    "replacement": "/",
-                                }
-                            },
-                            "/",
-                        ]
-                    },
-                    "as": "reading",
-                    "in": {"$last": {"$split": ["$$reading", "|"]}},
-                }
-            },
-        }
-    }
-
-
-def _valid_postings(stream: dict) -> dict:
-    """Prove exact coverage without scanning every line for every code.
-
-    Strictly increasing row ordinals and distinct non-empty codes make each
-    stored (code, row) pair unique. Every pair must exist in the source.
-    Equal cardinalities then rule out missing pairs.
-    """
-    codes = "$" + CODES
-    postings = "$" + FIELD + ".lineNumbers"
-    source_count = {
-        "$sum": {
-            "$map": {
-                "input": "$$rows",
-                "as": "row",
-                "in": {"$size": {"$setDifference": ["$$row", [""]]}},
-            }
-        }
-    }
-    stored_count = {
-        "$sum": {
-            "$map": {
-                "input": postings,
-                "as": "hits",
-                "in": {"$size": "$$hits"},
-            }
-        }
-    }
-    # A rejected ordinal becomes the sentinel size. It cannot be followed
-    # by any larger valid ordinal, so the entire list stays rejected.
-    size = {"$size": "$$rows"}
-    last = {
-        "$reduce": {
-            "input": "$$hits",
-            "initialValue": -1,
-            "in": {
-                "$cond": [
-                    {
-                        "$and": [
-                            {"$eq": [{"$type": "$$this"}, "int"]},
-                            {"$gt": ["$$this", "$$value"]},
-                            {"$lt": ["$$this", size]},
-                        ]
-                    },
-                    {
-                        "$cond": [
-                            {"$in": ["$$code", {"$arrayElemAt": ["$$rows", "$$this"]}]},
-                            "$$this",
-                            size,
-                        ]
-                    },
-                    size,
-                ]
-            },
-        }
-    }
-    valid_lists = {
-        "$allElementsTrue": [
-            {
-                "$map": {
-                    "input": {"$range": [0, {"$size": codes}]},
-                    "as": "i",
-                    "in": {
-                        "$let": {
-                            "vars": {
-                                "hits": {"$arrayElemAt": [postings, "$$i"]},
-                                "code": {"$arrayElemAt": [codes, "$$i"]},
-                            },
-                            "in": {
-                                "$and": [
-                                    {"$eq": [{"$type": "$$code"}, "string"]},
-                                    {"$ne": ["$$code", ""]},
-                                    {"$gt": [{"$size": "$$hits"}, 0]},
-                                    {"$lt": [last, size]},
-                                ]
-                            },
-                        }
-                    },
-                }
-            },
-        ]
-    }
-    return {
-        "$let": {
-            "vars": {"rows": _row_codes(stream)},
-            "in": {
-                "$and": [
-                    {"$eq": [{"$size": codes}, {"$size": {"$setUnion": [codes, []]}}]},
-                    {"$eq": [{"$size": codes}, {"$size": postings}]},
-                    {"$eq": [source_count, stored_count]},
-                    valid_lists,
-                ]
-            },
-        }
-    }
-
-
 def write_validator(ready: bool) -> dict:
     """Require the current reading set and exact line ordinals on direct writes."""
     stream_type = {"$type": "$signs"}
@@ -268,7 +143,7 @@ def write_validator(ready: bool) -> dict:
                             {"$isArray": "$" + FIELD + ".lineNumbers"},
                         ]
                     },
-                    _valid_postings(stream),
+                    valid_postings(stream, "$" + CODES, "$" + FIELD + ".lineNumbers"),
                     False,
                 ]
             },
@@ -312,7 +187,7 @@ def _warn_fallback(reason: str) -> None:
 
 
 def candidate_stages(
-    collection: Collection, patterns: Sequence[LinePattern | str]
+    collection: Collection, patterns: Sequence[LinePattern] | Sequence[str]
 ) -> list[dict]:
     codes = [
         term

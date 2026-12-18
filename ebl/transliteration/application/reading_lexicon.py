@@ -2,10 +2,12 @@
 
 import re
 from collections import defaultdict
+from typing import Iterable
 
 from marshmallow import ValidationError
 
 from ebl.transliteration.application.sign_repository import SignRepository
+from ebl.transliteration.domain.sign import Sign
 from ebl.transliteration.domain.standardization import Standardization, is_splittable
 from ebl.transliteration.domain.transliteration_query import Step
 
@@ -14,8 +16,6 @@ _DIGITS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 
 
 def _plain_readings(segment: str) -> dict[tuple[str, int], str]:
-    # The compiler can only skip parsing a complete literal. If one word
-    # requires ATF (e.g. "ma/ti šu"), do not look up its neighbours twice.
     requested = {}
     for word in segment.strip(" -.\t").split(" "):
         match = _READING.fullmatch(word)
@@ -35,10 +35,7 @@ def compile_readings(repository: SignRepository, query: str) -> dict[str, Step]:
     if not requested:
         return {}
 
-    # Keep MongoDB's numeric equality semantics before ValueSchema can coerce
-    # a legacy string or truncate a fractional subscript to an integer.
     subscripts = sorted({key[1] for key in requested})
-    # A single indexed lookup also detects ambiguity after edits and imports.
     try:
         signs = repository.find_many(
             {
@@ -62,11 +59,18 @@ def compile_readings(repository: SignRepository, query: str) -> dict[str, Step]:
             },
         )
     except ValidationError:
-        # A malformed record for a different subscript can share this base.
         return {}
+    return _resolved_readings(requested, signs)
+
+
+def _resolved_readings(
+    requested: dict[tuple[str, int], str], signs: Iterable[Sign]
+) -> dict[str, Step]:
     candidates: dict = defaultdict(dict)
     for sign in signs:
         for value in sign.values:
+            if value.sub_index is None:
+                continue
             word = requested.get((value.value, value.sub_index))
             if word:
                 candidates[word][sign.name] = sign

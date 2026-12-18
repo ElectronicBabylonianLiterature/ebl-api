@@ -1,6 +1,6 @@
 from typing import Any, Dict, Iterable, List, Mapping, Tuple
 from bson.code import Code
-from ebl.corpus.domain.chapter import searchable_signs
+from ebl.corpus.domain.chapter_query import searchable_signs
 from ebl.transliteration.domain.transliteration_query import TransliterationQuery
 
 
@@ -9,7 +9,6 @@ def filter_query_by_transliteration(
 ) -> List:
     _cursor = []
     for chapter in cursor:
-        # Preserve positional holes while keeping the legacy schema loadable.
         chapter["signs"] = [
             signs if isinstance(signs, str) and not isinstance(signs, Code) else None
             for signs in chapter["signs"]
@@ -48,8 +47,6 @@ def find_manuscript_matches(query: TransliterationQuery, chapter: Mapping) -> Li
 
 
 def get_line_indexes(chapter: Mapping, idx: int) -> List:
-    # Several manuscript entries may share one literary line. Deduplication
-    # belongs after lookup, otherwise subsequent matches move to a later line.
     return [
         line_idx
         for line_idx, manuscript in get_all_line_manuscript_indexes(chapter)

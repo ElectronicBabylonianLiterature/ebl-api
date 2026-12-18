@@ -174,8 +174,6 @@ def get_app():
     sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], integrations=[FalconIntegration()])
     context = create_context()
     app = create_app(context, os.environ["AUTH0_ISSUER"], os.environ["AUTH0_AUDIENCE"])
-    # Only serving workers should warm indexes. Importers and maintenance
-    # scripts share create_context() and must not start background scans.
     fragments = context.fragment_repository
     if isinstance(fragments, MongoFragmentRepository):
         fragments.prewarm_search()

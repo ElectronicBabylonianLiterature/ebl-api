@@ -2,12 +2,12 @@ from typing import Sequence
 
 from ebl.common.query.sign_positions import (
     array_or_empty,
+    expanded_rows,
     is_text_line_type,
     mandatory_signs,
     matching_starts,
     sign_stream,
 )
-from ebl.common.query.util import flatten_field
 from ebl.fragmentarium.infrastructure.canonical_signs import (
     candidate_code,
     indexable,
@@ -17,7 +17,6 @@ from ebl.transliteration.domain.transliteration_query import LinePattern, as_pat
 
 
 def fragment_line_types() -> dict:
-    # A dotted projection skips entries without a type and shifts preview indices.
     return {
         "$map": {
             "input": array_or_empty("$text.lines"),
@@ -36,30 +35,51 @@ def line_lemmas() -> dict:
     }
 
 
-def source_revision(with_lemmas: bool) -> dict:
-    # Detect a new sign stream or shifted source positions between selection
-    # and preview hydration, including unversioned imports. Visibility is
-    # always enforced separately by a fresh scope predicate.
-    return {
-        "layout": {
-            "$toHashedIndexKey": {"signs": "$signs", "types": fragment_line_types()}
+def source_revision(query: dict) -> dict:
+    """Track sort keys and only the fields that can invalidate this search."""
+    fields = {
+        "number": {
+            "number": "$museumNumber",
+            "accession": "$accession",
+            "excavation": "$archaeology.excavationNumber",
+            "cdli": "$externalNumbers.cdliNumber",
         },
-        **({"lemmas": {"$toHashedIndexKey": line_lemmas()}} if with_lemmas else {}),
+        "scriptPeriod": "$script.period",
+        "scriptPeriodModifier": "$script.periodModifier",
+        "genre": "$genres.category",
+        "museum": "$museum",
+        "project": "$projects",
+        "site": "$archaeology.site",
+        "bibId": "$references",
+        "dossier": "$dossiers.dossierId",
+        "findspotId": "$archaeology.findspotId",
+        "findspotIds": "$archaeology.findspotId",
+        "transliteration": {"signs": "$signs", "types": fragment_line_types()},
+        "lemmas": {"values": line_lemmas(), "types": fragment_line_types()},
+    }
+    return {
+        "order": {
+            "$toHashedIndexKey": {"script": "$script.sortKey", "number": "$_sortKey"}
+        },
+        **{
+            key: {"$toHashedIndexKey": {"value": value}}
+            for key, value in fields.items()
+            if key in query
+        },
     }
 
 
 class SignMatcher:
     def __init__(
         self,
-        pattern: Sequence[LinePattern | str],
+        pattern: Sequence[LinePattern] | Sequence[str],
         *,
         indexed: bool = False,
-    ):
+    ) -> None:
         self.pattern = [as_pattern(line) for line in pattern]
         self._indexed = indexed
 
     def _prefilter_signs(self) -> list[dict]:
-        # A substring only narrows candidates. No match position comes from it.
         terms = mandatory_signs(self.pattern)
         if self._indexed or not terms:
             return []
@@ -87,8 +107,6 @@ class SignMatcher:
         if self._indexed and code:
             return indexed_rows(code)
         if self._indexed and self.pattern:
-            # First-line postings can narrow window starts, but the complete
-            # program must still verify order, gaps and every following line.
             for term in mandatory_signs(self.pattern[:1]):
                 if indexable(term):
                     return matching_starts(
@@ -97,8 +115,6 @@ class SignMatcher:
         return matching_starts(self.pattern, "$signs")
 
     def _source_lines(self) -> dict:
-        # Stored postings count sign lines. Read structural positions from this
-        # document revision, even if a marker moved without changing the signs.
         indices = {
             "$filter": {
                 "input": {"$range": [0, {"$size": "$lineTypes"}]},
@@ -107,39 +123,28 @@ class SignMatcher:
             }
         }
         width = len(self.pattern)
-        if width == 1:
-            # Map hits directly. Repeatedly concatenating one-element
-            # slices would copy the entire prefix for every matching line.
-            mapped = {
-                "$filter": {
-                    "input": "$starts",
-                    "as": "n",
-                    "cond": {"$lt": ["$$n", {"$size": "$$indices"}]},
-                }
-            }
-            return {
-                "$let": {
-                    "vars": {"indices": indices},
-                    "in": {
-                        "$map": {
-                            "input": mapped,
-                            "as": "n",
-                            "in": {"$arrayElemAt": ["$$indices", "$$n"]},
-                        }
-                    },
-                }
-            }
-        rows = {
-            "$map": {
-                "input": "$starts",
-                "as": "start",
-                "in": {"$slice": ["$$indices", "$$start", width]},
+        mapped = {
+            "$filter": {
+                "input": expanded_rows("$starts", width),
+                "as": "ordinal",
+                "cond": {"$lt": ["$$ordinal", {"$size": "$$indices"}]},
             }
         }
-        return {"$let": {"vars": {"indices": indices}, "in": flatten_field(rows)}}
+        return {
+            "$let": {
+                "vars": {"indices": indices},
+                "in": {
+                    "$map": {
+                        "input": mapped,
+                        "as": "ordinal",
+                        "in": {"$arrayElemAt": ["$$indices", "$$ordinal"]},
+                    }
+                },
+            }
+        }
 
     def build_pipeline(
-        self, count_matches_per_item=True, *, include_lemmas=False
+        self, count_matches_per_item: bool = True, *, include_lemmas: bool = False
     ) -> list[dict]:
         return [
             *self._prefilter_signs(),

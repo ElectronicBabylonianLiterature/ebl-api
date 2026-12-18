@@ -35,8 +35,6 @@ class MongoFragmentRepositoryBase(FragmentRepository):
                     "text",
                 }
             ),
-            # A visibility update removes or adds the record to the guest
-            # index through the same scope-filtered read as an insertion.
             editable_fields=frozenset({"signs", "text", "authorizedScopes"}),
         )
         self._fragments = MongoCollection(database, FRAGMENTS_COLLECTION)

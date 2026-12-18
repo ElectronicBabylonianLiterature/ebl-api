@@ -81,8 +81,6 @@ class CorpusPatternMatcher:
     def _merge_pipelines(
         self, lemma_matcher: CorpusLemmaMatcher, sign_matcher: CorpusSignMatcher
     ) -> List[Dict]:
-        # A combined result requires both branches. Discard chapters without
-        # the required vocabulary before expanding any manuscript streams.
         lemmas = lemma_matcher.build_pipeline(count_matches_per_item=False)
         prefilter = lemmas.pop(0) if "$match" in lemmas[0] else None
         return [
