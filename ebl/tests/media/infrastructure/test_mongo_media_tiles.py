@@ -18,7 +18,7 @@ from ebl.media.infrastructure.tile_integrity import (
     verified_info,
 )
 from ebl.tests.media.factories import copy_media, photo_media, stored_media
-from scripts.build_media_tiles import prepare
+from ebl.media.infrastructure.tile_preparation import prepare
 
 
 def test_tiles_require_a_published_set_matching_the_original(
@@ -125,9 +125,11 @@ def test_late_publication_is_removed_after_deletion(media_database: Database) ->
             "find_stored_by_id",
             side_effect=[stored, stored, None, None],
         ),
-        patch("scripts.build_media_tiles.GridFsMediaRepresentationStore"),
         patch(
-            "scripts.build_media_tiles.build_tiles",
+            "ebl.media.infrastructure.tile_preparation.GridFsMediaRepresentationStore"
+        ),
+        patch(
+            "ebl.media.infrastructure.tile_preparation.build_tiles",
             return_value=BuiltTiles(info, b"overview"),
         ),
         pytest.raises(ValueError, match="Original changed"),

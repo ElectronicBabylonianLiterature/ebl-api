@@ -684,9 +684,24 @@ returns a visible member without changing its `isCentroid` flag.
 #### Institutional uploads
 
 Use the matching [data preparation uploader](https://github.com/ElectronicBabylonianLiterature/ebl-api-data-preparation/pull/20)
-with this backend checkout. Displays must be linked to the checksum of
-the stored original. Include uploads completed with an older staged
-display in the migration inventory below.
+with this backend checkout. Update the backend first. Displays must be
+linked to the stored original's checksum. Include older staged displays
+in the migration inventory below.
+
+On a live upload, the worker commits the original before building native
+tiles for eligible JPEGs above 40 MP. Grant the uploader access to
+`mediaTiles`, install `djpeg` and provide private temporary storage.
+Each worker can require three bytes per pixel of decoder scratch space
+plus the source file. Use `--photo-workers 1` to limit parallel work.
+Native tile sources are limited to 512 million pixels and 512 MiB.
+
+A pending tile result preserves the upload and allows a verified retry
+using the same receipt. Automatic retries verify published generations
+and leave incomplete or corrupt sets for review. If a pending result
+persists, confirm no worker is using that photo before the targeted
+repair in step 3 below. Use the media ID in the receipt's `stored._id`.
+Keep reconciliation and manual maintenance separate from active uploads.
+Repeat the upload after repair to update the receipt.
 
 #### Prepare owned photographs before enabling Tag Signs
 
@@ -719,7 +734,7 @@ display in the migration inventory below.
    files. Rerun after interruption or an uncertain transaction result.
    Inspect active handles and staged records before any separate cleanup.
 3. Use a supported libjpeg-turbo `djpeg` and private scratch space for JPEGs
-   over 40 MP. Rebuild older sets without the integrity manifest. Review
+   over 40 MP. Repair older sets without an integrity manifest. Review
    the dry run before adding `--apply`.
 
    ```sh

@@ -10,11 +10,12 @@ from ebl.media.domain import MediaRepresentation, MediaRepresentations
 from ebl.media.infrastructure.media_documents import stored_document
 from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles, cache_key
 from ebl.media.infrastructure.photo_tiles import BuiltTiles, TileSink
+from ebl.media.infrastructure.tile_integrity import expected_images
+from ebl.media.infrastructure.tile_preparation import prepare
 from ebl.media.infrastructure.tile_publication import TilePublication, reconcile
 from ebl.tests.media.factories import checksum, photo_media, stored_media
-from scripts.build_media_tiles import prepare
 
-INFO = TileSet(513, 400, 2, 257, 200)
+INFO = TileSet(9000, 5000, 2, 4500, 2500)
 
 
 @pytest.fixture
@@ -36,16 +37,22 @@ def publication(database: Database, stored: StoredMedia) -> TilePublication:
 def build(
     source: BinaryIO, original: MediaRepresentation, emit: TileSink
 ) -> BuiltTiles:
-    emit(1, 0, 0, b"left")
-    emit(1, 1, 0, b"edge")
-    emit(2, 0, 0, b"coarse")
+    for suffix in expected_images(INFO):
+        if suffix != "display":
+            divisor, x, y = map(int, suffix.split(":"))
+            tile = b"coarse" if divisor == 2 else b"edge" if x else b"left"
+            emit(divisor, x, y, tile)
     return BuiltTiles(INFO, b"overview")
 
 
 def apply(database: Database, stored: StoredMedia) -> str:
     with (
-        patch("scripts.build_media_tiles.GridFsMediaRepresentationStore"),
-        patch("scripts.build_media_tiles.build_tiles", side_effect=build),
+        patch(
+            "ebl.media.infrastructure.tile_preparation.GridFsMediaRepresentationStore"
+        ),
+        patch(
+            "ebl.media.infrastructure.tile_preparation.build_tiles", side_effect=build
+        ),
     ):
         return prepare(database, stored.media.id, apply=True)
 
@@ -54,15 +61,15 @@ def test_rebuild_incomplete_set_and_skip_only_complete_retry(
     media_database: Database, active: StoredMedia
 ) -> None:
     cache = MongoMediaTiles(media_database)
-    assert apply(media_database, active).startswith("published 3 tiles")
+    assert apply(media_database, active).startswith("published 225 tiles")
     assert apply(media_database, active) == "already published"
     cache.collection.delete_one({"image": b"coarse"})
-    assert apply(media_database, active).startswith("published 3 tiles")
+    assert apply(media_database, active).startswith("published 225 tiles")
     assert cache.tile(active.media, 2, 0, 0) == b"coarse"
     cache.collection.delete_one({"image": b"overview"})
-    assert apply(media_database, active).startswith("published 3 tiles")
+    assert apply(media_database, active).startswith("published 225 tiles")
     assert cache.overview(active.media) == b"overview"
-    assert cache.collection.count_documents({}) == 5
+    assert cache.collection.count_documents({}) == 227
 
 
 def test_recreation_after_verification_cannot_publish_empty_set(

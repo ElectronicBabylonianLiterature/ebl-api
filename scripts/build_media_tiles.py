@@ -3,66 +3,15 @@
 import argparse
 import os
 from collections.abc import Iterator
-from contextlib import closing
 
 from pymongo import MongoClient
 from pymongo.database import Database
 from pymongo.write_concern import WriteConcern
 
 from ebl.media.domain import MediaId
-from ebl.media.infrastructure.grid_fs_media_representation_store import (
-    GridFsMediaRepresentationStore,
-)
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
-from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
-from ebl.media.infrastructure.mongo_media_tiles import cache_key
-from ebl.media.infrastructure.photo_tiles import build_tiles
-from ebl.media.infrastructure.tile_publication import TilePublication, reconcile
-
-
-def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> str:
-    repository = MongoMediaReader(database)
-    stored = repository.find_stored_by_id(identifier)
-    if stored is None:
-        raise ValueError("Missing or inactive media")
-    key = cache_key(stored.media)
-    if not key:
-        raise ValueError("Expected large JPEG photo with checksum")
-    publication = TilePublication(database, stored, key)
-    if publication.already_published():
-        return "already published"
-    count = 0
-    size = 0
-
-    def emit(divisor: int, x: int, y: int, image: bytes) -> None:
-        nonlocal count, size
-        count += 1
-        size += len(image)
-        if apply:
-            publication.write(f"{divisor}:{x}:{y}", image)
-
-    handle = stored.representations.original
-
-    try:
-        store = GridFsMediaRepresentationStore(database)
-        if not store.is_owned(handle):
-            raise ValueError("Migrate the original to owned storage before tiling.")
-        if apply:
-            publication.start()
-        opened = store.open_representation(handle)
-        with closing(opened.content):
-            built = build_tiles(opened.content, handle.representation, emit)
-        if apply:
-            publication.publish(built.info, built.overview)
-    except Exception:
-        if apply:
-            publication.abort()
-        raise
-    return (
-        f"{'published' if apply else 'dry run'} {count} tiles and "
-        f"{built.info.display_width}x{built.info.display_height} display, "
-        f"{size + len(built.overview)} bytes"
-    )
+from ebl.media.infrastructure.tile_preparation import prepare
+from ebl.media.infrastructure.tile_publication import reconcile
 
 
 def candidates(database: Database, args: argparse.Namespace) -> Iterator[MediaId]:

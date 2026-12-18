@@ -5,9 +5,10 @@ import attr
 from pymongo.collection import Collection
 from pymongo.database import Database
 
+from ebl.media.application.media_runtime import valid_tiles
 from ebl.media.application.media_stored import StoredMedia
 from ebl.media.application.media_tiles import TileSet
-from ebl.media.domain import MediaId
+from ebl.media.domain import MediaId, MediaRepresentation
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
 from ebl.media.infrastructure.tile_integrity import (
     expected_images,
@@ -21,9 +22,11 @@ from ebl.media.infrastructure.mongo_media_tiles import (
 )
 
 
-def complete(collection: Collection, manifest: dict) -> bool:
+def complete(
+    collection: Collection, manifest: dict, original: MediaRepresentation | None = None
+) -> bool:
     info = verified_info(manifest)
-    if not info:
+    if not info or (original is not None and not valid_tiles(original, info)):
         return False
     version = TileGeneration(manifest["_id"], manifest.get("generation"))
     missing = {
@@ -47,7 +50,9 @@ class TilePublication:
         self.hashes: dict[str, str] = {}
 
     def already_published(self) -> bool:
-        return self.previous is not None and complete(self.collection, self.previous)
+        return self.previous is not None and complete(
+            self.collection, self.previous, self.handle.representation
+        )
 
     def verify_current(self) -> None:
         current = self.reader.find_stored_by_id(self.handle.media_id)
@@ -100,7 +105,13 @@ class TilePublication:
         self.verify_current()
 
     def abort(self) -> None:
-        self.version.remove(self.collection)
+        """A lost publication acknowledgement must never withdraw a ready set."""
+        identity = {"_id": self.version.key, "generation": self.version.generation}
+        pending = {**identity, "info": {"$exists": False}}
+        removed = self.collection.delete_one(pending)
+        if not removed.deleted_count and self.collection.find_one(identity, {"_id": 1}):
+            return
+        self.collection.delete_many(self.version.images())
 
 
 def reconcile(database: Database, *, apply: bool) -> int:

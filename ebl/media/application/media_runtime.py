@@ -29,7 +29,7 @@ def bounded_display(
     )
 
 
-def _valid_tiles(original: MediaRepresentation, tiles: TileSet) -> bool:
+def valid_tiles(original: MediaRepresentation, tiles: TileSet) -> bool:
     if (
         original.mime_type != "image/jpeg"
         or original.file_size > MAX_TILE_SOURCE_BYTES
@@ -107,7 +107,7 @@ class MediaRuntime:
             return (
                 self.tiles is not None
                 and tiles is not None
-                and _valid_tiles(original, tiles)
+                and valid_tiles(original, tiles)
             )
         display = stored.representations.display
         return (

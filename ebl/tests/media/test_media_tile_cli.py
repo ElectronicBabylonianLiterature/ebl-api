@@ -13,6 +13,7 @@ from pymongo.database import Database
 
 from ebl.media.application.media_tiles import TileSet
 from ebl.media.domain import MediaId, MediaRepresentation, MediaRepresentations
+from ebl.media.infrastructure import tile_preparation
 from ebl.media.infrastructure.media_documents import stored_document
 from ebl.media.infrastructure.photo_tiles import BuiltTiles, TileSink
 from ebl.tests.media.factories import (
@@ -111,8 +112,8 @@ def test_dry_run_counts_once_with_duplicate_ids_and_writes_nothing(
         return BuiltTiles(TileSet(8001, 5000, 1, 4001, 2500), b"preview")
 
     with (
-        patch.object(worker, "GridFsMediaRepresentationStore"),
-        patch.object(worker, "build_tiles", side_effect=build) as encode,
+        patch.object(tile_preparation, "GridFsMediaRepresentationStore"),
+        patch.object(tile_preparation, "build_tiles", side_effect=build) as encode,
         redirect_stdout(StringIO()) as captured,
     ):
         options = ["--media-id", DEFAULT_MEDIA_ID] * 2
