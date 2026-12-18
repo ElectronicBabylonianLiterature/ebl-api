@@ -11,6 +11,8 @@ from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg_structure
 from ebl.media.infrastructure.large_jpeg_validation import validate_large_jpeg
 from ebl.media.infrastructure.media_webp import webp_dimensions
 
+DEFAULT_MAX_FILE_SIZE = 536870912
+
 
 class RasterValidation(Enum):
     DECODE = auto()
