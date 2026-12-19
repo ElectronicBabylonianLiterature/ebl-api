@@ -112,6 +112,7 @@ class NominalPatternSchema(Schema):
     pattern = fields.String(required=True, validate=Length(1))
     ending = fields.String()
     checked = fields.Boolean()
+    uncertain = fields.Boolean()
 
 
 class WordCreationSchema(Schema):

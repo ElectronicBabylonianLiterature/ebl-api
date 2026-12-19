@@ -103,7 +103,7 @@ FULL_ENTRY = {
     ],
     "sadLabel": "SAD 1: B, P (2018) 74f.",
     "isGhostWord": False,
-    "nominalPattern": {"pattern": "pirs", "checked": True},
+    "nominalPattern": {"pattern": "pirs", "checked": True, "uncertain": True},
     "derived": [
         [{"lemma": ["pišru"], "homonym": "I", "notes": []}],
         [{"lemma": ["tapšertu"], "homonym": "I", "notes": [], "isNew": True}],
