@@ -50,6 +50,7 @@ class DerivedSchema(Schema):
     lemma = lemma()
     notes = notes()
     homonym = homonym()
+    isNew = fields.Boolean()
 
 
 class DerivedFromSchema(Schema):
@@ -107,8 +108,7 @@ class DalRecordSchema(Schema):
     version = fields.Raw(allow_none=True)
 
 
-class DerivedWordPatternSchema(Schema):
-    wordId = fields.String(required=True, validate=Length(1))
+class NominalPatternSchema(Schema):
     pattern = fields.String(required=True, validate=Length(1))
     ending = fields.String()
     checked = fields.Boolean()
@@ -119,14 +119,6 @@ class WordCreationSchema(Schema):
         required=True, validate=OneOf([origin.value for origin in WordOrigin])
     )
     note = fields.String()
-
-
-class DerivedPatternSchema(Schema):
-    group = fields.Integer(required=True, validate=Range(min=0))
-    pattern = fields.String(required=True, validate=Length(1))
-    words = fields.List(fields.Nested(DerivedWordPatternSchema))
-    ending = fields.String()
-    checked = fields.Boolean()
 
 
 class ArchibabLinkSchema(Schema):
@@ -187,7 +179,7 @@ class WordSchema(Schema):
     dal = fields.Nested(DalRecordSchema, many=True)
     sadLabel = fields.String()
     isGhostWord = fields.Boolean()
-    derivedPatterns = fields.List(fields.Nested(DerivedPatternSchema))
+    nominalPattern = fields.Nested(NominalPatternSchema)
     corpusLinks = fields.Nested(CorpusLinksSchema)
     createdFrom = fields.Nested(WordCreationSchema)
 

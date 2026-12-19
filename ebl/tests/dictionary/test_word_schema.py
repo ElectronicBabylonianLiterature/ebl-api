@@ -103,12 +103,10 @@ FULL_ENTRY = {
     ],
     "sadLabel": "SAD 1: B, P (2018) 74f.",
     "isGhostWord": False,
-    "derivedPatterns": [
-        {
-            "group": 0,
-            "pattern": "purrus",
-            "words": [{"wordId": "tartāmū I", "pattern": "taptars"}],
-        }
+    "nominalPattern": {"pattern": "pirs", "checked": True},
+    "derived": [
+        [{"lemma": ["pišru"], "homonym": "I", "notes": []}],
+        [{"lemma": ["tapšertu"], "homonym": "I", "notes": [], "isNew": True}],
     ],
     "createdFrom": {"source": "SAD", "note": "Not in the CDA."},
     "corpusLinks": {
