@@ -163,7 +163,7 @@ class MongoWordRepository(WordRepository):
         return list(cursor)
 
     def list_all_words(self) -> Sequence[str]:
-        return self._collection.get_all_values("_id")
+        return self._collection.get_all_values("_id", {"isGhostWord": {"$ne": True}})
 
     def update(self, word) -> None:
         self._collection.update_one_by_id(word["_id"], {"$set": word})
