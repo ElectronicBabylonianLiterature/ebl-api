@@ -22,21 +22,24 @@ def encode_cursor(key: dict) -> str:
 def decode_cursor(token: str | None) -> dict | None:
     if token is None or token == "start":
         return None
+    parts = _cursor_parts(token) if len(token) <= 4096 else None
+    if parts is None:
+        raise DataError("Invalid sign image cursor.")
+    return {"source": parts[0], "id": parts[1], "entry": parts[2]}
+
+
+def _cursor_parts(token: str) -> list[str] | None:
     try:
-        if len(token) <= 4096:
-            parts = json.loads(b64decode(token, altchars=b"-_", validate=True))
-            if (
-                isinstance(parts, list)
-                and len(parts) == 3
-                and all(isinstance(value, str) for value in parts)
-            ):
-                # BSON strings cannot contain unpaired surrogates.
-                for part in parts:
-                    part.encode("utf-8")
-                return {"source": parts[0], "id": parts[1], "entry": parts[2]}
+        parts = json.loads(b64decode(token, altchars=b"-_", validate=True))
+        if not isinstance(parts, list) or len(parts) != 3:
+            return None
+        for part in parts:
+            if not isinstance(part, str):
+                return None
+            part.encode("utf-8")
+        return parts
     except (ValueError, RecursionError):
-        pass
-    raise DataError("Invalid sign image cursor.")
+        return None
 
 
 def _cluster_rows(

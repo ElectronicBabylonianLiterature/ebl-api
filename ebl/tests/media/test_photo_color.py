@@ -58,7 +58,11 @@ def test_alpha_survives_color_conversion() -> None:
         assert converted.getchannel("A").getpixel((0, 0)) == 76
 
 
-def test_invalid_profile_does_not_break_untagged_fallback() -> None:
-    with Image.new("RGB", (1, 1), "red") as source:
-        source.info["icc_profile"] = b"bad"
-        assert display_pixels(source).getpixel((0, 0)) == (255, 0, 0)
+@pytest.mark.parametrize("mode", ["RGB", "CMYK"])
+def test_invalid_profile_does_not_break_untagged_fallback(mode: str) -> None:
+    with Image.new("RGB", (1, 1), "red").convert(mode) as source:
+        source.info.update(icc_profile=b"bad", exif=b"private")
+        result = display_pixels(source)
+        assert result.mode == "RGB"
+        assert result.getpixel((0, 0)) == (255, 0, 0)
+        assert not result.info

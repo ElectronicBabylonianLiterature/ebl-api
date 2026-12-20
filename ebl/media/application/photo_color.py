@@ -16,15 +16,19 @@ def _transform(profile: bytes, mode: str) -> ImageCms.ImageCmsTransform:
     )
 
 
+def _apply_profile(image: Image.Image, profile: bytes) -> Image.Image:
+    try:
+        return _transform(profile, image.mode).apply(image)
+    except (ImageCms.PyCMSError, OSError, ValueError):
+        return image
+
+
 def display_pixels(image: Image.Image) -> Image.Image:
     profile = image.info.get("icc_profile")
     if image.mode in ("P", "PA") or "transparency" in image.info:
         image = image.convert("RGBA")
     if profile and image.mode in ("RGB", "RGBA", "L", "CMYK"):
-        try:
-            image = _transform(profile, image.mode).apply(image)
-        except (ImageCms.PyCMSError, OSError, ValueError):
-            pass
+        image = _apply_profile(image, profile)
     if image.mode == "CMYK":
         image = image.convert("RGB")
     image.info.clear()
