@@ -691,7 +691,13 @@ For regeneration, call `migrate_cropped_images.regenerate_images` with
 the application context, an authenticated curator, an explicit
 `AnnotationTarget` and the current set revision. The old bulk deletion
 command is disabled. The offline training export supports only verified
-public originals up to 40 MP and 128 MiB. It stops on unresolved sets.
+public originals up to 40 MP and 128 MiB. Use `-f finished` or `-f selected`
+to include the corresponding list in `ebl/fragmentarium/annotations.json`.
+Use `-f unfinished` to exclude the finished list. A missing list is an
+error. An empty inclusion list or one with no matches exports no sets.
+Only nonempty sets in the requested selection undergo binding checks.
+An unresolved set in that selection stops the export. Omitting `-f`
+includes all nonempty sets.
 The same 128 MiB file limit applies to Tag Signs at or below 40 MP.
 Larger files in this pixel range can be archived. Migration reports
 `Tag Signs unavailable` for these originals, including on dry runs.
@@ -763,9 +769,14 @@ tiles for eligible JPEGs above 40 MP. Grant the uploader access to
 Each worker can require three bytes per pixel of decoder scratch space
 plus the source file. Use `--photo-workers 1` to limit parallel work.
 Native tile sources are limited to 512 million pixels and 512 MiB.
-A malformed ICC profile or one larger than 1 MiB requires operator review.
-The worker distinguishes invalid ICC segments (`InvalidTileProfileError`)
-from oversized profiles so neither causes indefinite automatic retries.
+Native zoom checks ICC segments in the JPEG header before the first scan.
+For tagged originals it checks segment completeness, declared profile
+length, signature and tag ranges. It requires a three-component source
+and an RGB profile that LittleCMS can transform to sRGB. These checks do
+not certify every ICC tag or color accuracy. Tiles retain the original
+profile. Invalid or incompatible profiles (`InvalidTileProfileError`)
+and profiles over 1 MiB (`UnsupportedTileSourceError`) require operator
+review and stop automatic retries.
 The uploader reports originals beyond these limits as `unsupported`.
 Retrying the same source cannot enable zoom. Tile sets whose dimensions
 disagree with the original stay hidden until explicit repair.

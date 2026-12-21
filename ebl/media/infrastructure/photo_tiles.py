@@ -18,20 +18,22 @@ from ebl.media.application.media_runtime import (
 )
 from ebl.media.domain import MediaRepresentation
 from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg_structure
-from ebl.media.infrastructure.backfill_jpeg_segments import read_marker, read_payload
+from ebl.media.infrastructure.backfill_jpeg_segments import (
+    SOF_MARKERS,
+    frame_dimensions,
+    read_marker,
+    read_payload,
+)
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
 from ebl.media.infrastructure.photo_overview import Overview, encode_overview
+from ebl.media.infrastructure.tile_profile import (
+    InvalidTileProfileError as InvalidTileProfileError,
+    TileProfile,
+    UnsupportedTileSourceError as UnsupportedTileSourceError,
+)
 
 TILE_SIZE = 512
 TileSink = Callable[[int, int, int, bytes], None]
-
-
-class UnsupportedTileSourceError(ValueError):
-    """The original can be archived but cannot be tiled without modification."""
-
-
-class InvalidTileProfileError(UnsupportedTileSourceError):
-    """The embedded ICC segments do not form a complete profile."""
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -49,32 +51,22 @@ class _Metadata:
 def _metadata(content: BinaryIO, size: int) -> _Metadata:
     content.seek(2)
     orientation = 1
-    chunks: dict[int, bytes] = {}
-    count = 0
+    profile = TileProfile()
+    components = 0
     while (marker := read_marker(content)) != 0xDA:
         data = read_payload(content, size)
         if marker == 0xE1 and data.startswith(b"Exif\0\0"):
             exif = Image.Exif()
             exif.load(data)
             orientation = int(exif.get(274, 1))
-        if marker == 0xE2 and data.startswith(b"ICC_PROFILE\0"):
-            if (
-                len(data) <= 14
-                or not 1 <= data[12] <= data[13]
-                or data[12] in chunks
-                or (chunks and count != data[13])
-            ):
-                raise InvalidTileProfileError("Invalid ICC profile")
-            count = data[13]
-            chunks[data[12]] = data[14:]
-    if len(chunks) != count:
-        raise InvalidTileProfileError("Incomplete ICC profile")
+        elif marker == 0xE2 and data.startswith(b"ICC_PROFILE"):
+            profile.add(data)
+        elif marker in SOF_MARKERS:
+            frame_dimensions(data)
+            components = data[5]
     if orientation not in range(1, 9):
         raise ValueError("Inconsistent JPEG metadata")
-    if sum(map(len, chunks.values())) > 1024 * 1024:
-        raise UnsupportedTileSourceError("JPEG tile ICC profile exceeds 1 MiB")
-    profile = b"".join(chunks[i] for i in sorted(chunks))
-    return _Metadata(orientation, profile or None)
+    return _Metadata(orientation, profile.assemble(components))
 
 
 def verify_tile_profile(content: BinaryIO, size: int) -> None:

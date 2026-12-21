@@ -5,8 +5,11 @@ from marshmallow import EXCLUDE
 from pymongo.database import Database
 
 from ebl.changelog import Changelog
-from ebl.errors import ConflictError, DataError
-from ebl.fragmentarium.application.annotation_target import HISTORICAL, AnnotationTarget
+from ebl.errors import DataError
+from ebl.fragmentarium.application.annotation_target import (
+    AnnotationTarget,
+    ExportSelection,
+)
 from ebl.fragmentarium.application.annotation_readings import ReadingLabel
 from ebl.fragmentarium.application.annotations_repository import (
     ALL_SIGNS,
@@ -103,22 +106,10 @@ class MongoAnnotationsRepository(AnnotationsRepository):
             self._database
         )
 
-    def export_targets(self) -> Sequence[AnnotationTarget]:
-        rows = self._database[COLLECTION].find(
-            {"annotations.0": {"$exists": True}},
-            {"fragmentNumber": 1, "mediaId": 1, "revision": 1},
-        )
-        try:
-            return [
-                AnnotationTarget.parse(
-                    MuseumNumber.of(row["fragmentNumber"]),
-                    row["mediaId"],
-                    row["revision"],
-                )
-                for row in rows
-            ]
-        except (KeyError, DataError) as error:
-            raise ConflictError(HISTORICAL) from error
+    def export_targets(
+        self, selection: ExportSelection | None = None
+    ) -> Sequence[AnnotationTarget]:
+        return mongo_annotation_reads.export_targets(self._database, selection)
 
     def find_by_sign(
         self,

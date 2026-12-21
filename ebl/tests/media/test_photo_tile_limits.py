@@ -9,6 +9,7 @@ from PIL import Image, ImageOps
 
 from ebl.media.domain import MediaChecksum, MediaRepresentation
 from ebl.media.infrastructure import photo_tiles
+from ebl.tests.media.tile_profiles import rgb_profile
 
 
 def _jpeg(width: int = 17, height: int = 13, orientation: int = 1) -> bytes:
@@ -98,6 +99,8 @@ def _icc(chunk: bytes) -> bytes:
         _icc(b"\x01\x02a"),
         _icc(b"\x01\x01a") * 2,
         _icc(b"\x01\x02a") + _icc(b"\x02\x03b"),
+        _icc(b"\x01\x01junk"),
+        _icc(b"\x01\x01" + rgb_profile()[:-1]),
     ],
 )
 def test_reject_incomplete_or_conflicting_icc_metadata(segments: bytes) -> None:
@@ -111,6 +114,60 @@ def test_reject_incomplete_or_conflicting_icc_metadata(segments: bytes) -> None:
     with pytest.raises(photo_tiles.InvalidTileProfileError):
         photo_tiles.build_tiles(source, _representation(malformed), emit)
     emit.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "offset, replacement",
+    [
+        (16, b"GRAY"),
+        (36, b"bad!"),
+        (128, b"\xff" * 4),
+        (136, b"\xff" * 4),
+    ],
+)
+def test_complete_segments_still_require_a_usable_rgb_profile(offset, replacement):
+    profile = bytearray(rgb_profile())
+    profile[offset : offset + 4] = replacement
+    content = _jpeg()
+    bad = content[:2] + _icc(b"\x01\x01" + bytes(profile)) + content[2:]
+    with patch.object(photo_tiles.subprocess, "run") as decode:
+        _reject(bad, _representation(bad), "ICC")
+    decode.assert_not_called()
+
+
+def test_rgb_profile_on_grayscale_original_is_incompatible():
+    with Image.new("L", (2, 2)) as image, io.BytesIO() as data:
+        image.save(data, "JPEG", icc_profile=rgb_profile())
+        with pytest.raises(photo_tiles.InvalidTileProfileError, match="incompatible"):
+            photo_tiles.verify_tile_profile(data, len(data.getvalue()))
+        assert data.tell() == 0
+
+
+def test_profile_that_cannot_build_a_color_transform_is_permanently_rejected():
+    profile = bytearray(rgb_profile())
+    profile[12:16] = b"bad!"
+    content = _jpeg()
+    bad = content[:2] + _icc(b"\x01\x01" + bytes(profile)) + content[2:]
+    with pytest.raises(photo_tiles.InvalidTileProfileError, match="Unusable"):
+        photo_tiles.verify_tile_profile(io.BytesIO(bad), len(bad))
+
+
+@pytest.mark.parametrize("extra", [0, 1])
+def test_tile_profile_boundary_and_permanent_rejection(extra: int) -> None:
+    source = io.BytesIO()
+    with Image.new("RGB", (4, 4)) as image:
+        image.save(source, "JPEG", icc_profile=rgb_profile(1024 * 1024 + extra))
+    data = source.getvalue()
+    if not extra:
+        photo_tiles.verify_tile_profile(source, len(data))
+    else:
+        with pytest.raises(photo_tiles.UnsupportedTileSourceError, match="exceeds"):
+            photo_tiles.verify_tile_profile(source, len(data))
+        with pytest.raises(photo_tiles.UnsupportedTileSourceError, match="exceeds"):
+            photo_tiles.build_tiles(
+                io.BytesIO(data), _representation(data, 4, 4), Mock()
+            )
+    assert source.tell() == 0
 
 
 def test_oversized_profile_and_invalid_orientation_fail_before_decode() -> None:
@@ -132,7 +189,7 @@ def test_overview_budget_and_encoded_document_limit() -> None:
 
 
 def test_oversized_overview_shrinks_without_resampling_native_tiles() -> None:
-    profile = b"embedded profile"
+    profile = rgb_profile()
     exif = Image.Exif()
     exif[274] = 6
     with Image.new("RGB", (4096, 1536), "teal") as image, io.BytesIO() as data:

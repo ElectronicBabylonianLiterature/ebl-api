@@ -19,13 +19,10 @@ from ebl.media.domain import (
     MediaRepresentation,
     MediaRepresentations,
 )
-from ebl.media.infrastructure.photo_tiles import (
-    UnsupportedTileSourceError,
-    build_tiles,
-    verify_tile_profile,
-)
+from ebl.media.infrastructure.photo_tiles import build_tiles
 from ebl.media.web.bootstrap import create_media_routes
 from ebl.tests.media.factories import photo_media, stored_media
+from ebl.tests.media.tile_profiles import rgb_profile
 from ebl.tests.media.web.helpers import body, get
 from ebl.users.domain.user import Guest
 
@@ -35,10 +32,11 @@ def test_native_tiles_reassemble_the_oriented_jpeg(orientation: int) -> None:
     exif = Image.Exif()
     exif[274] = orientation
     data = io.BytesIO()
+    profile = rgb_profile()
     with Image.new("RGB", (603, 529), "navy") as source:
         with Image.new("RGB", (221, 495), "red") as patch:
             source.paste(patch, (1, 23))
-        source.save(data, "JPEG", exif=exif, icc_profile=b"test")
+        source.save(data, "JPEG", exif=exif, icc_profile=profile)
     content = data.getvalue()
     rep = MediaRepresentation(
         "image/jpeg",
@@ -56,7 +54,7 @@ def test_native_tiles_reassemble_the_oriented_jpeg(orientation: int) -> None:
         def emit(divisor: int, x: int, y: int, png: bytes) -> None:
             assert divisor == 1
             with Image.open(io.BytesIO(png)) as tile:
-                assert tile.info["icc_profile"] == b"test"
+                assert tile.info["icc_profile"] == profile
                 actual.paste(tile, (512 * x, 512 * y))
 
         result = build_tiles(io.BytesIO(content), rep, emit)
@@ -65,25 +63,7 @@ def test_native_tiles_reassemble_the_oriented_jpeg(orientation: int) -> None:
         assert actual.tobytes() == expected.tobytes()
         with Image.open(io.BytesIO(result.overview)) as preview:
             assert preview.size == (info.display_width, info.display_height)
-            assert preview.info["icc_profile"] == b"test"
-
-
-def test_tile_profile_boundary_and_permanent_rejection() -> None:
-    for extra in (0, 1):
-        source = io.BytesIO()
-        with Image.new("RGB", (4, 4)) as image:
-            image.save(source, "JPEG", icc_profile=b"a" * (1024 * 1024 + extra))
-        data = source.getvalue()
-        if not extra:
-            verify_tile_profile(source, len(data))
-        else:
-            with pytest.raises(UnsupportedTileSourceError):
-                verify_tile_profile(source, len(data))
-            checksum = MediaChecksum(value=hashlib.sha256(data).hexdigest())
-            rep = MediaRepresentation("image/jpeg", 4, 4, len(data), checksum)
-            with pytest.raises(UnsupportedTileSourceError):
-                build_tiles(io.BytesIO(data), rep, Mock())
-        assert source.tell() == 0
+            assert preview.info["icc_profile"] == profile
 
 
 def test_reject_changed_bytes_before_emitting_any_tiles() -> None:

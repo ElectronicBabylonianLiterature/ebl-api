@@ -23,6 +23,12 @@ class AnnotationForbidden(Exception):
 
 
 @dataclass(frozen=True)
+class ExportSelection:
+    numbers: tuple[str, ...]
+    exclude: bool = False
+
+
+@dataclass(frozen=True)
 class AnnotationTarget:
     number: MuseumNumber
     media_id: MediaId

@@ -1,17 +1,39 @@
 from pymongo.client_session import ClientSession
 from pymongo.database import Database
 
-from ebl.errors import ConflictError, NotFoundError
+from ebl.errors import ConflictError, DataError, NotFoundError
 from ebl.fragmentarium.application.annotation_target import (
     HISTORICAL,
     STALE,
     AnnotationTarget,
+    ExportSelection,
 )
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
 COLLECTION = "annotations"
 FRAGMENT_FIELDS = {"authorizedScopes": 1, "text": 1}
 BINDING = {"mediaId": 1, "revision": 1, "annotationRevision": 1, "frame": 1}
+
+
+def export_targets(
+    database: Database, selection: ExportSelection | None
+) -> list[AnnotationTarget]:
+    query: dict = {"annotations.0": {"$exists": True}}
+    if selection is not None:
+        operator = "$nin" if selection.exclude else "$in"
+        query["fragmentNumber"] = {operator: list(selection.numbers)}
+    rows = database[COLLECTION].find(
+        query, {"fragmentNumber": 1, "mediaId": 1, "revision": 1}
+    )
+    try:
+        return [
+            AnnotationTarget.parse(
+                MuseumNumber.of(row["fragmentNumber"]), row["mediaId"], row["revision"]
+            )
+            for row in rows
+        ]
+    except (KeyError, TypeError, ValueError, DataError) as error:
+        raise ConflictError(HISTORICAL) from error
 
 
 def fragment(database: Database, number: MuseumNumber) -> dict:

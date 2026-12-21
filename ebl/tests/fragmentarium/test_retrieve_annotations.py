@@ -107,7 +107,7 @@ def test_argument_parsing_only_one_argument():
 
 def test_argument_parsing_defaults(when):
     mock_context = mock({"annotations_repository": mock(), "media": mock()})
-    when(mock_context.annotations_repository).export_targets().thenReturn([])
+    when(mock_context.annotations_repository).export_targets(None).thenReturn([])
     when(retrieve_annotations).create_context().thenReturn(mock_context)
 
     created_dirs = []

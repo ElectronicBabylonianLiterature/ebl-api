@@ -6,7 +6,10 @@ from typing import Iterable, Sequence
 import attr
 
 from ebl.changelog import Changelog
-from ebl.fragmentarium.application.annotation_target import AnnotationTarget
+from ebl.fragmentarium.application.annotation_target import (
+    AnnotationTarget,
+    ExportSelection,
+)
 from ebl.fragmentarium.application.annotation_readings import ReadingLabel
 from ebl.fragmentarium.application.annotation_validation import (
     revision_of,
@@ -117,7 +120,9 @@ class AnnotationsRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def export_targets(self) -> Sequence[AnnotationTarget]:
+    def export_targets(
+        self, selection: ExportSelection | None = None
+    ) -> Sequence[AnnotationTarget]:
         raise NotImplementedError
 
     @abstractmethod
