@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from typing import Optional
 
 from pymongo.change_stream import CollectionChangeStream
 
@@ -42,7 +43,7 @@ class SnapshotChanges:
     @classmethod
     def read(
         cls, changes: CollectionChangeStream, fields: SnapshotFields | None
-    ) -> "SnapshotChanges | None":
+    ) -> Optional["SnapshotChanges"]:
         batch = cls()
         for _ in range(64):
             event = changes.try_next()
