@@ -100,7 +100,9 @@ def _icc(chunk: bytes) -> bytes:
         _icc(b"\x01\x01a") * 2,
         _icc(b"\x01\x02a") + _icc(b"\x02\x03b"),
         _icc(b"\x01\x01junk"),
-        _icc(b"\x01\x01" + rgb_profile()[:-1]),
+        pytest.param(
+            _icc(b"\x01\x01" + rgb_profile()[:-1]), id="truncated-rgb-profile"
+        ),
     ],
 )
 def test_reject_incomplete_or_conflicting_icc_metadata(segments: bytes) -> None:
