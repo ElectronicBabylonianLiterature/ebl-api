@@ -26,6 +26,13 @@ PLUS = Step("plus")
 CHOICE = (Step("begin"), A, B, Step("or"), B, Step("end"))
 
 
+def test_only_mapped_positions_can_complete_a_window():
+    index = PositionIndex()
+    index.add_stream(0, "A\nA\nA", [1])
+    index.add_stream(1, "A\nA\nA", [1, 3])
+    assert index.starts(((A,), (A,))) == {1: [1]}
+
+
 def test_generated_windows_match_reference():
     random = Random(871)
     tokens = ["A", "B", "A/B", "B/A", "C|A", "C|A/B", "AB", "A0", "?", "X", ""]

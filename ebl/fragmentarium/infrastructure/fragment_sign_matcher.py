@@ -1,9 +1,12 @@
 from typing import Sequence
 
-from ebl.common.query.sign_positions import (
+from ebl.common.query.source_lines import (
     array_or_empty,
-    expanded_rows,
+    complete_starts,
     is_text_line_type,
+)
+from ebl.common.query.sign_positions import (
+    expanded_rows,
     mandatory_signs,
     matching_starts,
     sign_stream,
@@ -114,32 +117,22 @@ class SignMatcher:
                     )
         return matching_starts(self.pattern, "$signs")
 
-    def _source_lines(self) -> dict:
-        indices = {
+    @staticmethod
+    def _source_indices() -> dict:
+        return {
             "$filter": {
                 "input": {"$range": [0, {"$size": "$lineTypes"}]},
                 "as": "n",
                 "cond": is_text_line_type({"$arrayElemAt": ["$lineTypes", "$$n"]}),
             }
         }
-        width = len(self.pattern)
-        mapped = {
-            "$filter": {
-                "input": expanded_rows("$starts", width),
-                "as": "ordinal",
-                "cond": {"$lt": ["$$ordinal", {"$size": "$$indices"}]},
-            }
-        }
+
+    def _source_lines(self) -> dict:
         return {
-            "$let": {
-                "vars": {"indices": indices},
-                "in": {
-                    "$map": {
-                        "input": mapped,
-                        "as": "ordinal",
-                        "in": {"$arrayElemAt": ["$$indices", "$$ordinal"]},
-                    }
-                },
+            "$map": {
+                "input": expanded_rows("$starts", len(self.pattern)),
+                "as": "ordinal",
+                "in": {"$arrayElemAt": ["$indices", "$$ordinal"]},
             }
         }
 
@@ -159,6 +152,14 @@ class SignMatcher:
                 }
             },
             {"$match": {"starts.0": {"$exists": True}}},
+            {"$set": {"indices": self._source_indices()}},
+            {
+                "$set": {
+                    "starts": complete_starts(
+                        "$starts", len(self.pattern), {"$size": "$indices"}
+                    )
+                }
+            },
             {
                 "$project": {
                     "museumNumber": True,

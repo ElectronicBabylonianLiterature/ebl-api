@@ -191,16 +191,19 @@ def test_transliteration_pipelines_have_no_expression_matching_operators():
 
 def test_null_manuscript_does_not_shift_the_matching_manuscript():
     query = Mock()
-    query.match.side_effect = lambda stream: [(0, 0)] if stream == "KU" else []
+    query.match.return_value = [(0, 0)]
     matches = find_manuscript_matches(
         query,
         {
             "signs": [None, "KU"],
-            "manuscripts": [{"id": 13}, {"id": 42}],
+            "manuscripts": [
+                {"id": 13},
+                {"id": 42, "colophon": {"lines": [{"type": "TextLine"}]}},
+            ],
             "lines": [],
         },
     )
-    query.match.assert_called_once_with("KU")
+    query.match.assert_called_once_with("KU", line_count=1)
     assert matches == [(42, {(0, 0): None}, [])]
 
 

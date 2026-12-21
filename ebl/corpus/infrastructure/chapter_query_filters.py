@@ -1,6 +1,7 @@
 from typing import Any, Dict, Iterable, List, Mapping, Tuple
 from bson.code import Code
 from ebl.corpus.domain.chapter_query import searchable_signs
+from ebl.corpus.infrastructure.corpus_position_index import manuscript_locations
 from ebl.transliteration.domain.transliteration_query import TransliterationQuery
 
 
@@ -28,40 +29,28 @@ def filter_query_by_transliteration(
 
 def find_manuscript_matches(query: TransliterationQuery, chapter: Mapping) -> List:
     results = []
+    locations = manuscript_locations(chapter.get("lines") or [])
     for idx, signs in enumerate(chapter["signs"]):
         if signs is None or idx >= len(chapter["manuscripts"]):
             continue
         manuscript = chapter["manuscripts"][idx]
         unplaced = (manuscript.get("unplacedLines") or {}).get("lines") or []
         count = sum(line.get("type") == "TextLine" for line in unplaced)
-        matches = query.match(searchable_signs(signs, count))
+        indexes = [line for line, _ in locations.get(manuscript["id"], [])]
+        colophon = (manuscript.get("colophon") or {}).get("lines") or []
+        visible = len(indexes) + sum(
+            line.get("type") == "TextLine" for line in colophon
+        )
+        matches = query.match(searchable_signs(signs, count), line_count=visible)
         if matches:
             results.append(
                 (
                     manuscript["id"],
                     dict.fromkeys(matches),
-                    get_line_indexes(chapter, idx),
+                    indexes,
                 )
             )
     return results
-
-
-def get_line_indexes(chapter: Mapping, idx: int) -> List:
-    return [
-        line_idx
-        for line_idx, manuscript in get_all_line_manuscript_indexes(chapter)
-        if manuscript["manuscriptId"] == chapter["manuscripts"][idx]["id"]
-        and manuscript["line"]["type"] == "TextLine"
-    ]
-
-
-def get_all_line_manuscript_indexes(chapter: Mapping) -> List:
-    return [
-        (lineIdx, manuscript)
-        for lineIdx, line in enumerate(chapter["lines"])
-        for variant in line["variants"]
-        for manuscript in variant["manuscripts"]
-    ]
 
 
 def find_chapter_query_lines(

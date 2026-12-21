@@ -1,7 +1,10 @@
 from typing import List, Dict
-from ebl.common.query.sign_positions import (
+from ebl.common.query.source_lines import (
     array_or_empty,
+    complete_starts,
     is_text_line_type,
+)
+from ebl.common.query.sign_positions import (
     matching_starts,
     paired_streams,
     expanded_rows,
@@ -134,18 +137,9 @@ class CorpusSignMatcher:
         ]
 
     def _filter_line_variants_to_include(self) -> List[Dict]:
-        complete = {
-            "$filter": {
-                "input": "$textLinesToInclude",
-                "as": "i",
-                "cond": {
-                    "$lt": [
-                        {"$add": ["$$i", self._pattern_length - 1]},
-                        "$_maxLength",
-                    ]
-                },
-            }
-        }
+        complete = complete_starts(
+            "$textLinesToInclude", self._pattern_length, "$_maxLength"
+        )
         return [
             {
                 "$project": {

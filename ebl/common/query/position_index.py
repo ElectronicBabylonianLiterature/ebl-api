@@ -8,7 +8,10 @@ from ebl.common.query.position_postings import (
     PositionPostings,
     indexed_pattern as indexed_pattern,
 )
-from ebl.transliteration.domain.transliteration_query import LinePattern
+from ebl.transliteration.domain.transliteration_query import (
+    LinePattern,
+    mapped_sign_lines,
+)
 
 
 class PositionIndex:
@@ -29,16 +32,12 @@ class PositionIndex:
         document: int,
         stream: str,
         locations: Sequence,
-        *,
-        mapped_only: bool = False,
     ) -> None:
-        rows = stream.split("\n")
-        if mapped_only:
-            rows = rows[: len(locations)]
+        rows = mapped_sign_lines(stream, len(locations))
         end = len(self.locations) + len(rows)
         for n, line in enumerate(rows):
             row = len(self.locations)
-            self.locations.append(locations[n] if n < len(locations) else None)
+            self.locations.append(locations[n])
             self._document.append(document)
             self._end.append(end)
             tokens = [t for t in line.split(" ") if t]
@@ -138,9 +137,7 @@ class PositionIndex:
     def iter_locations(self, starts: list[int], width: int) -> Iterator:
         for row in starts:
             for i in range(width):
-                location = self.locations[row + i]
-                if location is not None:
-                    yield location
+                yield self.locations[row + i]
 
     def expand(self, starts: list[int], width: int) -> list:
         return list(self.iter_locations(starts, width))

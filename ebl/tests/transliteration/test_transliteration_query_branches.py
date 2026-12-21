@@ -25,3 +25,10 @@ def test_separate_wildcards_consume_two_positions() -> None:
 def test_empty_alternative_is_invalid() -> None:
     with pytest.raises(DataError):
         _query("[?|]")
+
+
+def test_unmapped_overlap_cannot_extend_a_complete_passage():
+    query = _query("?\n?")
+    assert query.match("A\nB\nC", line_count=1) == []
+    assert query.match("A\nB\nC", line_count=2) == [(0, 1)]
+    assert query.match("A\nB\nC", line_count=3) == [(0, 2)]

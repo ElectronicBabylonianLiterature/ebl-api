@@ -2,6 +2,7 @@ from typing import (
     Callable,
     MutableSequence,
     Optional,
+    Protocol,
     Sequence,
     TypeVar,
     cast,
@@ -12,7 +13,6 @@ import attr
 from pydash import flat_map_deep
 
 from ebl.errors import NotFoundError
-from ebl.transliteration.application.sign_repository import SignRepository
 from ebl.transliteration.domain.atf import Flag, VARIANT_SEPARATOR
 from ebl.transliteration.domain.enclosure_tokens import Gloss
 from ebl.transliteration.domain.enclosure_type import EnclosureType
@@ -77,9 +77,15 @@ def skip_erasures(func: VisitorMethod) -> VisitorMethod:
     return cast(VisitorMethod, inner)
 
 
+class SignLookup(Protocol):
+    def search(self, reading: str, sub_index: Optional[int]) -> Optional[Sign]: ...
+
+    def find(self, name: SignName) -> Sign: ...
+
+
 @attr.s(auto_attribs=True)
 class SignsVisitor(SignsCollectingVisitor):
-    _sign_repository: SignRepository
+    _sign_repository: SignLookup
     _is_deep: bool = True
     _to_unicode: bool = False
     _standardizations: MutableSequence[Standardization] = attr.ib(

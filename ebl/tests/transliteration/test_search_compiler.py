@@ -182,3 +182,30 @@ def test_empty_and_invalid_input_skip_lookup() -> None:
     with pytest.raises(DataError, match="single string"):
         factory.create(Mock())
     assert not repository.mock_calls
+
+
+@pytest.mark.parametrize("use_lexicon", [True, False])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "-".join(["ma"] * 500),
+        "-".join(["gi₆"] * (MAX_QUERY_STEPS + 1)),
+        "ba\n" + "-".join(["ma"] * MAX_QUERY_STEPS),
+        "[" + "-".join(["ma"] * MAX_QUERY_STEPS) + "|ti]",
+    ],
+)
+def test_over_budget_joined_signs_do_not_query_the_repository(text, use_lexicon):
+    repository = Mock()
+    factory = TransliterationQueryFactory(repository, use_lexicon=use_lexicon)
+    with pytest.raises(DataError, match="search steps"):
+        factory.create(text)
+    assert not repository.mock_calls
+
+
+@pytest.mark.parametrize("use_lexicon", [True, False])
+def test_exact_budget_joined_signs_still_compile(use_lexicon):
+    repository = Mock()
+    repository.search.return_value = Sign(SignName("MA"))
+    factory = TransliterationQueryFactory(repository, use_lexicon=use_lexicon)
+    query = factory.create("-".join(["ma"] * MAX_QUERY_STEPS))
+    assert len(query.lines[0]) == MAX_QUERY_STEPS

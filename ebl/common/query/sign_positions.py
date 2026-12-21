@@ -7,6 +7,11 @@ Only literal data is supplied by the query. No dynamic MongoDB operators.
 from typing import Sequence
 
 from ebl.common.query.sign_program import matches_sign_line
+from ebl.common.query.source_lines import (
+    array_or_empty,
+    text_line_count,
+    manuscript_has_match,
+)
 
 from ebl.transliteration.domain.transliteration_query import LinePattern, as_pattern
 
@@ -27,25 +32,6 @@ def mandatory_signs(lines: Sequence[LinePattern]) -> list[str]:
 def sign_stream(value: str) -> dict:
     """Ignore malformed legacy rows while the write guard is unavailable."""
     return {"$cond": [{"$eq": [{"$type": value}, "string"]}, value, ""]}
-
-
-def array_or_empty(value: str) -> dict:
-    return {"$cond": [{"$isArray": value}, value, []]}
-
-
-def is_text_line_type(value: str | dict) -> dict:
-    return {
-        "$cond": [
-            {"$eq": [{"$type": value}, "string"]},
-            {
-                "$and": [
-                    {"$eq": [{"$strLenBytes": value}, len("TextLine")]},
-                    {"$eq": [{"$indexOfBytes": [value, "TextLine"]}, 0]},
-                ]
-            },
-            False,
-        ]
-    }
 
 
 def matching_starts(
@@ -174,16 +160,11 @@ def matching_stream(
     starts = matching_starts(patterns, "$$stream")
     if manuscripts:
         streams = paired_streams(manuscripts, "$signs")
-        unplaced = {
-            "$size": {
-                "$filter": {
-                    "input": array_or_empty("$$stream.manuscript.unplacedLines.lines"),
-                    "as": "line",
-                    "cond": is_text_line_type("$$line.type"),
-                }
-            }
-        }
+        unplaced = text_line_count("$$stream.manuscript.unplacedLines.lines")
         starts = matching_starts(patterns, "$$stream.signs", exclude_tail=unplaced)
+        matched = manuscript_has_match(starts, len(patterns), "$$stream.manuscript")
+    else:
+        matched = {"$gt": [{"$size": starts}, 0]}
     return {
         "$expr": {
             "$anyElementTrue": [
@@ -191,7 +172,7 @@ def matching_stream(
                     "$map": {
                         "input": streams,
                         "as": "stream",
-                        "in": {"$gt": [{"$size": starts}, 0]},
+                        "in": matched,
                     }
                 }
             ]

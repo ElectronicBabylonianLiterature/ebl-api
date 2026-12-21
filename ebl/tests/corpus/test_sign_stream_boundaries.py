@@ -16,6 +16,7 @@ from ebl.corpus.infrastructure.corpus_search_aggregations import CorpusPatternMa
 from ebl.fragmentarium.infrastructure.canonical_signs import QUERY_COLLATION
 from ebl.tests.corpus.mongo_text_repository_fixtures import CHAPTER_FILTERED_QUERY
 from ebl.transliteration.application.signs_visitor import SignsVisitor
+from ebl.transliteration.domain.tokens import NullSignsCollectingVisitor
 from ebl.transliteration.domain.transliteration_query import Step, TransliterationQuery
 from ebl.transliteration.domain.sign import Sign, SignName, Value
 
@@ -157,7 +158,39 @@ def test_detail_keeps_unique_tail_of_shared_line_matches(
     stream = f"MA\n{shared_line}\nTI"
     literary = rows[:2] if last_line_is_colophon else rows
     chapter = _chapter(1, [stream], literary)
+    if last_line_is_colophon:
+        chapter["manuscripts"][0]["colophon"] = {"lines": [{"type": "TextLine"}]}
     result = filter_query_by_transliteration(query, [chapter])[0]
     assert result["lines"] == literary
     expected = {"1": [0]} if last_line_is_colophon else {}
     assert result["colophonLinesInQuery"]["colophonLinesInQuery"] == expected
+
+
+def test_detail_search_rejects_phantom_colophon_rows(database):
+    query = TransliterationQuery("?\n?", NullSignsCollectingVisitor())
+    chapter = _chapter(1, ["A\nA\nA"], [{}, _line(_entry(True)), _line(_entry(1))])
+    criteria = matching_stream(query.lines, manuscripts="$manuscripts")
+    database.chapters.insert_one(chapter)
+    assert database.chapters.count_documents(criteria) == 0
+    assert not filter_query_by_transliteration(query, [chapter])[0]["lines"]
+
+
+def test_detail_search_keeps_only_the_mapped_overlap(database):
+    query = TransliterationQuery("?\n?", NullSignsCollectingVisitor())
+    chapter = _chapter(1, ["A\nA\nA"], [_line(_entry(1))])
+    chapter["manuscripts"][0]["colophon"] = {"lines": [{"type": "TextLine"}]}
+    database.chapters.insert_one(chapter)
+    criteria = matching_stream(query.lines, manuscripts="$manuscripts")
+    assert database.chapters.count_documents(criteria) == 1
+    [detail] = filter_query_by_transliteration(query, [chapter])
+    assert len(detail["lines"]) == 1
+    assert detail["colophonLinesInQuery"]["colophonLinesInQuery"] == {"1": [0]}
+
+
+def test_chapter_cannot_complete_a_match_with_an_unplaced_line():
+    chapter = attr.evolve(
+        CHAPTER_FILTERED_QUERY, signs=("A\nB\nC\nD",), is_filtered_query=False
+    )
+    query = TransliterationQuery("?\n?\n?", NullSignsCollectingVisitor())
+    assert not chapter.get_matching_lines(query)
+    assert not chapter.get_matching_colophon_lines(query)

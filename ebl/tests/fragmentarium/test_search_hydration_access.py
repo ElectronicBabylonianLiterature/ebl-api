@@ -5,7 +5,11 @@ import pytest
 from bson.code import Code
 
 from ebl.common.domain.scopes import Scope
-from ebl.fragmentarium.infrastructure.canonical_signs import QUERY_COLLATION
+from ebl.fragmentarium.domain.fragment import Fragment
+from ebl.fragmentarium.infrastructure.canonical_signs import (
+    QUERY_COLLATION,
+    stored_with_signs,
+)
 from ebl.fragmentarium.infrastructure.fragment_pattern_matcher import PatternMatcher
 from ebl.fragmentarium.infrastructure.fragment_position_index import (
     build_fragment_index,
@@ -16,7 +20,9 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository_get_summary impo
 )
 from ebl.tests.factories.fragment import TransliteratedFragmentFactory
 from ebl.transliteration.domain.museum_number import MuseumNumber
-from ebl.transliteration.domain.transliteration_query import Step
+from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
+from ebl.transliteration.domain.tokens import NullSignsCollectingVisitor
+from ebl.transliteration.domain.transliteration_query import Step, TransliterationQuery
 
 
 @pytest.mark.parametrize(
@@ -168,3 +174,42 @@ def test_changed_project_recomputes_filtered_page(
     assert page_sizes == [1, 0]
     assert page.total_documents == page.match_count_total == 0
     assert not page.items
+
+
+@pytest.mark.parametrize("indexed", [False, True])
+@pytest.mark.parametrize("width", [1, 2])
+def test_counts_only_complete_source_windows(database, indexed, width):
+    for number, length in enumerate([width - 1, width + 1]):
+        database.fragments.insert_one(
+            stored_with_signs(
+                {
+                    "_id": f"K.{number}",
+                    "museumNumber": {"number": str(number)},
+                    "_sortKey": number,
+                    "signs": "A\nA\nA\nA",
+                    "text": {
+                        "lines": [{"type": "Surface"}]
+                        + [{"type": "TextLine"} for _ in range(length)]
+                    },
+                }
+            )
+        )
+    lines = ((Step("sign", "A"),),) * width
+    query = {"transliteration": lines, "limit": 1}
+    pipeline = PatternMatcher(query, Mock(), indexed=indexed).build_pipeline()
+    page = next(database.fragments.aggregate(pipeline, collation=QUERY_COLLATION))
+    assert page["totalDocuments"] == 1
+    assert page["matchCountTotal"] == 2
+    [item] = page["items"]
+    assert item["_id"] == "K.1"
+    assert item["matchCount"] == 2
+    assert item["matchingLines"] == ([1, 2] if width == 1 else [1, 2, 2, 3])
+    assert fragment_page(build_fragment_index(database.fragments), lines, query) == page
+
+
+def test_fragment_does_not_return_the_first_line_of_an_incomplete_match():
+    fragment = Fragment(
+        number=MuseumNumber.of("K.1"), text=parse_atf_lark("1. ku"), signs="A\nB"
+    )
+    query = TransliterationQuery("?\n?", NullSignsCollectingVisitor())
+    assert not fragment.get_matching_lines(query).text_lines

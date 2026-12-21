@@ -71,12 +71,19 @@ def manuscript_matches(
     query: TransliterationQuery,
     signs: Sequence[Optional[str]],
     manuscripts: Sequence[Manuscript],
+    lengths: Sequence[int],
 ) -> Sequence[Sequence[tuple[int, int]]]:
     return [
-        query.match(
-            searchable_signs(stream, len(manuscripts[index].unplaced_lines.text_lines))
+        (
+            query.match(
+                searchable_signs(
+                    stream, len(manuscripts[index].unplaced_lines.text_lines)
+                ),
+                line_count=lengths[index]
+                - len(manuscripts[index].unplaced_lines.text_lines),
+            )
+            if stream is not None
+            else []
         )
-        if stream is not None
-        else []
         for index, stream in enumerate(signs[: len(manuscripts)])
     ]

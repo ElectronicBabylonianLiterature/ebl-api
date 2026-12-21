@@ -30,7 +30,7 @@ def corpus_order(source: Collection) -> dict[object, tuple]:
     return {doc["_id"]: (i,) for i, doc in enumerate(cursor)}
 
 
-def _manuscript_locations(lines: list[dict]) -> dict[int, list[tuple[int, int]]]:
+def manuscript_locations(lines: list[dict]) -> dict[int, list[tuple[int, int]]]:
     locations: dict[int, list[tuple[int, int]]] = defaultdict(list)
     for i, line in enumerate(lines):
         for j, variant in enumerate(line.get("variants") or []):
@@ -61,7 +61,7 @@ def build_corpus_index(source: Collection, keys: list | None = None) -> Position
     for doc in source.aggregate(pipeline, collation=_COLLATION, allowDiskUse=True):
         if keys is not None and doc["_id"] not in keys:
             continue
-        locations = _manuscript_locations(doc.get("lines") or [])
+        locations = manuscript_locations(doc.get("lines") or [])
         index.keys.append(doc["_id"])
         if keys is None:
             index.order[doc["_id"]] = (len(index.documents),)
@@ -69,9 +69,7 @@ def build_corpus_index(source: Collection, keys: list | None = None) -> Position
             key = pair["manuscriptId"]
             stream = pair["signs"]
             if stream:
-                index.add_stream(
-                    len(index.documents), stream, locations[key], mapped_only=True
-                )
+                index.add_stream(len(index.documents), stream, locations[key])
         index.documents.append(
             {"name": doc["_sortName"], "stage": doc["stage"], "textId": doc["textId"]}
         )

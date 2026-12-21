@@ -83,7 +83,6 @@ def fragment_page(
     starts = [
         (order, part, document, rows)
         for order, part, document, rows in index.matching_documents(lines)
-        if part.locations[rows[0]] is not None
     ]
     offset = query.get("offset", 0)
     starts.sort(key=lambda hit: hit[0])

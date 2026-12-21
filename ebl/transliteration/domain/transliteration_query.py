@@ -27,6 +27,10 @@ class Step(NamedTuple):
 LinePattern = tuple[Step, ...]
 
 
+def mapped_sign_lines(stream: str, count: int) -> list[str]:
+    return stream.split("\n", count)[:count]
+
+
 def literal_line(text: str) -> LinePattern:
     """Repository callers can supply a line of already standardized signs."""
     return tuple(Step("sign", token) for token in text.split(" ") if token)
@@ -155,10 +159,16 @@ class TransliterationQuery:
     def is_empty(self) -> bool:
         return not self.lines
 
-    def match(self, transliteration: str) -> Sequence[tuple[int, int]]:
+    def match(
+        self, transliteration: str, *, line_count: int | None = None
+    ) -> Sequence[tuple[int, int]]:
         if not self.lines:
             return []
-        rows = transliteration.split("\n")
+        rows = (
+            transliteration.split("\n")
+            if line_count is None
+            else mapped_sign_lines(transliteration, line_count)
+        )
         size = len(self.lines)
         result: list[tuple[int, int]] = []
         for start in range(len(rows) - size + 1):
