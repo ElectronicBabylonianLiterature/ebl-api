@@ -39,7 +39,7 @@ class FragmentFinder:
     _folios: FileRepository
     _thumbnails: FileRepository
     _parallel_injector: ParallelLineInjector
-    _legacy_photo_status: bool = attr.ib(default=True, kw_only=True)
+    legacy_photo_status: bool = attr.ib(default=True, kw_only=True)
 
     def find(
         self,
@@ -52,7 +52,7 @@ class FragmentFinder:
             fragment.set_text(
                 self._parallel_injector.inject_transliteration(fragment.text)
             ),
-            self._legacy_photo_status
+            self.legacy_photo_status
             and self._photos.query_if_file_exists(f"{number}.jpg"),
         )
 
