@@ -4,24 +4,11 @@ from collections import defaultdict
 from copy import copy
 from typing import Iterator, Optional, Sequence
 
-from ebl.transliteration.domain.transliteration_query import LinePattern, as_pattern
-
-
-def indexed_pattern(query: dict) -> tuple[LinePattern, ...]:
-    if (
-        "limit" not in query
-        or query.get("count", "exact") != "exact"
-        or set(query) - {"limit", "offset", "count", "transliteration", "lemmaOperator"}
-    ):
-        return ()
-    lines = tuple(as_pattern(line) for line in query.get("transliteration", ()))
-    if not all(lines) or any(
-        step.op == "sign" and (not step.text or any(c in step.text for c in "/| \n"))
-        for line in lines
-        for step in line
-    ):
-        return ()
-    return lines
+from ebl.common.query.position_postings import (
+    PositionPostings,
+    indexed_pattern as indexed_pattern,
+)
+from ebl.transliteration.domain.transliteration_query import LinePattern
 
 
 class PositionIndex:
@@ -31,7 +18,7 @@ class PositionIndex:
         self.order: dict[object, tuple] = {}
         self._changes: dict[object, Optional["PositionIndex"]] = {}
         self.locations: list = []
-        self._postings: dict[str, dict[int, int]] = defaultdict(dict)
+        self._postings = PositionPostings()
         self._document: list[int] = []
         self._end: list[int] = []
         self._length: list[int] = []
@@ -60,67 +47,7 @@ class PositionIndex:
             self._length.append(len(tokens))
             if tokens:
                 self._nonempty[document].append(row)
-            for position, token in enumerate(tokens):
-                for reading in token.split("/"):
-                    code = reading.rsplit("|", 1)[-1]
-                    hits = self._postings[code]
-                    hits[row] = hits.get(row, 0) | (1 << position)
-
-    def _matches(self, row: int, line: LinePattern) -> bool:
-        valid = (1 << self._length[row]) - 1
-        at = valid
-        start = union = 0
-        for op, text in line:
-            if op == "begin":
-                start, union = at, 0
-            elif op == "or":
-                union |= at
-                at = start
-            elif op == "end":
-                at |= union
-            elif op == "any":
-                at = (at & valid) << 1
-            elif op == "plus":
-                at = ((-(at & -at)) & valid) << 1
-            else:
-                at = (at & self._postings.get(text, {}).get(row, 0)) << 1
-        return bool(at)
-
-    def _anchor(
-        self, lines: Sequence[LinePattern]
-    ) -> tuple[int, Sequence[int] | dict[int, int]]:
-        best = len(self.locations)
-        shift = 0
-        selected: list[dict[int, int]] = []
-        for i, line in enumerate(lines):
-            branches: list[list[str]] = []
-            for op, text in line:
-                if op == "begin":
-                    branches = [[]]
-                elif op == "or":
-                    branches.append([])
-                elif op == "end":
-                    if all(branches):
-                        hits = [
-                            min((self._postings.get(t, {}) for t in branch), key=len)
-                            for branch in branches
-                        ]
-                        size = sum(map(len, hits))
-                        if size < best:
-                            best, shift, selected = size, i, hits
-                    branches = []
-                elif op == "sign":
-                    if branches:
-                        branches[-1].append(text)
-                    else:
-                        posting = self._postings.get(text, {})
-                        if len(posting) < best:
-                            best, shift, selected = len(posting), i, [posting]
-        if not selected:
-            return 0, range(len(self.locations))
-        if len(selected) == 1:
-            return shift, selected[0]
-        return shift, sorted({row for posting in selected for row in posting})
+            self._postings.add(row, tokens)
 
     def starts(self, lines: Sequence[LinePattern]) -> dict[int, list[int]]:
         if len(lines) == 1 and all(step.op in ("any", "plus") for step in lines[0]):
@@ -134,14 +61,16 @@ class PositionIndex:
             }
         single = len(lines) == len(lines[0]) == 1 and lines[0][0].op == "sign"
         shift, candidates = (
-            (0, self._postings.get(lines[0][0].text, {}))
+            (0, self._postings.rows(lines[0][0].text))
             if single
-            else self._anchor(lines)
+            else self._postings.anchor(lines, len(self.locations))
         )
         minimum = [
-            sum(step.op in ("sign", "any", "plus") for step in line)
-            if all(step.op != "begin" for step in line)
-            else 1
+            (
+                sum(step.op in ("sign", "any", "plus") for step in line)
+                if all(step.op != "begin" for step in line)
+                else 1
+            )
             for line in lines
         ]
         matches: dict[int, list[int]] = defaultdict(list)
@@ -151,7 +80,7 @@ class PositionIndex:
                 continue
             if not single and not all(
                 self._length[first + i] >= minimum[i]
-                and self._matches(first + i, pattern)
+                and self._postings.matches(first + i, pattern, self._length[first + i])
                 for i, pattern in enumerate(lines)
             ):
                 continue

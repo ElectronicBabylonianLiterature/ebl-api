@@ -155,10 +155,12 @@ def write_validator(ready: bool) -> dict:
 
 
 def has_write_guard(options: Mapping[str, Any], ready: bool) -> bool:
+    if BSON.encode(options.get("validator") or {}) != BSON.encode(
+        write_validator(ready)
+    ):
+        return False
     return (
-        BSON.encode(options.get("validator") or {})
-        == BSON.encode(write_validator(ready))
-        and options.get("validationLevel", "strict") == "strict"
+        options.get("validationLevel", "strict") == "strict"
         and options.get("validationAction", "error") == "error"
         and options.get("collation", {}).get("locale", "simple") == "simple"
     )

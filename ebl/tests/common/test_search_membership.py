@@ -4,6 +4,7 @@ import pytest
 
 import ebl.app
 from ebl.common.query.search_snapshot import SearchSnapshot
+from ebl.common.query.snapshot_changes import SnapshotFields
 from ebl.corpus.infrastructure.corpus_position_index import corpus_page
 from ebl.corpus.infrastructure.corpus_search_aggregations import CorpusPatternMatcher
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
@@ -180,8 +181,9 @@ def test_visibility_and_inserts_during_startup(replica):
     snapshot = SearchSnapshot(
         source,
         build,
-        indexed_fields=frozenset({"signs", "text"}),
-        editable_fields=frozenset({"signs", "text"}),
+        fields=SnapshotFields(
+            indexed=frozenset({"signs", "text"}), editable=frozenset({"signs", "text"})
+        ),
     )
     try:
         snapshot._warm()

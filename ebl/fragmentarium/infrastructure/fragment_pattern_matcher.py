@@ -31,10 +31,8 @@ class PatternMatcher(FragmentSearchFilters):
         user_scopes: Sequence[Scope] = (),
         *,
         indexed: bool = False,
-        verify_page: bool = False,
     ) -> None:
         super().__init__(query, provenance_service, user_scopes)
-        self._verify_page = verify_page
 
         self._lemma_matcher = (
             LemmaMatcher(
@@ -154,7 +152,7 @@ class PatternMatcher(FragmentSearchFilters):
             {"$unset": ["lemmas", "lemmaLines"]},
         ]
 
-    def _get_pipeline_components(self) -> List[Dict]:
+    def build_pipeline(self, *, verify_page: bool = False) -> List[Dict]:
         dispatcher: dict[tuple[bool, bool], Callable[[], List[Dict]]] = {
             (True, True): self._merge_pipelines,
             (True, False): self._lemma_matcher.build_pipeline,
@@ -169,7 +167,7 @@ class PatternMatcher(FragmentSearchFilters):
         facet = {
             "items": [
                 *self._sort_by({"_scriptSortKey": 1, "_sortKey": 1, "_id": 1}),
-                *items_pipeline(self._query, verify_page=self._verify_page),
+                *items_pipeline(self._query, verify_page=verify_page),
             ],
         }
         if count_is_exact(self._query):
@@ -178,7 +176,7 @@ class PatternMatcher(FragmentSearchFilters):
         stages = dispatcher[key]()
         filters = self._prefilter()
         identity = collation_safe_identity("$_id")
-        if self._verify_page:
+        if verify_page:
             while stages and "$match" in stages[0]:
                 filters.append(stages.pop(0))
             identity = {"key": identity, "revision": source_revision(self._query)}
@@ -189,6 +187,3 @@ class PatternMatcher(FragmentSearchFilters):
             {"$facet": facet},
             {"$project": result_projection(self._query)},
         ]
-
-    def build_pipeline(self) -> List[Dict]:
-        return self._get_pipeline_components()

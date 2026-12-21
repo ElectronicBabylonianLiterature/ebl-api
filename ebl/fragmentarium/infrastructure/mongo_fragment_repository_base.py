@@ -10,6 +10,7 @@ from ebl.fragmentarium.application.fragment_schema import FragmentSchema
 from ebl.fragmentarium.application.fragment_repository import FragmentRepository
 from ebl.transliteration.infrastructure.collections import FRAGMENTS_COLLECTION
 from ebl.common.query.search_snapshot import SearchSnapshot
+from ebl.common.query.snapshot_changes import SnapshotFields
 from ebl.fragmentarium.infrastructure.fragment_position_index import (
     build_fragment_index,
 )
@@ -32,17 +33,19 @@ class MongoFragmentRepositoryBase(FragmentRepository):
         self._positions = SearchSnapshot(
             self._raw_fragments,
             build_fragment_index,
-            indexed_fields=frozenset(
-                {
-                    "authorizedScopes",
-                    "museumNumber",
-                    "script",
-                    "_sortKey",
-                    "signs",
-                    "text",
-                }
+            fields=SnapshotFields(
+                indexed=frozenset(
+                    {
+                        "authorizedScopes",
+                        "museumNumber",
+                        "script",
+                        "_sortKey",
+                        "signs",
+                        "text",
+                    }
+                ),
+                editable=frozenset({"signs", "text", "authorizedScopes"}),
             ),
-            editable_fields=frozenset({"signs", "text", "authorizedScopes"}),
         )
 
     def prewarm_search(self) -> None:

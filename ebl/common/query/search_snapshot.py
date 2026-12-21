@@ -14,6 +14,7 @@ from pymongo.errors import PyMongoError
 from pymongo.read_concern import ReadConcern
 
 from ebl.common.query.position_index import PositionIndex
+from ebl.common.query.snapshot_changes import SnapshotChanges, SnapshotFields
 
 logger = logging.getLogger(__name__)
 MAJORITY_WAIT_SECONDS = 0.1
@@ -25,13 +26,11 @@ class SearchSnapshot:
         source: Collection,
         build: Callable[..., PositionIndex],
         *,
-        indexed_fields: frozenset[str] | None = None,
-        editable_fields: frozenset[str] = frozenset(),
+        fields: SnapshotFields | None = None,
         insertion_order: Callable[[Collection], dict[object, tuple]] | None = None,
     ):
         self._source = source
-        self._indexed_fields = indexed_fields
-        self._editable_fields = editable_fields
+        self._fields = fields
         self._insertion_order = insertion_order
         self._checked_since = 0
         self._build = build
@@ -68,55 +67,24 @@ class SearchSnapshot:
         return identity
 
     def _validate(self, index: PositionIndex) -> PositionIndex | None:
-        changes, indexed_fields = self._changes, self._indexed_fields
+        changes = self._changes
         if changes is None or self._identity is None:
             return None
         for _ in range(3):
             if self._primary() != self._identity:
                 return None
-            keys = set()
-            inserted = False
-            for _ in range(64):
-                event = changes.try_next()
-                if not changes.alive:
-                    return None
-                if event is None:
-                    break
-                kind = event["operationType"]
-                if indexed_fields is None:
-                    return None
-                if kind in ("insert", "delete"):
-                    inserted |= kind == "insert"
-                    keys.add(event["documentKey"]["_id"])
-                    continue
-                if kind != "update":
-                    return None
-                diff = event["updateDescription"]
-                paths = [
-                    *diff["updatedFields"],
-                    *diff["removedFields"],
-                    *(entry["field"] for entry in diff.get("truncatedArrays", [])),
-                ]
-                if not paths or diff.get("disambiguatedPaths"):
-                    return None
-                fields = {path.split(".", 1)[0] for path in paths} & indexed_fields
-                if fields - self._editable_fields:
-                    return None
-                if fields:
-                    keys.add(event["documentKey"]["_id"])
-            else:
-                return None
-            if not keys:
+            batch = SnapshotChanges.read(changes, self._fields)
+            if batch is None:
+                break
+            if not batch.keys:
                 return index
-            if len(keys) > 16:
-                return None
             source = self._source.with_options(read_concern=ReadConcern("majority"))
-            patch = self._build(source, keys=list(keys))
+            patch = self._build(source, keys=list(batch.keys))
             reorder = self._insertion_order
-            order = reorder(source) if inserted and reorder is not None else None
-            updated = index.updated(patch, keys, order=order)
+            order = reorder(source) if batch.inserted and reorder is not None else None
+            updated = index.updated(patch, batch.keys, order=order)
             if updated is None:
-                return None
+                break
             index = updated
         return None
 
@@ -163,6 +131,19 @@ class SearchSnapshot:
             self._checking = False
             self._ready.notify_all()
 
+    def _refresh(self, index: PositionIndex) -> PositionIndex | None:
+        try:
+            started = monotonic_ns()
+            validated = self._check_exclusively(index)
+            if validated is not None:
+                self._checked_since = started
+                self._index = validated
+                return validated
+        except (PyMongoError, KeyError, TypeError, ValueError, AttributeError):
+            logger.warning("Search snapshot validation failed", exc_info=True)
+        self._discard()
+        return None
+
     def current(self) -> PositionIndex | None:
         if not self._enabled:
             return None
@@ -171,34 +152,30 @@ class SearchSnapshot:
             logger.debug("Search validation busy for %s", self._source.name)
             return None
         try:
-            if self._checking and not self._ready.wait_for(
-                lambda: not self._checking or requested < self._checked_since,
-                timeout=0.1,
-            ):
-                return None
-            if self._building or monotonic() < self._retry_after:
-                return None
-            index = self._index
-            if index is not None:
-                if requested < self._checked_since:
-                    return index
-                try:
-                    started = monotonic_ns()
-                    validated = self._check_exclusively(index)
-                    if validated is not None:
-                        self._checked_since = started
-                        self._index = validated
-                        return validated
-                except (PyMongoError, KeyError, TypeError, ValueError, AttributeError):
-                    logger.warning("Search snapshot validation failed", exc_info=True)
-                self._discard()
-            self._building = True
-            try:
-                Thread(target=self._warm, daemon=True).start()
-            except RuntimeError:
-                self._building = False
-                self._retry_after = monotonic() + 30
-                logger.warning("Cannot start search index builder", exc_info=True)
-            return None
+            return self._current_locked(requested)
         finally:
             self._lock.release()
+
+    def _current_locked(self, requested: int) -> PositionIndex | None:
+        if self._checking and not self._ready.wait_for(
+            lambda: not self._checking or requested < self._checked_since,
+            timeout=0.1,
+        ):
+            return None
+        if self._building or monotonic() < self._retry_after:
+            return None
+        index = self._index
+        if index is not None:
+            if requested < self._checked_since:
+                return index
+            validated = self._refresh(index)
+            if validated is not None:
+                return validated
+        self._building = True
+        try:
+            Thread(target=self._warm, daemon=True).start()
+        except RuntimeError:
+            self._building = False
+            self._retry_after = monotonic() + 30
+            logger.warning("Cannot start search index builder", exc_info=True)
+        return None

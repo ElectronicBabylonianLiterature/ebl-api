@@ -4,11 +4,8 @@ from dataclasses import dataclass, field
 from typing import Mapping, NamedTuple, Sequence
 
 from ebl.errors import DataError
-from ebl.transliteration.domain.atf import Joiner
-from ebl.transliteration.domain.atf_parsers.lark_parser import (
-    parse_compound_grapheme,
-    parse_line,
-)
+from ebl.transliteration.domain.atf_parsers.lark_parser import parse_line
+from ebl.transliteration.domain.search_syntax import Choice, segments
 from ebl.transliteration.domain.atf_parsers.lark_parser_errors import PARSE_ERRORS
 from ebl.transliteration.domain.tokens import (
     NullSignsCollectingVisitor,
@@ -55,41 +52,21 @@ def _literal(text: str, visitor: SignsCollectingVisitor) -> LinePattern:
     return tuple(Step("sign", sign) for sign in visitor.result_string)
 
 
-_COMPOUND_PREFIXES = {joiner.value for joiner in Joiner} | set(" \t–/({}[<⸢⌈")
-
-
-def _compound_end(text: str, opening: int, start: int) -> int | None:
-    if opening > start and text[opening - 1] not in _COMPOUND_PREFIXES:
-        return None
-    closing = text.find("|", opening + 1)
-    if closing <= opening + 1:
-        return None
-    try:
-        end = closing + 1
-        parse_compound_grapheme(text[opening:end])
-    except PARSE_ERRORS:
-        return None
-    return closing + 1
-
-
-def _choice_branches(inner: str) -> list[str]:
-    branches = []
-    start = cursor = 0
-    while (pipe := inner.find("|", cursor)) >= 0:
-        end = _compound_end(inner, pipe, start)
-        if (
-            end is not None
-            and inner[pipe:end].strip("|").isalnum()
-            and inner[start:pipe].strip()
-            and inner[end:].strip()
-        ):
-            end = None
-        if end is not None:
-            cursor = end
-        else:
-            branches.append(inner[start:pipe])
-            start = cursor = pipe + 1
-    return [*branches, inner[start:]]
+def _compile_choice(
+    choice: Choice,
+    visitor: SignsCollectingVisitor,
+    readings: Mapping[str, Step] | None,
+) -> LinePattern:
+    result = [Step("begin")]
+    for i, branch in enumerate(choice.branches):
+        if i:
+            result.append(Step("or"))
+        steps = _compile_line(branch, visitor, readings=readings, in_choice=True)
+        if not steps:
+            raise DataError("Empty sign alternative.")
+        result.extend(steps)
+    result.append(Step("end"))
+    return tuple(result)
 
 
 def _compile_line(
@@ -107,42 +84,13 @@ def _compile_line(
         return _literal(value, visitor)
 
     result: list[Step] = []
-    start = cursor = 0
-    while cursor < len(text):
-        char = text[cursor]
-        if char == "|":
-            end = _compound_end(text, cursor, start)
-            if end is not None:
-                cursor = end
-                continue
-        if char == "[":
-            closing = text.find("]", cursor + 1)
-            first = cursor + 1
-            inner = text[first:closing] if closing >= 0 else ""
-            branches = _choice_branches(inner)
-            if len(branches) > 1:
-                if in_choice or "[" in inner:
-                    raise DataError("Nested sign alternatives are not supported.")
-                result.extend(literal(text[start:cursor]))
-                result.append(Step("begin"))
-                for i, branch in enumerate(branches):
-                    if i:
-                        result.append(Step("or"))
-                    steps = _compile_line(
-                        branch, visitor, readings=readings, in_choice=True
-                    )
-                    if not steps:
-                        raise DataError("Empty sign alternative.")
-                    result.extend(steps)
-                result.append(Step("end"))
-                cursor = start = closing + 1
-                continue
-        if char in ("?", "*"):
-            result.extend(literal(text[start:cursor]))
-            result.append(Step("any" if char == "?" else "plus"))
-            start = cursor + 1
-        cursor += 1
-    result.extend(literal(text[start:]))
+    for part in segments(text, in_choice):
+        if isinstance(part, Choice):
+            result.extend(_compile_choice(part, visitor, readings))
+        elif part in ("?", "*"):
+            result.append(Step("any" if part == "?" else "plus"))
+        else:
+            result.extend(literal(part))
     return tuple(result)
 
 

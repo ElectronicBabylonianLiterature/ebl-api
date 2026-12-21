@@ -10,6 +10,7 @@ from ebl.corpus.domain.chapter import ChapterId
 from ebl.corpus.domain.text import TextId
 from ebl.corpus.domain.chapter_revision import LEGACY_REVISION
 from ebl.common.query.search_snapshot import SearchSnapshot
+from ebl.common.query.snapshot_changes import SnapshotFields
 from ebl.corpus.infrastructure.corpus_position_index import (
     build_corpus_index,
     corpus_order,
@@ -51,10 +52,12 @@ class MongoTextRepositoryBase(TextRepository):
         self._positions = SearchSnapshot(
             database[CHAPTERS_COLLECTION],
             build_corpus_index,
-            indexed_fields=frozenset(
-                {"textId", "stage", "name", "lines", "signs", "manuscripts"}
+            fields=SnapshotFields(
+                indexed=frozenset(
+                    {"textId", "stage", "name", "lines", "signs", "manuscripts"}
+                ),
+                editable=frozenset({"signs", "lines", "manuscripts"}),
             ),
-            editable_fields=frozenset({"signs", "lines", "manuscripts"}),
             insertion_order=corpus_order,
         )
         self._texts = MongoCollection(database, TEXTS_COLLECTION)

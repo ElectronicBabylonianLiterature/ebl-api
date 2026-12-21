@@ -30,6 +30,19 @@ def corpus_order(source: Collection) -> dict[object, tuple]:
     return {doc["_id"]: (i,) for i, doc in enumerate(cursor)}
 
 
+def _manuscript_locations(lines: list[dict]) -> dict[int, list[tuple[int, int]]]:
+    locations: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for i, line in enumerate(lines):
+        for j, variant in enumerate(line.get("variants") or []):
+            for manuscript in variant.get("manuscripts") or []:
+                key = manuscript.get("manuscriptId")
+                if isinstance(key, bool) or not isinstance(key, int):
+                    continue
+                if (manuscript.get("line") or {}).get("type") == "TextLine":
+                    locations[key].append((i, j))
+    return locations
+
+
 def build_corpus_index(source: Collection, keys: list | None = None) -> PositionIndex:
     index = PositionIndex()
     pipeline: list[dict] = [
@@ -48,17 +61,7 @@ def build_corpus_index(source: Collection, keys: list | None = None) -> Position
     for doc in source.aggregate(pipeline, collation=_COLLATION, allowDiskUse=True):
         if keys is not None and doc["_id"] not in keys:
             continue
-        locations: dict = defaultdict(list)
-        for i, line in enumerate(doc.get("lines") or []):
-            for j, variant in enumerate(line.get("variants") or []):
-                for manuscript in variant.get("manuscripts") or []:
-                    key = manuscript.get("manuscriptId")
-                    if (
-                        isinstance(key, int)
-                        and not isinstance(key, bool)
-                        and (manuscript.get("line") or {}).get("type") == "TextLine"
-                    ):
-                        locations[key].append((i, j))
+        locations = _manuscript_locations(doc.get("lines") or [])
         index.keys.append(doc["_id"])
         if keys is None:
             index.order[doc["_id"]] = (len(index.documents),)

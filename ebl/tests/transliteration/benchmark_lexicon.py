@@ -9,7 +9,6 @@ import random
 from statistics import median
 from time import perf_counter
 
-
 from pymongo.database import Database
 
 from ebl.common.domain.scopes import Scope
@@ -165,6 +164,32 @@ def _signs(database: Database) -> TrialLexicon:
     return TrialLexicon(database)
 
 
+def _measure_request(api, path, query, engine, monkeypatch):
+    factory, literal = engine
+    with monkeypatch.context() as patch:
+        patch.setattr(tq, "_literal", literal)
+        patch.setattr(Factory, "create", factory.create)
+        start = perf_counter()
+        response = api.simulate_get(
+            path, params={"transliteration": query, "limit": "10"}
+        )
+        duration = (perf_counter() - start) * 1000
+    return response, duration
+
+
+def _check_result(response, case, total_key, route, reference):
+    query, path, _ = case
+    assert response.status_code == 200, case
+    body = response.json
+    assert body["isMatchCountTotalExact"]
+    assert (body[total_key], body["matchCountTotal"]) == EXPECTED[query][route], case
+    if route == 0:
+        assert all(
+            (int(item["museumNumber"]["number"]) - 1) % 19 for item in body["items"]
+        )
+    assert reference.setdefault((query, path), body) == body, case
+
+
 def test_lexicon_api(database, client, guest_client, monkeypatch):
     """Use a disposable pytest database and measure warm requests serially."""
     rounds = int(os.environ.get("LEXICON_ROUNDS", "5"))
@@ -195,39 +220,24 @@ def test_lexicon_api(database, client, guest_client, monkeypatch):
         rng.shuffle(order)
         for query, route in order:
             api, path, total_key = endpoints[route]
+            family = "wildcard" if query in ("*", "?") else "other"
             versions = list(engines)
             if iteration:
                 rng.shuffle(versions)
             for version in versions:
-                factory, literal = engines[version]
-                with monkeypatch.context() as patch:
-                    patch.setattr(tq, "_literal", literal)
-                    patch.setattr(Factory, "create", factory.create)
-                    start = perf_counter()
-                    response = api.simulate_get(
-                        path, params={"transliteration": query, "limit": "10"}
-                    )
-                    duration = (perf_counter() - start) * 1000
-                assert response.status_code == 200, (query, path, version)
-                body = response.json
-                assert body["isMatchCountTotalExact"]
-                assert (body[total_key], body["matchCountTotal"]) == EXPECTED[query][
-                    route
-                ], (query, path, version)
-                if route == 0:
-                    assert all(
-                        (int(item["museumNumber"]["number"]) - 1) % 19
-                        for item in body["items"]
-                    )
-                assert reference.setdefault((query, path), body) == body, (
-                    query,
-                    path,
-                    version,
+                response, duration = _measure_request(
+                    api, path, query, engines[version], monkeypatch
+                )
+                _check_result(
+                    response, (query, path, version), total_key, route, reference
                 )
                 if iteration:
-                    family = "wildcard" if query in ("*", "?") else "other"
                     timings[path, version, family].append(duration)
         print(f"Finished round {iteration} (round 0 is warm-up)")
+    _report_timings(timings)
+
+
+def _report_timings(timings):
     for (path, version, family), samples in sorted(timings.items()):
         p95 = sorted(samples)[ceil(len(samples) * 0.95) - 1]
         print(
