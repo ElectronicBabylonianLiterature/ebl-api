@@ -35,8 +35,6 @@ COLLECTION = "annotations"
 
 class MongoAnnotationsRepository(AnnotationsRepository):
     def __init__(self, database: Database) -> None:
-        # Visibility checks must see committed permission changes, even when
-        # the connection URI prefers a secondary for ordinary reads.
         self._database = database.with_options(
             read_preference=pymongo.ReadPreference.PRIMARY
         )
@@ -124,7 +122,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         script_filter: Optional[str] = None,
         *,
         cursor: str | None = None,
-        overview: bool = False,
+        selected_clusters: set[str] | None = None,
     ) -> Iterable[SignMatch]:
         entry = {"data.signName": sign, "data.type": "HasSign"}
         match_conditions: Dict[str, Any] = {
@@ -221,7 +219,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         )
 
         result = (
-            page_rows(self._collection, pipeline, cursor, overview)
+            page_rows(self._collection, pipeline, cursor, selected_clusters)
             if cursor is not None
             else self._collection.aggregate(pipeline)
         )

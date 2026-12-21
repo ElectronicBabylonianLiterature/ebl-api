@@ -69,7 +69,6 @@ def test_authorized_lookups_use_primary_and_filter_cluster_before_join(
         "data.type": "HasSign",
         "pcaClustering.clusterId": "one",
     }
-    # MongoDB 4.4 cannot combine equality fields and a nested pipeline.
     assert pipeline[1] == {"$sort": {"fragmentNumber": 1, "mediaId": 1}}
     assert "pipeline" not in pipeline[2]["$lookup"]
 
@@ -117,11 +116,8 @@ def prepare_scope_case(database: Database, scenario: str) -> tuple[str, int, boo
             {"_id": number}, {"$unset": {"authorizedScopes": 1}}
         )
     elif scenario in {"restricted", "allowed", "legacy-scope", "wrong-scope"}:
-        scopes = [
-            "read:COPENHAGEN-fragments"
-            if scenario == "wrong-scope"
-            else "read:CAIC-fragments"
-        ]
+        prefix = "COPENHAGEN" if scenario == "wrong-scope" else "CAIC"
+        scopes = [f"read:{prefix}-fragments"]
         if scenario == "legacy-scope":
             scopes = ["read:CAIC"]
         database.fragments.update_one(
@@ -210,7 +206,7 @@ def test_sign_cursor_index_and_bounded_cluster_sort(database: Database) -> None:
         repo.create_indexes()
         indexes = db["annotations"].index_information().values()
         assert list(SIGN_ORDER.items()) in [index["key"] for index in indexes]
-        list(repo.find_by_sign("KU", cursor="start", overview=True))
+        list(repo.find_by_sign("KU", cursor="start", selected_clusters=set()))
         pipelines = [
             record["pipeline"]
             for record in recorder.commands

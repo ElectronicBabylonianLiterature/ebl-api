@@ -12,9 +12,7 @@ from ebl.users.web.require_scope import require_fragment_read_scope
 
 
 class PhotoResource:
-    def __init__(
-        self, finder: FragmentFinder, media: MediaService | None = None
-    ) -> None:
+    def __init__(self, finder: FragmentFinder, media: MediaService) -> None:
         self._media = media
         self._finder = finder
 
@@ -27,15 +25,14 @@ class PhotoResource:
         resolution: Optional[str] = None,
     ) -> None:
         service = self._media
-        if service is not None:
-            resp.set_header("Cache-Control", "private, no-store")
-            resp.set_header("Vary", "Authorization")
-            fragment = parse_museum_number(number)
-            media = service.list_fragment_media(fragment)
-            if service.blocked_legacy_photos([fragment]) or not legacy_photo_allowed(
-                req.context["user"], media
-            ):
-                raise falcon.HTTPNotFound()
+        resp.set_header("Cache-Control", "private, no-store")
+        resp.set_header("Vary", "Authorization")
+        fragment = parse_museum_number(number)
+        media = service.list_fragment_media(fragment)
+        if service.blocked_legacy_photos([fragment]) or not legacy_photo_allowed(
+            req.context["user"], media
+        ):
+            raise falcon.HTTPNotFound()
         if resolution is None:
             file = self._finder.find_photo(number)
         else:

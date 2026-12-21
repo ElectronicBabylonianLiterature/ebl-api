@@ -61,6 +61,8 @@ from ebl.media.web.fragment_media_enricher import FragmentMediaEnricher
 
 
 def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
+    if legacy_photos_enabled() and context.media is None:
+        raise ValueError("LEGACY_PHOTOS_ENABLED requires MEDIA_API_ENABLED=true")
     context.fragment_repository.create_indexes()
     context.annotations_repository.create_indexes()
 
@@ -76,7 +78,7 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
         context.folio_repository,
         context.thumbnail_repository,
         context.parallel_line_injector,
-        legacy_photo_status=photos is not None and context.media is None,
+        legacy_photo_status=False,
     )
     updater = context.get_fragment_updater()
     corpus = Corpus(
@@ -152,7 +154,6 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
     annotations = AnnotationResource(context.get_annotations_service())
     fragment_pager = make_fragment_pager_resource(finder, context.cache)
     folio_pager = FolioPagerResource(finder)
-    photo = PhotoResource(finder, media_service)
     folios = FoliosResource(finder)
     chapters = ChaptersByFragmentResource(corpus, finder)
     findspots = FindspotResource(context.findspot_repository)
@@ -218,7 +219,8 @@ def create_fragmentarium_routes(api: falcon.App, context: Context) -> None:
 
     for uri, resource in routes:
         api.add_route(uri, resource)
-    if photos is not None:
+    if photos is not None and media_service is not None:
+        photo = PhotoResource(finder, media_service)
         api.add_route("/fragments/{number}/thumbnail/{resolution}", photo)
         api.add_route("/fragments/{number}/photo", photo)
     if context.media is not None:

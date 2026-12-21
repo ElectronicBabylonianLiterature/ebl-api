@@ -83,7 +83,7 @@ class AnnotationsRepository(ABC):
         script_filter: Optional[str] = None,
         *,
         cursor: str | None = None,
-        overview: bool = False,
+        selected_clusters: set[str] | None = None,
     ) -> Iterable[SignMatch]:
         raise NotImplementedError
 

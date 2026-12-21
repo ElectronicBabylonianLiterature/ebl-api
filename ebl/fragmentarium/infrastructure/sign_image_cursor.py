@@ -43,7 +43,10 @@ def _cursor_parts(token: str) -> list[str] | None:
 
 
 def _cluster_rows(
-    collection: MongoCollection, pipeline: list[dict], after: dict | None
+    collection: MongoCollection,
+    pipeline: list[dict],
+    after: dict | None,
+    selected_clusters: set[str],
 ) -> Iterator[dict]:
     """Bound the sort but keep scanning until a readable member is found."""
     match = pipeline[0]["$match"]
@@ -96,20 +99,27 @@ def _cluster_rows(
                 yield {**row, "annotations": [row["annotations"]]}
         if count < CLUSTER_WINDOW or last is None:
             return
-        resume = [{"$match": {"candidate": {"$gt": last}}}]
+        page = last["page"]
+        if encode_cursor(page) in selected_clusters:
+            resume = [{"$match": {"pageKey": {"$gt": page}}}]
+        else:
+            resume = [{"$match": {"candidate": {"$gt": last}}}]
 
 
 def page_rows(
-    collection: MongoCollection, pipeline: list[dict], cursor: str, overview: bool
+    collection: MongoCollection,
+    pipeline: list[dict],
+    cursor: str,
+    selected_clusters: set[str] | None,
 ) -> Iterator[dict]:
     """Stream ordered photos and sort at most one photo's boxes in memory."""
     after = decode_cursor(cursor)
-    if overview and (not after or not after["source"]):
-        yield from _cluster_rows(collection, pipeline, after)
+    if selected_clusters is not None and (not after or not after["source"]):
+        yield from _cluster_rows(collection, pipeline, after, selected_clusters)
     match = dict(pipeline[0]["$match"])
     entry = match["annotations"]["$elemMatch"]
     match["annotations.data.signName"] = entry["data.signName"]
-    if overview:
+    if selected_clusters is not None:
         match["annotations"] = {"$elemMatch": {**entry, "pcaClustering": None}}
     if after and after["source"]:
         match["fragmentNumber"] = {"$gte": after["source"]}
@@ -122,7 +132,7 @@ def page_rows(
         for row in rows:
             boxes = sorted(row["annotations"], key=lambda box: box["data"]["id"])
             for box in boxes:
-                if overview and box.get("pcaClustering"):
+                if selected_clusters is not None and box.get("pcaClustering"):
                     continue
                 key = {
                     "source": row["fragmentNumber"],

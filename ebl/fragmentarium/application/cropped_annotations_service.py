@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Iterator, Sequence
-from itertools import groupby, islice
+from itertools import islice
 from typing import Optional
 
 import attr
@@ -22,6 +22,7 @@ from ebl.users.domain.user import User
 BATCH_SIZE = 32
 IMAGE_BATCH = 4
 PAGE_SIZE = 64
+CROP_BATCH = 128
 MAX_IMAGE_BYTES = 16 * 1024 * 1024
 
 
@@ -111,15 +112,13 @@ class CroppedAnnotationService:
         )
         candidates: Iterator[SignMatch]
         if cursor is not None:
+            selected: set[str] = set()
             matches = self._annotations_repository.find_by_sign(
-                *filters, cursor=cursor, overview=overview
+                *filters,
+                cursor=cursor,
+                selected_clusters=selected if overview else None,
             )
-            available = self._available(self._visible(matches, user, runtime))
-            # The first readable crop per key is the centroid or its fallback.
-            candidates = (
-                next(members)
-                for _, members in groupby(available, key=lambda group: group.cursor)
-            )
+            candidates = self._cursor_candidates(matches, user, runtime, selected)
         else:
             matches = self._annotations_repository.find_by_sign(*filters)
             visible = self._visible(matches, user, runtime)
@@ -152,6 +151,21 @@ class CroppedAnnotationService:
             )
         return results
 
+    def _cursor_candidates(
+        self,
+        matches: Iterable[SignMatch],
+        user: User,
+        runtime: MediaRuntime,
+        selected: set[str],
+    ) -> Iterator[SignMatch]:
+        iterator = iter(matches)
+        while batch := list(islice(iterator, CROP_BATCH)):
+            pending = [group for group in batch if group.cursor not in selected]
+            for group in self._available(self._visible(pending, user, runtime)):
+                if group.cursor is not None and group.cursor not in selected:
+                    selected.add(group.cursor)
+                    yield group
+
     def _visible(
         self, matches: Iterable[SignMatch], user: User, runtime: MediaRuntime
     ) -> Iterator[SignMatch]:
@@ -178,7 +192,7 @@ class CroppedAnnotationService:
         return requests
 
     def _available(self, visible: Iterator[SignMatch]) -> Iterator[SignMatch]:
-        while groups := list(islice(visible, 128)):
+        while groups := list(islice(visible, CROP_BATCH)):
             available = self._cropped_sign_image_repository.available(
                 self._requests(groups)
             )

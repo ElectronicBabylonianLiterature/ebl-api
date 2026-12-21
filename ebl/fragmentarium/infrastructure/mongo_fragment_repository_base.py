@@ -16,7 +16,6 @@ class MongoFragmentRepositoryBase(FragmentRepository):
     def __init__(
         self, database: Database, provenance_service: ProvenanceService
     ) -> None:
-        # Fragment documents supply read scopes for media, aliases and search.
         primary = database.with_options(read_preference=ReadPreference.PRIMARY)
         self._raw_fragments = primary[FRAGMENTS_COLLECTION]
         self._fragments = MongoCollection(primary, FRAGMENTS_COLLECTION)

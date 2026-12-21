@@ -736,6 +736,7 @@ The annotations repository creates a compound index on sign name,
 fragment number and media ID for cursor reads. Individual images stream
 in photo order. The overview reads clustered candidates in windows of
 256, continuing past hidden or missing members to find a visible fallback.
+After a representative is selected, the next window skips its entire cluster.
 
 #### Institutional uploads
 
@@ -1000,7 +1001,9 @@ and thumbnail endpoints return 404. Fragment search and the gallery use
 authorized media. The interesting-fragment sample uses active, public
 PHOTO associations. Check owned originals, displays, thumbnail coverage,
 bulk export and native zoom before release. Missing media will no longer
-be replaced by a file from a legacy bucket.
+be replaced by a file from a legacy bucket. The API refuses to start
+with legacy routes enabled and the media API disabled because the media
+service enforces item permissions and archived restrictions on both routes.
 
 Preserve archived originals and `mediaLegacyBlocks` during migration and
 recovery. Detaching, replacing or deleting a restricted photograph can

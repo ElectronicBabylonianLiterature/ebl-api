@@ -1,14 +1,13 @@
 from typing import Any, Dict, Iterator, Optional, Sequence, Union, cast
 
-from ebl.media.application.media_access import legacy_photos_enabled
-from ebl.common.domain.scopes import Scope
-from ebl.fragmentarium.domain.fragment import Fragment
-from ebl.fragmentarium.infrastructure.queries import aggregate_path_of_the_pioneers
 from ebl.errors import NotFoundError
 from ebl.fragmentarium.infrastructure.fragment_preview_projection import (
     preview_lines_projection,
 )
 from ebl.transliteration.application.line_schemas import TextLineSchema
+from ebl.media.application.media_access import legacy_photos_enabled
+from ebl.fragmentarium.domain.fragment import Fragment
+from ebl.fragmentarium.infrastructure.queries import aggregate_path_of_the_pioneers
 from ebl.fragmentarium.application.fragment_query_preview import (
     matching_line_preview_of_data,
 )
@@ -20,6 +19,7 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository_base import (
     MongoFragmentRepositoryBase,
 )
 from ebl.common.query.query_result import QueryResult
+from ebl.common.domain.scopes import Scope
 from ebl.common.query.query_schemas import QueryResultSchema
 from ebl.transliteration.application.museum_number_schema import (
     MuseumNumberSchema,

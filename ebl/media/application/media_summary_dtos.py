@@ -58,21 +58,17 @@ class MediaSummaryDto:
             if selected
             else None
         )
-        thumbnail = None
-        thumbnail_id = None
-        if not primary or not primary.thumbnail:
-            for item in ordered_media:
-                if item.type is MediaType.PHOTO and item is not selected:
-                    thumbnail = _small_thumbnail_for(fragment_id, item, sizes)
-                    if thumbnail:
-                        thumbnail_id = str(item.id)
-                        break
+        fallback = (
+            _first_small_thumbnail(fragment_id, ordered_media, sizes)
+            if primary is None or primary.thumbnail is None
+            else None
+        )
         return cls(
             count=len(ordered_media),
             types=tuple(dict.fromkeys(item.type for item in ordered_media)),
             primary=primary,
-            thumbnail_media_id=thumbnail_id,
-            thumbnail=thumbnail,
+            thumbnail_media_id=fallback.id if fallback else None,
+            thumbnail=fallback.thumbnail if fallback else None,
         )
 
 
@@ -102,6 +98,15 @@ class FragmentMediaSummaryDto:
                 fragment_id, ThumbnailSize.SMALL
             ),
         )
+
+
+def _first_small_thumbnail(
+    fragment_id: MuseumNumber,
+    media: Sequence[Media],
+    sizes: Mapping[str, tuple[int, int]] | None,
+) -> Optional[MediaSummaryPrimaryDto]:
+    candidates = (MediaSummaryPrimaryDto.of(fragment_id, item, sizes) for item in media)
+    return next((item for item in candidates if item.thumbnail is not None), None)
 
 
 def _small_thumbnail_for(
