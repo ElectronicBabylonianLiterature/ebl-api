@@ -104,6 +104,25 @@ def revision_of(text: Text) -> str:
     return sha256(text.atf.encode("utf-8")).hexdigest()
 
 
+def _validate_entry(entry: Annotation, result: dict[str, str]) -> None:
+    data, g = entry.data, entry.geometry
+    if not data.id.strip() or data.id in result or len(data.id) > 256:
+        raise DataError("Each annotation needs a unique nonempty ID.")
+    if max(len(data.value), len(data.sign_name)) > 1024:
+        raise DataError("Annotation label too long.")
+    if any(character in data.sign_name for character in ",\r\n\x00"):
+        raise DataError("Invalid annotation sign name.")
+    if (
+        not all(isfinite(v) for v in (g.x, g.y, g.width, g.height))
+        or min(g.x, g.y) < 0
+        or min(g.width, g.height) <= 0
+        or max(g.x + g.width, g.y + g.height) > 100 + 1e-9
+    ):
+        raise DataError(
+            "Annotation must be a positive rectangle inside the photograph."
+        )
+
+
 def validate_annotations(
     entries: Sequence[Annotation],
     text: Text,
@@ -118,22 +137,8 @@ def validate_annotations(
     linked_paths: set[tuple[int, ...]] = set()
     readings: set[ReadingLabel] = set()
     for entry in entries:
-        data, g = entry.data, entry.geometry
-        if not data.id.strip() or data.id in result or len(data.id) > 256:
-            raise DataError("Each annotation needs a unique nonempty ID.")
-        if max(len(data.value), len(data.sign_name)) > 1024:
-            raise DataError("Annotation label too long.")
-        if any(character in data.sign_name for character in ",\r\n\x00"):
-            raise DataError("Invalid annotation sign name.")
-        if (
-            not all(isfinite(v) for v in (g.x, g.y, g.width, g.height))
-            or min(g.x, g.y) < 0
-            or min(g.width, g.height) <= 0
-            or max(g.x + g.width, g.y + g.height) > 100 + 1e-9
-        ):
-            raise DataError(
-                "Annotation must be a positive rectangle inside the photograph."
-            )
+        _validate_entry(entry, result)
+        data = entry.data
         result[data.id] = _label(data, lines, labels, readings)
         if data.path:
             path = tuple(data.path)

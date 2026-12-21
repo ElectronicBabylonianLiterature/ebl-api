@@ -1,4 +1,5 @@
 from ebl.common.domain.period import Period
+from ebl.fragmentarium.application.annotations_repository import SignFilters
 from ebl.fragmentarium.application.annotations_schema import (
     AnnotationsWithScriptSchema,
 )
@@ -63,7 +64,8 @@ def test_find_by_sign_with_centroids_only(
 
     insert_bound(database, AnnotationsWithScriptSchema(many=True).dump(annotations))
 
-    results = list(annotations_repository.find_by_sign(sign_query, centroids_only=True))
+    filters = SignFilters(centroids_only=True)
+    results = list(annotations_repository.find_by_sign(sign_query, filters))
 
     assert len(results) >= 1
     for result in results:
@@ -134,8 +136,7 @@ def test_find_by_sign_with_centroids_only_and_include_unclustered(
     results = list(
         annotations_repository.find_by_sign(
             sign_query,
-            centroids_only=True,
-            include_unclustered=True,
+            SignFilters(centroids_only=True, include_unclustered=True),
         )
     )
 
@@ -231,13 +232,10 @@ def test_find_by_sign_with_cluster_id_and_script_filter(
         ),
     )
 
-    results = list(
-        annotations_repository.find_by_sign(
-            sign_query,
-            cluster_id=target_cluster_id,
-            script_filter=scripts[0].period.long_name,
-        )
+    filters = SignFilters(
+        cluster_id=target_cluster_id, script_filter=scripts[0].period.long_name
     )
+    results = list(annotations_repository.find_by_sign(sign_query, filters))
 
     assert len(results) >= 1
     for result in results:

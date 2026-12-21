@@ -1,13 +1,13 @@
 from collections.abc import Iterable, Iterator, Sequence
 from itertools import islice
-from typing import Optional
 
 import attr
 
-from ebl.errors import DataError
 from ebl.fragmentarium.application.annotation_target import AnnotationTarget
 from ebl.fragmentarium.application.annotations_repository import (
+    ALL_SIGNS,
     AnnotationsRepository,
+    SignFilters,
     SignMatch,
 )
 from ebl.fragmentarium.application.annotations_schema import PcaClusteringSchema
@@ -15,6 +15,7 @@ from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
 from ebl.fragmentarium.application.cropped_sign_images_repository import (
     CroppedSignImagesRepository,
 )
+from ebl.fragmentarium.application.sign_image_page import SignImagePage, representatives
 from ebl.fragmentarium.domain.annotation import Annotation, AnnotationValueType
 from ebl.media.application.media_runtime import MediaRuntime
 from ebl.users.domain.user import User
@@ -24,27 +25,6 @@ IMAGE_BATCH = 4
 PAGE_SIZE = 64
 CROP_BATCH = 128
 MAX_IMAGE_BYTES = 16 * 1024 * 1024
-
-
-def representatives(groups: Iterable[SignMatch]) -> Iterator[SignMatch]:
-    """Prefer a readable centroid. Keep one fallback per script and cluster."""
-    emitted: set[tuple[str, str]] = set()
-    fallback: dict[tuple[str, str], SignMatch] = {}
-    for group in groups:
-        cluster = group.annotations[0].pca_clustering
-        if not cluster:
-            yield group
-            continue
-        key = (str(group.script), cluster.cluster_id)
-        if key in emitted:
-            continue
-        if cluster.is_centroid:
-            emitted.add(key)
-            fallback.pop(key, None)
-            yield group
-        else:
-            fallback.setdefault(key, group)
-    yield from fallback.values()
 
 
 class CroppedAnnotationService:
@@ -88,68 +68,36 @@ class CroppedAnnotationService:
         self,
         sign: str,
         user: User,
-        centroids_only: bool = False,
-        include_unclustered: bool = False,
-        cluster_id: Optional[str] = None,
-        script_filter: Optional[str] = None,
+        filters: SignFilters = ALL_SIGNS,
         offset: int | None = None,
         cursor: str | None = None,
     ) -> list[dict] | dict:
-        if cursor is not None and offset is not None:
-            raise DataError("Choose either cursor or offset.")
+        paging = SignImagePage(offset, cursor, PAGE_SIZE, MAX_IMAGE_BYTES)
         runtime = self._runtime
         if not runtime:
-            if cursor is not None:
-                return {"items": [], "nextCursor": None}
-            return [] if offset is None else {"items": [], "nextOffset": None}
-        overview = centroids_only and include_unclustered
-        filters = (
-            sign,
-            centroids_only and not overview,
-            include_unclustered and not overview,
-            cluster_id,
-            script_filter,
-        )
+            return paging.response([], ())
         candidates: Iterator[SignMatch]
         if cursor is not None:
             selected: set[str] = set()
             matches = self._annotations_repository.find_by_sign(
-                *filters,
+                sign,
+                filters.candidates(),
                 cursor=cursor,
-                selected_clusters=selected if overview else None,
+                selected_clusters=selected if filters.overview else None,
             )
             candidates = self._cursor_candidates(matches, user, runtime, selected)
         else:
-            matches = self._annotations_repository.find_by_sign(*filters)
+            matches = self._annotations_repository.find_by_sign(
+                sign, filters.candidates()
+            )
             visible = self._visible(matches, user, runtime)
             candidates = (
-                representatives(self._available(visible)) if overview else visible
+                representatives(self._available(visible))
+                if filters.overview
+                else visible
             )
-        start = offset or 0
-        page = list(islice(candidates, start, start + PAGE_SIZE + 1))
-        results: list[dict] = []
-        size = 0
-        resume = start + PAGE_SIZE if len(page) > PAGE_SIZE else None
-        for index, row in self._rows(page[:PAGE_SIZE], user, runtime):
-            size += len(row["image"])
-            if size > MAX_IMAGE_BYTES:
-                if not results:
-                    raise DataError("Sign image exceeds the response limit.")
-                resume = start + index
-                break
-            results.append(row)
-        if cursor is not None:
-            return {
-                "items": results,
-                "nextCursor": page[resume - 1].cursor if resume else None,
-            }
-        if offset is not None:
-            return {"items": results, "nextOffset": resume}
-        if resume is not None:
-            raise DataError(
-                "Too many sign images. Request pages starting with offset=0."
-            )
-        return results
+        page = paging.select(candidates)
+        return paging.response(page, self._rows(page[:PAGE_SIZE], user, runtime))
 
     def _cursor_candidates(
         self,

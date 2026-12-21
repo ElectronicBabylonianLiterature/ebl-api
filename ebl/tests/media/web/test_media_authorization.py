@@ -204,15 +204,10 @@ def test_previewless_media_preserves_permitted_legacy_fallback(
         assert "Authorization" in result.headers["vary"]
 
 
-@pytest.mark.parametrize("query", ["", "?excludeLines=true", "?lines=0"])
-def test_excavation_number_checks_resolved_fragment_before_media_lookup(
-    database: Database,
-    restricted_media: StoredMedia,
-    guest_media_client: testing.TestClient,
-    media_client: testing.TestClient,
-    deny_media_reads: Callable[[], None],
-    query: str,
-) -> None:
+@pytest.fixture
+def restricted_excavation_media(
+    database: Database, restricted_media: StoredMedia
+) -> StoredMedia:
     alias = {"prefix": "F", "number": "23", "suffix": ""}
     database["fragments"].update_one(
         {"_id": "K.1"},
@@ -223,11 +218,22 @@ def test_excavation_number_checks_resolved_fragment_before_media_lookup(
             }
         },
     )
+    return restricted_media
+
+
+@pytest.mark.parametrize("query", ["", "?excludeLines=true", "?lines=0"])
+def test_excavation_number_checks_resolved_fragment_before_media_lookup(
+    restricted_excavation_media: StoredMedia,
+    guest_media_client: testing.TestClient,
+    media_client: testing.TestClient,
+    deny_media_reads: Callable[[], None],
+    query: str,
+) -> None:
     path = "/fragments/F.23" + query
     allowed = get(media_client, path)
     assert allowed.status_code == 200
     assert body(allowed)["mediaSummary"]["primary"]["id"] == str(
-        restricted_media.media.id
+        restricted_excavation_media.media.id
     )
     assert body(allowed)["textRevision"]
     deny_media_reads()

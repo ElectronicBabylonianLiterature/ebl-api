@@ -3,6 +3,7 @@ from falcon import Request, Response
 
 from ebl.common.domain.period import Period
 from ebl.fragmentarium.web.annotations import private
+from ebl.fragmentarium.application.annotations_repository import SignFilters
 from ebl.fragmentarium.application.cropped_annotations_service import (
     CroppedAnnotationService,
 )
@@ -26,8 +27,10 @@ class CroppedAnnotationsResource:
             user=req.context["user"],
             cursor=req.get_param("cursor"),
             offset=req.get_param_as_int("offset", min_value=0, max_value=2147483647),
-            centroids_only=bool(centroids_only),
-            include_unclustered=bool(include_unclustered),
+            filters=SignFilters(
+                centroids_only=bool(centroids_only),
+                include_unclustered=bool(include_unclustered),
+            ),
         )
         resp.media = cropped_signs
 
@@ -56,9 +59,6 @@ class ClusterCroppedAnnotationsResource:
             user=req.context["user"],
             cursor=req.get_param("cursor"),
             offset=req.get_param_as_int("offset", min_value=0, max_value=2147483647),
-            centroids_only=False,
-            include_unclustered=False,
-            cluster_id=cluster_id,
-            script_filter=script_filter,
+            filters=SignFilters(cluster_id=cluster_id, script_filter=script_filter),
         )
         resp.media = cropped_signs

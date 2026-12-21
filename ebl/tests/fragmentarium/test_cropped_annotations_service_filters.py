@@ -4,6 +4,7 @@ from mockito import mock, verify
 
 from ebl.fragmentarium.application.annotations_repository import (
     AnnotationsRepository,
+    SignFilters,
 )
 from ebl.fragmentarium.application.cropped_annotations_service import (
     CroppedAnnotationService,
@@ -27,16 +28,13 @@ def test_find_annotations_by_sign_passes_centroids_only_filter(
         cast(MediaRuntime, mock()),
     )
 
-    when(annotations_repository).find_by_sign(
-        "test-sign", True, False, None, None
-    ).thenReturn([])
+    filters = SignFilters(centroids_only=True)
+    when(annotations_repository).find_by_sign("test-sign", filters).thenReturn([])
 
-    result = service.find_annotations_by_sign("test-sign", Guest(), centroids_only=True)
+    result = service.find_annotations_by_sign("test-sign", Guest(), filters)
 
     assert result == []
-    verify(annotations_repository, times=1).find_by_sign(
-        "test-sign", True, False, None, None
-    )
+    verify(annotations_repository, times=1).find_by_sign("test-sign", filters)
 
 
 def test_find_annotations_by_sign_passes_cluster_and_script_filters(
@@ -51,18 +49,14 @@ def test_find_annotations_by_sign_passes_cluster_and_script_filters(
         cast(MediaRuntime, mock()),
     )
 
-    when(annotations_repository).find_by_sign(
-        "test-sign", False, False, "test-cluster-id", "Neo-Assyrian"
-    ).thenReturn([])
+    filters = SignFilters(cluster_id="test-cluster-id", script_filter="Neo-Assyrian")
+    when(annotations_repository).find_by_sign("test-sign", filters).thenReturn([])
 
     result = service.find_annotations_by_sign(
         "test-sign",
         Guest(),
-        cluster_id="test-cluster-id",
-        script_filter="Neo-Assyrian",
+        filters,
     )
 
     assert result == []
-    verify(annotations_repository, times=1).find_by_sign(
-        "test-sign", False, False, "test-cluster-id", "Neo-Assyrian"
-    )
+    verify(annotations_repository, times=1).find_by_sign("test-sign", filters)

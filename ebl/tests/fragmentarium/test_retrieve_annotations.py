@@ -142,7 +142,7 @@ def test_cmyk_export_preserves_upright_dimensions_and_crops(
             editor.runtime,
             editor.number,
             SECOND_PHOTO_MEDIA_ID,
-            jpeg=data.getvalue(),
+            source=data.getvalue(),
         )
     assert editor.post([box()], target=target).status_code == 200
     create_annotations([target], str(tmp_path), str(tmp_path), editor.context)

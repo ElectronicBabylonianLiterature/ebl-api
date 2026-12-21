@@ -1,6 +1,8 @@
 from enum import Enum
 from typing import List, Optional, Sequence, Tuple, Union
 
+import attr
+
 from ebl.bibliography.application.bibliography import Bibliography
 from ebl.common.domain.scopes import Scope
 from ebl.dictionary.application.dictionary_service import Dictionary
@@ -28,27 +30,16 @@ class ThumbnailSize(Enum):
             raise ValueError(f"Unknown thumbnail size: {value}") from e
 
 
+@attr.s(auto_attribs=True, eq=False, repr=False)
 class FragmentFinder:
-    def __init__(
-        self,
-        bibliography: Bibliography,
-        repository: FragmentRepository,
-        dictionary: Dictionary,
-        photos: FileRepository,
-        folios: FileRepository,
-        thumbnails: FileRepository,
-        parallel_injector: ParallelLineInjector,
-        *,
-        legacy_photo_status: bool = True,
-    ):
-        self._bibliography = bibliography
-        self._repository = repository
-        self._dictionary = dictionary
-        self._photos = photos
-        self._legacy_photo_status = legacy_photo_status
-        self._folios = folios
-        self._thumbnails = thumbnails
-        self._parallel_injector = parallel_injector
+    _bibliography: Bibliography
+    _repository: FragmentRepository
+    _dictionary: Dictionary
+    _photos: FileRepository
+    _folios: FileRepository
+    _thumbnails: FileRepository
+    _parallel_injector: ParallelLineInjector
+    _legacy_photo_status: bool = attr.ib(default=True, kw_only=True)
 
     def find(
         self,

@@ -1,5 +1,6 @@
 """All persistent effects share one retriable snapshot transaction."""
 
+from dataclasses import dataclass
 from typing import Iterable, cast
 
 from pymongo.client_session import ClientSession
@@ -7,79 +8,22 @@ from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from ebl.changelog import Changelog
-from ebl.errors import ConflictError, NotFoundError
-from ebl.fragmentarium.application.annotation_target import (
-    HISTORICAL,
-    STALE,
-    AnnotationTarget,
-)
+from ebl.errors import ConflictError
+from ebl.fragmentarium.application.annotation_target import STALE
 from ebl.fragmentarium.application.annotations_repository import AnnotationSnapshot
 from ebl.fragmentarium.application.cropped_sign_image import (
     CroppedSignImage,
     CroppedSignImageSchema,
 )
+from ebl.fragmentarium.infrastructure.mongo_annotation_reads import (
+    COLLECTION,
+    FRAGMENT_FIELDS,
+    current,
+)
 from ebl.media.infrastructure.media_documents import load_stored
 from ebl.mongo_transaction import run_in_transaction
-from ebl.transliteration.domain.museum_number import MuseumNumber
 
-COLLECTION = "annotations"
 CROPS = "cropped_sign_images"
-FRAGMENT_FIELDS = {"authorizedScopes": 1, "text": 1}
-
-
-def fragment(database: Database, number: MuseumNumber) -> dict:
-    document = database["fragments"].find_one({"_id": str(number)}, FRAGMENT_FIELDS)
-    if document is None:
-        raise NotFoundError(f"Fragment {number} not found.")
-    return document
-
-
-def current(
-    database: Database,
-    target: AnnotationTarget,
-    *,
-    historical: bool = False,
-    session: ClientSession | None = None,
-) -> dict | None:
-    records = database[COLLECTION].find(
-        {"fragmentNumber": str(target.number)},
-        {"mediaId": 1, "revision": 1, "annotationRevision": 1, "frame": 1},
-        session=session,
-    )
-    selected = None
-    for record in records:
-        if historical:
-            if selected is not None or any(
-                key in record
-                for key in ("mediaId", "revision", "annotationRevision", "frame")
-            ):
-                raise ConflictError(HISTORICAL)
-        else:
-            if (
-                not record.get("mediaId")
-                or not record.get("revision")
-                or type(record.get("annotationRevision")) is not int
-                or record["annotationRevision"] < 1
-                or record.get("frame") != "upright-percent-v1"
-            ):
-                raise ConflictError(HISTORICAL)
-            if record["mediaId"] != str(target.media_id):
-                continue
-            if selected is not None or record["revision"] != target.revision:
-                raise ConflictError(
-                    "Original changed. A curator must review the binding."
-                )
-        selected = record
-    if selected is None:
-        if historical:
-            raise ConflictError(HISTORICAL)
-        return None
-    result = database[COLLECTION].find_one({"_id": selected["_id"]}, session=session)
-    if result is None or any(
-        result.get(key) != value for key, value in selected.items()
-    ):
-        raise ConflictError(STALE)
-    return result
 
 
 def _fence(
@@ -113,63 +57,83 @@ def _ids(document: dict) -> set[str]:
     }
 
 
-def publish(
+def _insert_crops(
     database: Database,
-    snapshot: AnnotationSnapshot,
-    document: dict,
     crops: Iterable[CroppedSignImage],
-    changelog: Changelog,
-    profile: dict,
+    key: dict,
+    session: ClientSession,
 ) -> None:
-    target, old = snapshot.target, snapshot.previous
-    historical = old is not None and "mediaId" not in old
-    key = target.crop_key
     schema = CroppedSignImageSchema()
-    active = _ids(document)
-    retired = _ids(old) - active if old and not historical else set()
-
-    def commit(session: ClientSession) -> None:
-        _fence(database, snapshot, session)
-        if current(database, target, historical=historical, session=session) != old:
-            raise ConflictError(STALE)
-        images = []
-        size = 0
-        for crop in crops:
-            images.append({**cast(dict, schema.dump(crop)), **key})
-            size += len(crop.image)
-            if size >= 8 * 1024 * 1024 or len(images) >= 128:
-                database[CROPS].insert_many(images, session=session)
-                images = []
-                size = 0
-        if images:
+    images = []
+    size = 0
+    for crop in crops:
+        images.append({**cast(dict, schema.dump(crop)), **key})
+        size += len(crop.image)
+        if size >= 8 * 1024 * 1024 or len(images) >= 128:
             database[CROPS].insert_many(images, session=session)
+            images = []
+            size = 0
+    if images:
+        database[CROPS].insert_many(images, session=session)
+
+
+@dataclass(frozen=True)
+class AnnotationPublication:
+    snapshot: AnnotationSnapshot
+    document: dict
+    crops: Iterable[CroppedSignImage]
+    changelog: Changelog
+    profile: dict
+
+    @property
+    def historical(self) -> bool:
+        old = self.snapshot.previous
+        return old is not None and "mediaId" not in old
+
+    def _write(self, database: Database, session: ClientSession) -> None:
+        target = self.snapshot.target
+        old = self.snapshot.previous
+        if old is None:
+            database[COLLECTION].insert_one(dict(self.document), session=session)
+            return
+        predicate: dict = {"_id": old["_id"], "fragmentNumber": str(target.number)}
+        if self.historical:
+            predicate["mediaId"] = {"$exists": False}
+        else:
+            predicate.update(
+                target.key,
+                revision=target.revision,
+                annotationRevision=self.snapshot.version,
+            )
+        result = database[COLLECTION].replace_one(
+            predicate, self.document, session=session
+        )
+        if result.matched_count != 1:
+            raise ConflictError(STALE)
+
+    def commit(self, database: Database, session: ClientSession) -> None:
+        target, old = self.snapshot.target, self.snapshot.previous
+        _fence(database, self.snapshot, session)
+        if (
+            current(database, target, historical=self.historical, session=session)
+            != old
+        ):
+            raise ConflictError(STALE)
+        key = target.crop_key
+        active = _ids(self.document)
+        retired = _ids(old) - active if old and not self.historical else set()
+        _insert_crops(database, self.crops, key, session)
         if active and database[CROPS].count_documents(
             {**key, "_id": {"$in": list(active)}}, session=session
         ) != len(active):
             raise ConflictError("Crops missing. Request regeneration before editing.")
-        if old is None:
-            database[COLLECTION].insert_one(dict(document), session=session)
-        else:
-            predicate = {"_id": old["_id"], "fragmentNumber": str(target.number)}
-            if historical:
-                predicate["mediaId"] = {"$exists": False}
-            else:
-                predicate.update(
-                    target.key,
-                    revision=target.revision,
-                    annotationRevision=snapshot.version,
-                )
-            result = database[COLLECTION].replace_one(
-                predicate, document, session=session
-            )
-            if result.matched_count != 1:
-                raise ConflictError(STALE)
+        self._write(database, session)
         identity = {"_id": target.key}
-        changelog.create(
+        self.changelog.create(
             "annotations",
-            profile,
+            self.profile,
             {**(old or {}), **identity},
-            {**document, **identity},
+            {**self.document, **identity},
             session=session,
         )
         if retired:
@@ -177,13 +141,17 @@ def publish(
                 {**key, "_id": {"$in": list(retired)}}, session=session
             )
 
-    try:
-        run_in_transaction(database.client, commit)
-    except DuplicateKeyError as error:
-        raise ConflictError(STALE) from error
-    except PyMongoError as error:
-        if error.has_error_label("UnknownTransactionCommitResult"):
-            raise ConflictError(
-                "Save result unknown. Reload before retrying."
-            ) from error
-        raise
+    def publish(self, database: Database) -> None:
+        def commit(session: ClientSession) -> None:
+            self.commit(database, session)
+
+        try:
+            run_in_transaction(database.client, commit)
+        except DuplicateKeyError as error:
+            raise ConflictError(STALE) from error
+        except PyMongoError as error:
+            if error.has_error_label("UnknownTransactionCommitResult"):
+                raise ConflictError(
+                    "Save result unknown. Reload before retrying."
+                ) from error
+            raise

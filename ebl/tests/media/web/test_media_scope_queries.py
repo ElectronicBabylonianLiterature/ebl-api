@@ -11,6 +11,7 @@ from pymongo.database import Database
 from ebl.app import create_app
 from ebl.context import Context
 from ebl.fragmentarium.application.annotation_target import AnnotationTarget
+from ebl.fragmentarium.application.annotations_repository import SignFilters
 from ebl.fragmentarium.infrastructure.cropped_sign_images_repository import (
     MongoCroppedSignImagesRepository,
 )
@@ -58,7 +59,11 @@ def test_authorized_lookups_use_primary_and_filter_cluster_before_join(
         annotations = MongoAnnotationsRepository(db)
         fragments.query_read_scopes(MuseumNumber.of("K.1"))
         annotations.fragment(MuseumNumber.of("K.1"))
-        list(annotations.find_by_sign("KU", cluster_id="one", cursor="start"))
+        list(
+            annotations.find_by_sign(
+                "KU", SignFilters(cluster_id="one"), cursor="start"
+            )
+        )
         reads = recorder.commands.copy()
     assert len(reads) == 3
     for command in reads:

@@ -39,18 +39,26 @@ def fingerprint(manifest: dict) -> str:
     return sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
 
+def _valid_dimensions(info: TileSet) -> bool:
+    if any(type(n) is not int or n <= 0 for n in attr.astuple(info)):
+        return False
+    return (
+        max(info.width, info.height) <= 65535
+        and info.tile_size == 512
+        and info.max_divisor in (1, 2, 4, 8)
+    )
+
+
 def verified_info(manifest: dict, original: MediaRepresentation) -> TileSet | None:
     try:
         info = TileSet(**manifest["info"])
+        generation = manifest.get("generation")
+        if not isinstance(generation, str) or not generation:
+            return None
+        if not isinstance(manifest.get("hashes"), dict) or not _valid_dimensions(info):
+            return None
         if (
-            not isinstance(manifest.get("generation"), str)
-            or not manifest["generation"]
-            or not isinstance(manifest.get("hashes"), dict)
-            or any(type(n) is not int or n <= 0 for n in attr.astuple(info))
-            or max(info.width, info.height) > 65535
-            or info.tile_size != 512
-            or info.max_divisor not in (1, 2, 4, 8)
-            or not valid_tiles(original, info)
+            not valid_tiles(original, info)
             or manifest.get("fingerprint") != fingerprint(manifest)
             or manifest["hashes"].keys() != set(expected_images(info))
         ):
@@ -101,7 +109,6 @@ class MongoPinnedTiles(PinnedTiles):
                 raise ValueError("Tile outside the native photo frame.")
             pending[f"{prefix}:{x}:{y}"] = (x, y)
         query = {"_id": {"$in": list(pending)}, "generation": generation}
-        # All lengths fit in one response. Stream PNGs in bounded cursor batches.
         projection = SIZE_PROJECTION if sizes_only else {"image": 1}
         with self.collection.aggregate(
             [{"$match": query}, {"$project": projection}],
@@ -131,7 +138,6 @@ class MongoPinnedTiles(PinnedTiles):
         return self.read("display")
 
     def verify_current(self) -> None:
-        # Repairing a search thumbnail does not change the pinned pixels.
         if (
             self.collection.find_one({"_id": self.manifest["_id"]}, {"small": 0})
             != self.manifest

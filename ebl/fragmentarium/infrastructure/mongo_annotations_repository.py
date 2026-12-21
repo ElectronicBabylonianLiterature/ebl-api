@@ -1,4 +1,4 @@
-from typing import Iterable, Any, Dict, List, Optional, Sequence, cast
+from typing import Iterable, Any, Dict, List, Sequence, cast
 
 import pymongo
 from marshmallow import EXCLUDE
@@ -9,8 +9,10 @@ from ebl.errors import ConflictError, DataError
 from ebl.fragmentarium.application.annotation_target import HISTORICAL, AnnotationTarget
 from ebl.fragmentarium.application.annotation_readings import ReadingLabel
 from ebl.fragmentarium.application.annotations_repository import (
+    ALL_SIGNS,
     AnnotationSnapshot,
     AnnotationsRepository,
+    SignFilters,
     SignMatch,
 )
 from ebl.fragmentarium.application.annotations_schema import (
@@ -18,7 +20,10 @@ from ebl.fragmentarium.application.annotations_schema import (
 )
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSignImage
 from ebl.fragmentarium.domain.annotation import Annotations
-from ebl.fragmentarium.infrastructure import mongo_annotation_publication as publication
+from ebl.fragmentarium.infrastructure import mongo_annotation_reads
+from ebl.fragmentarium.infrastructure.mongo_annotation_publication import (
+    AnnotationPublication,
+)
 from ebl.fragmentarium.infrastructure.mongo_sign_visibility import visible_signs
 from ebl.fragmentarium.infrastructure.sign_image_cursor import (
     SIGN_ORDER,
@@ -79,10 +84,12 @@ class MongoAnnotationsRepository(AnnotationsRepository):
     def current(
         self, target: AnnotationTarget, *, historical: bool = False
     ) -> dict | None:
-        return publication.current(self._database, target, historical=historical)
+        return mongo_annotation_reads.current(
+            self._database, target, historical=historical
+        )
 
     def fragment(self, number: MuseumNumber) -> dict:
-        return publication.fragment(self._database, number)
+        return mongo_annotation_reads.fragment(self._database, number)
 
     def publish(
         self,
@@ -92,8 +99,8 @@ class MongoAnnotationsRepository(AnnotationsRepository):
         changelog: Changelog,
         profile: dict,
     ) -> None:
-        publication.publish(
-            self._database, snapshot, document, crops, changelog, profile
+        AnnotationPublication(snapshot, document, crops, changelog, profile).publish(
+            self._database
         )
 
     def export_targets(self) -> Sequence[AnnotationTarget]:
@@ -116,10 +123,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
     def find_by_sign(
         self,
         sign: str,
-        centroids_only: bool = False,
-        include_unclustered: bool = False,
-        cluster_id: Optional[str] = None,
-        script_filter: Optional[str] = None,
+        filters: SignFilters = ALL_SIGNS,
         *,
         cursor: str | None = None,
         selected_clusters: set[str] | None = None,
@@ -136,12 +140,12 @@ class MongoAnnotationsRepository(AnnotationsRepository):
             {"$eq": ["$$annotation.data.type", "HasSign"]},
         ]
 
-        if centroids_only:
+        if filters.centroids_only:
             centroid_condition = {
                 "$eq": ["$$annotation.pcaClustering.isCentroid", True]
             }
 
-            if include_unclustered:
+            if filters.include_unclustered:
                 annotation_filter_conditions.append(
                     {
                         "$or": [
@@ -158,6 +162,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
             else:
                 annotation_filter_conditions.append(centroid_condition)
 
+        cluster_id = filters.cluster_id
         if cluster_id:
             entry["pcaClustering.clusterId"] = cluster_id
             annotation_filter_conditions.append(
@@ -183,6 +188,7 @@ class MongoAnnotationsRepository(AnnotationsRepository):
             {"$unwind": "$fragment"},
         ]
 
+        script_filter = filters.script_filter
         if script_filter:
             pipeline.append(
                 {

@@ -60,6 +60,15 @@ def read_snapshot(
 
 
 @dataclass(frozen=True)
+class PublicationOptions:
+    rebuild: bool = False
+    evidence: dict | None = None
+
+
+DEFAULT_PUBLICATION = PublicationOptions()
+
+
+@dataclass(frozen=True)
 class AnnotationsService:
     repository: AnnotationsRepository
     runtime: MediaRuntime
@@ -131,7 +140,7 @@ class AnnotationsService:
             snapshot,
             user,
             parse_annotations(snapshot.previous["annotations"]),
-            rebuild=True,
+            PublicationOptions(rebuild=True),
         )
 
     def bind_reviewed(
@@ -146,8 +155,7 @@ class AnnotationsService:
             review.corrected_entries(
                 parse_annotations(snapshot.previous["annotations"])
             ),
-            rebuild=True,
-            evidence={"historicalReview": evidence},
+            PublicationOptions(rebuild=True, evidence={"historicalReview": evidence}),
         )
 
     def review_edition(
@@ -159,7 +167,7 @@ class AnnotationsService:
             snapshot,
             user,
             parse_annotations(entries),
-            evidence={"textReview": evidence},
+            PublicationOptions(evidence={"textReview": evidence}),
         )
 
     def _publish(
@@ -167,9 +175,7 @@ class AnnotationsService:
         snapshot: AnnotationSnapshot,
         user: User,
         entries: Sequence[Annotation],
-        *,
-        rebuild: bool = False,
-        evidence: dict | None = None,
+        options: PublicationOptions = DEFAULT_PUBLICATION,
     ) -> dict:
         text = snapshot.text
         labels = validate_annotations(entries, text, self.repository.verify_readings)
@@ -188,7 +194,7 @@ class AnnotationsService:
             if old.get("geometry") != row["geometry"] or old.get("data") != row["data"]:
                 row.pop("pcaClustering", None)
             if (
-                rebuild
+                options.rebuild
                 or old.get("geometry") != row["geometry"]
                 or not old.get("croppedSign")
             ):
@@ -197,7 +203,9 @@ class AnnotationsService:
 
         with SpooledTemporaryFile(max_size=8 * 1024 * 1024) as stream:
             crops = CropStage(stream, snapshot.stored, snapshot.target.number)
-            crops.prepare(AnnotationImages(self.runtime, self.client), changed, rebuild)
+            crops.prepare(
+                AnnotationImages(self.runtime, self.client), changed, options.rebuild
+            )
             for row in rows:
                 identifier = row["data"]["id"]
                 if identifier in crops.ids:
@@ -208,8 +216,8 @@ class AnnotationsService:
                 annotationRevision=snapshot.version + 1,
                 textRevision=snapshot.text_revision,
             )
-            if evidence:
-                document.update(evidence)
+            if options.evidence:
+                document.update(options.evidence)
             require_ready(self.runtime, snapshot.stored)
             self.repository.publish(
                 snapshot, document, crops, self.changelog, user.profile

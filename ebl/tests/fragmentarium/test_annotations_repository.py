@@ -3,6 +3,7 @@ import pytest
 from ebl.common.domain.period import Period
 from ebl.errors import ConflictError
 from ebl.fragmentarium.application.annotation_target import AnnotationTarget
+from ebl.fragmentarium.application.annotations_repository import SignFilters
 from ebl.fragmentarium.application.annotations_schema import (
     AnnotationsSchema,
     AnnotationsWithScriptSchema,
@@ -80,7 +81,7 @@ def test_find_by_sign_with_script_filter(
 
     results = list(
         annotations_repository.find_by_sign(
-            sign_query, script_filter=target_script.period.long_name
+            sign_query, SignFilters(script_filter=target_script.period.long_name)
         )
     )
 

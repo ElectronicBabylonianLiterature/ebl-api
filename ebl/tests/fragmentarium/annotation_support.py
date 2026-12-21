@@ -53,18 +53,16 @@ def seed(
     runtime,
     number,
     identifier=DEFAULT_MEDIA_ID,
-    color="red",
-    *,
-    jpeg: bytes | None = None,
+    source: str | bytes = "red",
 ):
-    if jpeg is None:
-        with BytesIO() as buffer, Image.new("RGB", (100, 120), color) as image:
+    if isinstance(source, str):
+        with BytesIO() as buffer, Image.new("RGB", (100, 120), source) as image:
             image.save(buffer, "PNG")
             content = buffer.getvalue()
     else:
-        content = jpeg
+        content = source
     rep = MediaRepresentation(
-        "image/jpeg" if jpeg is not None else "image/png",
+        "image/png" if isinstance(source, str) else "image/jpeg",
         100,
         120,
         len(content),

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Callable, Mapping, Optional, Sequence, cast
 
 from ebl.media.application.media_access import (
@@ -13,6 +14,13 @@ from ebl.media.domain import Media
 from ebl.transliteration.application.museum_number_schema import MuseumNumberSchema
 from ebl.transliteration.domain.museum_number import MuseumNumber
 from ebl.users.domain.user import User
+
+
+@dataclass(frozen=True)
+class MediaVisibility:
+    user: Optional[User]
+    blocked: set[str]
+    sizes: Mapping[str, tuple[int, int]]
 
 
 class FragmentMediaEnricher:
@@ -37,9 +45,7 @@ class FragmentMediaEnricher:
             document,
             number,
             media,
-            user,
-            blocked,
-            self._sizes(media, user),
+            MediaVisibility(user, blocked, self._sizes(media, user)),
             self._legacy_exists,
         )
 
@@ -71,14 +77,13 @@ class FragmentMediaEnricher:
         sizes = self._sizes(
             [item for group in media_by_fragment.values() for item in group], user
         )
+        visibility = MediaVisibility(user, blocked, sizes)
         return [
             self._with_media(
                 document,
                 numbers[index],
                 media_by_fragment[numbers[index]],
-                user,
-                blocked,
-                sizes,
+                visibility,
             )
             for index, document in enumerate(documents)
         ]
@@ -88,14 +93,16 @@ class FragmentMediaEnricher:
         document: dict,
         number: MuseumNumber,
         media: Sequence[Media],
-        user: Optional[User],
-        blocked: set[str],
-        sizes: Mapping[str, tuple[int, int]],
+        visibility: MediaVisibility,
         legacy_exists: Callable[[str], bool] | None = None,
     ) -> dict:
-        summary = MediaSummaryDto.of(number, readable_media(user, media), sizes)
+        summary = MediaSummaryDto.of(
+            number, readable_media(visibility.user, media), visibility.sizes
+        )
         result = {**document, "mediaSummary": MediaSummaryDtoSchema().dump(summary)}
-        if str(number) in blocked or not legacy_photo_allowed(user, media):
+        if str(number) in visibility.blocked or not legacy_photo_allowed(
+            visibility.user, media
+        ):
             result.pop("thumbnailPath", None)
             if "hasPhoto" in result:
                 result["hasPhoto"] = False

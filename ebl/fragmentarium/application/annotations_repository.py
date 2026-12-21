@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Iterable, Optional, Sequence
+from typing import Iterable, Sequence
 
 import attr
 
@@ -58,6 +58,28 @@ class AnnotationSnapshot:
         }
 
 
+@dataclass(frozen=True)
+class SignFilters:
+    centroids_only: bool = False
+    include_unclustered: bool = False
+    cluster_id: str | None = None
+    script_filter: str | None = None
+
+    @property
+    def overview(self) -> bool:
+        return self.centroids_only and self.include_unclustered
+
+    def candidates(self) -> "SignFilters":
+        if self.overview:
+            return SignFilters(
+                cluster_id=self.cluster_id, script_filter=self.script_filter
+            )
+        return self
+
+
+ALL_SIGNS = SignFilters()
+
+
 class AnnotationsRepository(ABC):
     @abstractmethod
     def verify_readings(self, readings: set[ReadingLabel]) -> None:
@@ -77,10 +99,7 @@ class AnnotationsRepository(ABC):
     def find_by_sign(
         self,
         sign: str,
-        centroids_only: bool = False,
-        include_unclustered: bool = False,
-        cluster_id: Optional[str] = None,
-        script_filter: Optional[str] = None,
+        filters: SignFilters = ALL_SIGNS,
         *,
         cursor: str | None = None,
         selected_clusters: set[str] | None = None,
