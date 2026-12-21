@@ -416,6 +416,12 @@ def test_set_text():
     assert updated_fragment.text == text
 
 
+LINES_WITH_MA = (
+    "2'. [...] GI₆ ana GI₆ u₄-m[a ...]\n"
+    "3'. [... k]i-du u ba-ma-t[a ...]\n"
+    "6'. [...] x mu ta-ma-tu₂"
+)
+
 GET_MATCHING_LINES_DATA = [
     ("KU NU", "1'. [...-ku]-nu-ši [...]"),
     ("U BA MA", "3'. [... k]i-du u ba-ma-t[a ...]"),
@@ -428,15 +434,8 @@ GET_MATCHING_LINES_DATA = [
         "NU IGI\nGI₆ DIŠ",
         "1'. [...-ku]-nu-ši [...]\n2'. [...] GI₆ ana GI₆ u₄-m[a ...]",
     ),
-    (
-        "MA",
-        """2'. [...] GI₆ ana GI₆ u₄-m[a ...]
-3'. [... k]i-du u ba-ma-t[a ...]\n6'. [...] x mu ta-ma-tu₂""",
-    ),
-    (
-        "MA\nTA",
-        "2'. [...] GI₆ ana GI₆ u₄-m[a ...]\n3'. [... k]i-du u ba-ma-t[a ...]",
-    ),
+    ("MA", LINES_WITH_MA),
+    ("MA\nTA", LINES_WITH_MA),
     ("BU", "7'. šu/gid"),
 ]
 

@@ -1,6 +1,5 @@
 from typing import Any, Dict, Iterator, Optional, Sequence, Union, cast
 
-from ebl.common.domain.scopes import Scope
 from ebl.fragmentarium.infrastructure.queries import match_user_scopes
 from ebl.fragmentarium.infrastructure.fragment_sign_matcher import (
     source_revision,
@@ -21,6 +20,7 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository_base import (
     MongoFragmentRepositoryBase,
 )
 from ebl.common.query.query_result import QueryResult
+from ebl.common.domain.scopes import Scope
 from ebl.common.query.query_schemas import QueryResultSchema
 from ebl.transliteration.application.museum_number_schema import (
     MuseumNumberSchema,

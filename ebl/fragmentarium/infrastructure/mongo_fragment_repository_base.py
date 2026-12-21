@@ -1,6 +1,7 @@
 from ebl.bibliography.infrastructure.bibliography import MongoBibliographyRepository
 from marshmallow import EXCLUDE
 from typing import List, cast
+from pymongo import ReadPreference
 from pymongo.database import Database
 from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.mongo_collection import MongoCollection
@@ -20,8 +21,14 @@ class MongoFragmentRepositoryBase(FragmentRepository):
     def __init__(
         self, database: Database, provenance_service: ProvenanceService
     ) -> None:
+        primary = database.with_options(read_preference=ReadPreference.PRIMARY)
+        self._raw_fragments = primary[FRAGMENTS_COLLECTION]
+        self._fragments = MongoCollection(primary, FRAGMENTS_COLLECTION)
+        self._joins = MongoCollection(database, JOINS_COLLECTION)
+        self._photo_files = MongoCollection(database, "photos.files")
+        self._provenance_service = provenance_service
+        self._bibliography_repository = MongoBibliographyRepository(database)
         self._prepared_lines = PreparedLines()
-        self._raw_fragments = database[FRAGMENTS_COLLECTION]
         self._positions = SearchSnapshot(
             self._raw_fragments,
             build_fragment_index,
@@ -37,11 +44,6 @@ class MongoFragmentRepositoryBase(FragmentRepository):
             ),
             editable_fields=frozenset({"signs", "text", "authorizedScopes"}),
         )
-        self._fragments = MongoCollection(database, FRAGMENTS_COLLECTION)
-        self._joins = MongoCollection(database, JOINS_COLLECTION)
-        self._photo_files = MongoCollection(database, "photos.files")
-        self._provenance_service = provenance_service
-        self._bibliography_repository = MongoBibliographyRepository(database)
 
     def prewarm_search(self) -> None:
         self._positions.current()

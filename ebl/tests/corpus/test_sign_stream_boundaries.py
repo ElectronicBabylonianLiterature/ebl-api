@@ -144,8 +144,9 @@ def test_detail_search_counts_colophon_but_excludes_unplaced_suffix(
 
 
 @pytest.mark.parametrize("last_line_is_colophon", [False, True])
+@pytest.mark.parametrize("shared_line", ["TI MA", "MA TI"])
 def test_detail_keeps_unique_tail_of_shared_line_matches(
-    sign_repository, last_line_is_colophon: bool
+    sign_repository, last_line_is_colophon: bool, shared_line: str
 ) -> None:
     for reading in ("ma", "ti"):
         sign_repository.create(
@@ -153,7 +154,7 @@ def test_detail_keeps_unique_tail_of_shared_line_matches(
         )
     query = TransliterationQuery("ma\nti", SignsVisitor(sign_repository))
     rows = [{"number": number, **_line(_entry(1))} for number in range(3)]
-    stream = "MA\nTI MA\nTI"
+    stream = f"MA\n{shared_line}\nTI"
     literary = rows[:2] if last_line_is_colophon else rows
     chapter = _chapter(1, [stream], literary)
     result = filter_query_by_transliteration(query, [chapter])[0]
