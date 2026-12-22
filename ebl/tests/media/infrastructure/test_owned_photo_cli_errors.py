@@ -1,5 +1,6 @@
 import runpy
 import sys
+from typing import cast
 from unittest.mock import call, patch
 
 import pytest
@@ -29,7 +30,8 @@ def test_recovery_requires_one_explicit_photo_before_connecting(
     ):
         migrate_media_originals.main()
     assert stopped.value.code == 2
-    assert "--source-file requires exactly one --media-id" in capsys.readouterr().err
+    _, standard_error = cast(tuple[str, str], capsys.readouterr())
+    assert "--source-file requires exactly one --media-id" in standard_error
     client.assert_not_called()
 
 
@@ -65,7 +67,8 @@ def test_entrypoint_deduplicates_ids_and_bounds_each_failure(
         call(media_id(SECOND_PHOTO_MEDIA_ID), apply=False, source=None),
         call(media_id(), apply=False, source=None),
     ]
-    assert capsys.readouterr().out.splitlines() == [
+    standard_output, _ = cast(tuple[str, str], capsys.readouterr())
+    assert standard_output.splitlines() == [
         f"{SECOND_PHOTO_MEDIA_ID} failed (ValueError) bad " + "x" * 156,
         f"{DEFAULT_MEDIA_ID} failed (RuntimeError)",
     ]

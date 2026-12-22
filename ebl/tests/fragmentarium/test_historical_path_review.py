@@ -9,6 +9,7 @@ from ebl.fragmentarium.application.annotation_history import (
     HistoricalReview,
     PathCorrection,
 )
+from ebl.fragmentarium.application.annotation_target import HISTORICAL
 from ebl.tests.fragmentarium.annotation_support import Editor, box, ku_lines
 
 
@@ -63,7 +64,14 @@ def test_only_reviewed_duplicate_paths_can_be_rebound(context, database, user):
                 editor.target, user, replace(review, path_corrections=corrections)
             )
     corrected = [rows[0], box("second", 40, line=1), rows[2]]
-    assert editor.post(corrected, historicalReview={}).status_code == 409
+    invalid = editor.post(corrected, historicalReview={})
+    assert invalid.status_code == 422
+    assert "historicalReview" in invalid.json["description"]
+    assert editor.state() == before
+
+    conflict = editor.post(corrected)
+    assert conflict.status_code == 409
+    assert conflict.json["description"] == HISTORICAL
     assert editor.state() == before
 
     saved = editor.service.bind_reviewed(editor.target, user, review)

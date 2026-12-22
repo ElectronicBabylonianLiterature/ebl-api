@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import runpy
 import sys
+from typing import Literal
 from unittest.mock import Mock, patch
 import warnings
 
@@ -115,10 +116,14 @@ def raster_main(path: Path, job: dict[str, object]) -> None:
         patch.object(sys, "argv", [annotation_raster.__file__, str(path)]),
         patch.object(sys, "stdin", StringIO(json.dumps(job))),
     ):
-        runpy.run_path(annotation_raster.__file__, run_name="__main__")
-    limits.assert_called_once_with(
-        memory_mib=768, cpu_seconds=12, file_bytes=annotation_pixels.MAX_OUTPUT_BYTES
-    )
+        try:
+            runpy.run_path(annotation_raster.__file__, run_name="__main__")
+        finally:
+            limits.assert_called_once_with(
+                memory_mib=768,
+                cpu_seconds=12,
+                file_bytes=annotation_pixels.MAX_OUTPUT_BYTES,
+            )
 
 
 def test_raster_main_reports_upright_frame_before_downsampling(tmp_path: Path) -> None:
@@ -166,7 +171,11 @@ def test_raster_main_distinguishes_crop_limits(
     ],
 )
 def test_raster_rejects_noncanonical_tiles(
-    tmp_path: Path, mode: str, orientation: int, width: int, message: str
+    tmp_path: Path,
+    mode: Literal["RGB", "L"],
+    orientation: int,
+    width: int,
+    message: str,
 ) -> None:
     exif = Image.Exif()
     exif[274] = orientation

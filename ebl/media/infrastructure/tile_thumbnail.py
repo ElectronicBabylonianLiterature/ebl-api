@@ -48,7 +48,8 @@ def verified_thumbnail(doc: dict) -> bytes | None:
     if (
         isinstance(image, bytes)
         and image
-        and _digest(doc["_id"], generation, *size, image) == small.get("digest")
+        and _digest(doc["_id"], generation, size.width, size.height, image)
+        == small.get("digest")
     ):
         return image
     return None

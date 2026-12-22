@@ -1,4 +1,5 @@
 import pytest
+from falcon import testing
 from pymongo.database import Database
 
 from ebl.context import Context
@@ -56,8 +57,8 @@ def test_annotation_request_limits_rows_before_loading_them(editor: Editor) -> N
 
 
 def test_annotation_revision_is_never_coerced_to_zero(editor: Editor) -> None:
-    assert editor.post([], version=False).status_code == 409
-    assert editor.post([], version="0").status_code == 409
+    assert editor.post([], annotationRevision=False).status_code == 409
+    assert editor.post([], annotationRevision="0").status_code == 409
     assert editor.get().json["annotationRevision"] == 0
 
 
@@ -71,6 +72,8 @@ def test_generate_annotations_requires_a_boolean_string(editor: Editor) -> None:
         },
     )
 
+    assert isinstance(response, testing.Result)
     assert response.status_code == 422
-    assert isinstance(response.json, dict)
-    assert response.json["description"] == "generateAnnotations must be true or false."
+    payload = response.json
+    assert isinstance(payload, dict)
+    assert payload["description"] == "generateAnnotations must be true or false."

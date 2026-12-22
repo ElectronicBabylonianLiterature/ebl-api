@@ -32,16 +32,20 @@ def test_reader_without_optional_features_cannot_pin(large_photo: Media) -> None
         TileReader.pin(reader, large_photo)
 
 
-def test_thumbnail_queries_degrade_on_database_failure(large_photo: Media) -> None:
-    cache = MongoMediaTiles(Mock(spec=Database))
+def test_thumbnail_queries_degrade_on_database_failure(
+    media_database: Database, large_photo: Media
+) -> None:
+    cache = MongoMediaTiles(media_database)
     with (
         patch.object(cache.collection, "find", side_effect=PyMongoError) as listing,
         patch.object(cache.collection, "find_one", side_effect=PyMongoError) as read,
     ):
         assert cache.thumbnail(photo(8000).media) is None
+        listing.assert_not_called()
         read.assert_not_called()
         assert cache.thumbnail_sizes([large_photo]) == {}
         listing.assert_called_once()
+        read.assert_not_called()
         assert cache.thumbnail(large_photo) is None
         read.assert_called_once()
 
