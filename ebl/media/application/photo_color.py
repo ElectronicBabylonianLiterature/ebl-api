@@ -1,5 +1,3 @@
-"""Normalize display pixels without copying camera or location metadata."""
-
 from functools import lru_cache
 from io import BytesIO
 

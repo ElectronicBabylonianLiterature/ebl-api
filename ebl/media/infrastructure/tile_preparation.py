@@ -1,5 +1,3 @@
-"""Offline publication for reviewed CLI builds and acknowledged uploads."""
-
 from contextlib import closing
 
 from pymongo.database import Database
@@ -58,7 +56,6 @@ def _build(
 
 
 def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> str:
-    """Explicit CLI repair may supersede an incomplete generation."""
     stored = MongoMediaReader(database).find_stored_by_id(identifier)
     if stored is None:
         raise ValueError("Missing or inactive media")
@@ -90,7 +87,6 @@ def prepare(database: Database, identifier: MediaId, *, apply: bool = False) -> 
 
 
 def ensure_uploaded_photo_tiles(database: Database, stored: StoredMedia) -> str:
-    """Call under the upload receipt lock after verifying the committed record."""
     original = stored.representations.original.representation
     if original.width * original.height <= MAX_RASTER_PIXELS:
         return "not required"

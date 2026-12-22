@@ -1,5 +1,3 @@
-"""Run one cancellable detector request, including DNS, TLS and body transfer."""
-
 import json
 import sys
 

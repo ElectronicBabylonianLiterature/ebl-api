@@ -1,5 +1,3 @@
-"""Curator-only maintenance for one explicit, verified photo binding."""
-
 from ebl.context import Context
 from ebl.fragmentarium.application.annotation_target import AnnotationTarget
 from ebl.users.domain.user import User

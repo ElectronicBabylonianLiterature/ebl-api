@@ -1,5 +1,3 @@
-"""Offline-only generation. Stream native JPEG samples in strips, then encode PNG."""
-
 import hashlib
 import io
 import subprocess
@@ -27,10 +25,23 @@ from ebl.media.infrastructure.backfill_jpeg_segments import (
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
 from ebl.media.infrastructure.photo_overview import Overview, encode_overview
 from ebl.media.infrastructure.tile_profile import (
-    InvalidTileProfileError as InvalidTileProfileError,
+    InvalidTileProfileError,
     TileProfile,
-    UnsupportedTileSourceError as UnsupportedTileSourceError,
+    UnsupportedTileSourceError,
 )
+
+__all__ = [
+    "MAX_BYTES",
+    "MAX_OVERVIEW_BYTES",
+    "MAX_PIXELS",
+    "TILE_SIZE",
+    "BuiltTiles",
+    "InvalidTileProfileError",
+    "TileSink",
+    "UnsupportedTileSourceError",
+    "build_tiles",
+    "verify_tile_profile",
+]
 
 TILE_SIZE = 512
 TileSink = Callable[[int, int, int, bytes], None]
@@ -70,7 +81,6 @@ def _metadata(content: BinaryIO, size: int) -> _Metadata:
 
 
 def verify_tile_profile(content: BinaryIO, size: int) -> None:
-    """Check JPEG metadata during upload validation without decoding tiles."""
     try:
         _metadata(content, size)
     finally:

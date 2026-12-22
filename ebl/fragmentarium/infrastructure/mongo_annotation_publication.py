@@ -1,5 +1,3 @@
-"""All persistent effects share one retriable snapshot transaction."""
-
 from dataclasses import dataclass
 from typing import Iterable, cast
 

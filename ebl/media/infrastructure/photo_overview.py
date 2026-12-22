@@ -1,5 +1,3 @@
-"""Fit the upright JPEG overview in one cache document."""
-
 import io
 
 import attr
@@ -20,7 +18,6 @@ class Overview:
 def encode_overview(
     view: Image.Image, profile: bytes | None, byte_limit: int
 ) -> Overview:
-    """Keep JPEG quality and color sampling fixed, reducing only preview size."""
     resampling = getattr(Image, "Resampling", None)
     assert resampling is not None, "Tile generation requires Pillow with Resampling"
     view.thumbnail((MAX_DISPLAY_EDGE, MAX_DISPLAY_EDGE), resampling.LANCZOS)

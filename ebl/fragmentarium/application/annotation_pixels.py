@@ -1,5 +1,3 @@
-"""Half-open rectangles in the upright, full-resolution pixel grid."""
-
 from collections.abc import Iterator, Sequence
 from math import isfinite
 
@@ -19,7 +17,7 @@ class CropBatchLimit(ValueError):
 
 
 class CropOutputLimit(CropBatchLimit):
-    """Only the encoded output exceeded its budget."""
+    pass
 
 
 MAX_BOXES = 4096

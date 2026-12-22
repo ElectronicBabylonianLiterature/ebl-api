@@ -1,5 +1,3 @@
-"""Keyset pagination over individual sign images or whole overview clusters."""
-
 from base64 import b64decode, urlsafe_b64encode
 from collections.abc import Iterator
 import json
@@ -48,7 +46,6 @@ def _cluster_rows(
     after: dict | None,
     selected_clusters: set[str],
 ) -> Iterator[dict]:
-    """Bound the sort but keep scanning until a readable member is found."""
     match = pipeline[0]["$match"]
     entry = {
         **match["annotations"]["$elemMatch"],
@@ -112,7 +109,6 @@ def page_rows(
     cursor: str,
     selected_clusters: set[str] | None,
 ) -> Iterator[dict]:
-    """Stream ordered photos and sort at most one photo's boxes in memory."""
     after = decode_cursor(cursor)
     if selected_clusters is not None and (not after or not after["source"]):
         yield from _cluster_rows(collection, pipeline, after, selected_clusters)

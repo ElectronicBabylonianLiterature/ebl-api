@@ -1,5 +1,3 @@
-"""A publication binds content hashes to the original, geometry and generation."""
-
 from collections.abc import Iterator, Set
 from hashlib import sha256
 import json

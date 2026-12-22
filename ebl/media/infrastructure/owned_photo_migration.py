@@ -1,5 +1,3 @@
-"""Offline migration of existing PHOTO records. Never retire the previous file."""
-
 from contextlib import ExitStack
 from io import BytesIO
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""Content-bound, derived data. Only a completed set is visible to readers."""
-
 import logging
 from collections import OrderedDict
 from collections.abc import Sequence

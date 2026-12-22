@@ -15,7 +15,7 @@ class ConflictError(Exception):
 
 
 class ServiceBusyError(Exception):
-    """Temporary capacity limit. The request can be retried unchanged."""
+    pass
 
 
 class Defect(Exception):

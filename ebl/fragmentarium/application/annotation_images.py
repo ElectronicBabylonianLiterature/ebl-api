@@ -1,5 +1,3 @@
-"""Prepare immutable owned photos for detection and native-resolution sign crops."""
-
 from base64 import b64encode
 from collections.abc import Iterator, Sequence
 from contextlib import closing, contextmanager

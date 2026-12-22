@@ -149,7 +149,6 @@ def create_annotations(
     context: Context,
     to_filter: Sequence[AnnotationValueType] = (),
 ) -> dict[AnnotationTarget, int]:
-    """The offline exporter has no authenticated user. Only export public data."""
     runtime = context.media
     if runtime is None:
         raise RuntimeError("Enable the media API for annotation export.")

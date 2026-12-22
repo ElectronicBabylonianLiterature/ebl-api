@@ -30,7 +30,6 @@ def png() -> bytes:
 
 @contextmanager
 def detector(body: bytes, *, status=200, encoding="identity", trickle=False):
-    """Serve exactly one synthetic response on an ephemeral loopback port."""
     closed = Event()
     stop = Event()
     posted = {}

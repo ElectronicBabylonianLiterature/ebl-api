@@ -1,5 +1,3 @@
-"""Half-open rectangles in the upright, full-resolution pixel grid."""
-
 Size = tuple[int, int]
 Box = tuple[int, int, int, int]
 GeometryValues = tuple[float, float, float, float]

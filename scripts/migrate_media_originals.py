@@ -1,9 +1,3 @@
-"""Verify active PHOTO originals and copy exact bytes into owned media storage.
-
-Dry run by default. Repeat a run safely after interruption. Large photos also
-need build_media_tiles before annotation. No legacy files are modified.
-"""
-
 import argparse
 import os
 from collections.abc import Iterator
@@ -31,7 +25,15 @@ def candidates(database: Database, ids: list[MediaId] | None) -> Iterator[MediaI
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Verify active PHOTO originals and copy exact bytes into owned "
+            "media storage.\n\n"
+            "Dry run by default. Repeat a run safely after interruption. "
+            "Large photos also\n"
+            "need build_media_tiles before annotation. No legacy files are modified.\n"
+        )
+    )
     parser.add_argument("--database", required=True)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--media-id", action="append", type=MediaId)

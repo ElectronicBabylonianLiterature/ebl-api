@@ -109,7 +109,6 @@ class MongoMediaRepository(MongoMediaReader, MediaRepository):
     def publish_owned_photo(
         self, expected: StoredMedia, replacement: StoredMedia
     ) -> None:
-        """Switch only storage references, preserving concurrent metadata edits."""
         if (
             expected.media.id != replacement.media.id
             or expected.media.representations.original

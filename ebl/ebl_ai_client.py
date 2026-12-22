@@ -72,7 +72,6 @@ class EblAiClient:
     def generate_annotations(
         self, number: MuseumNumber, png: bytes, threshold: float = 0.3
     ) -> Annotations:
-        """Accept only the upright, metadata-free PNG produced by AnnotationImages."""
         if not 24 <= len(png) <= MAX_REQUEST_BYTES or not png.startswith(
             b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
         ):

@@ -1,5 +1,3 @@
-"""Short-lived, resource-limited raster process. No database or HTTP access."""
-
 import json
 from functools import lru_cache
 from pathlib import Path

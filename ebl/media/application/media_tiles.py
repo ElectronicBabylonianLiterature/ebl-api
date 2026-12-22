@@ -1,5 +1,3 @@
-"""Optional precomputed detail images. Never decode originals on the request path."""
-
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence, Set
 from hashlib import sha256
@@ -46,8 +44,6 @@ class TileSet:
 
 
 class PinnedTiles(ABC):
-    """Verified immutable generation for annotation operations."""
-
     info: TileSet
 
     @abstractmethod
@@ -56,14 +52,12 @@ class PinnedTiles(ABC):
 
     @abstractmethod
     def native_sizes(self, positions: Set[TilePosition]) -> Iterator[int]:
-        """Return encoded lengths without transferring the native PNGs."""
         raise NotImplementedError
 
     @abstractmethod
     def native_tiles(
         self, positions: Set[TilePosition]
     ) -> Iterator[tuple[TilePosition, bytes]]:
-        """Yield each requested position and its verified PNG exactly once."""
         raise NotImplementedError
 
     @abstractmethod
@@ -81,21 +75,17 @@ class TileReader(ABC):
 
     @abstractmethod
     def available(self, items: Sequence[Media]) -> Mapping[str, TileSet]:
-        """Return published sets matching each current original, keyed by media ID."""
         raise NotImplementedError
 
     @abstractmethod
     def overview(self, media: Media) -> bytes | None:
-        """Return the published JPEG overview, or None to use the stored display."""
         raise NotImplementedError
 
     @abstractmethod
     def tile(self, media: Media, divisor: int, x: int, y: int) -> bytes | None:
-        """Return the requested PNG, or None for absent or out-of-range tiles."""
         raise NotImplementedError
 
     def thumbnail_sizes(self, items: Sequence[Media]) -> ThumbnailSizes:
-        """Sizes of published small JPEGs for photos without a stored thumbnail."""
         return {}
 
     def thumbnail(self, media: Media) -> bytes | None:

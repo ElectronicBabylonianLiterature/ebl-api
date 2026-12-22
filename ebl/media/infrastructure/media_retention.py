@@ -1,5 +1,3 @@
-"""Serialize handle retirement with publication and annotation binding."""
-
 from pymongo.client_session import ClientSession
 from pymongo.database import Database
 
@@ -73,8 +71,6 @@ def check_not_retired(
 def retire_handle(
     database: Database, handle: StoredRepresentationHandle
 ) -> dict | None:
-    """Reserve cleanup before touching GridFS, which cannot join a transaction."""
-
     def retire(session: ClientSession) -> dict | None:
         database["mediaLocks"].update_one(
             {"_id": "writes"}, {"$inc": {"revision": 1}}, session=session

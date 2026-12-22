@@ -140,7 +140,6 @@ class TilePublication:
         self.verify_current()
 
     def abort(self) -> None:
-        """A lost publication acknowledgement must never withdraw a ready set."""
         identity = {"_id": self.version.key, "generation": self.version.generation}
         pending = {**identity, "info": {"$exists": False}}
         removed = self.collection.delete_one(pending)

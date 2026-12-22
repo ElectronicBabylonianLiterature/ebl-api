@@ -1,5 +1,3 @@
-"""Byte verification shared by storage and revision-bound HTTP delivery."""
-
 from hashlib import sha256
 from tempfile import SpooledTemporaryFile
 from typing import BinaryIO, cast

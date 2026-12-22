@@ -1,5 +1,3 @@
-"""Small JPEGs belong to one original and one completed tile generation."""
-
 from hashlib import sha256
 from io import BytesIO
 

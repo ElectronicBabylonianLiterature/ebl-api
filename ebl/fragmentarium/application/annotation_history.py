@@ -1,5 +1,3 @@
-"""Offline curator attestation. Never accept this evidence through the web API."""
-
 from collections import Counter
 from dataclasses import asdict, dataclass
 from hashlib import sha256

@@ -7,7 +7,6 @@ from ebl.fragmentarium.application.annotations_repository import SignMatch
 
 
 def representatives(groups: Iterable[SignMatch]) -> Iterator[SignMatch]:
-    """Prefer a readable centroid. Keep one fallback per script and cluster."""
     emitted: set[tuple[str, str]] = set()
     fallback: dict[tuple[str, str], SignMatch] = {}
     for group in groups:

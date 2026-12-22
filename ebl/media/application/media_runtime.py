@@ -101,7 +101,6 @@ class MediaRuntime:
         *,
         sources: Mapping[StoredRepresentationHandle, str | None] | None = None,
     ) -> bool:
-        """Check storage and publication metadata. Byte validation occurs on use."""
         media = stored.media
         original = media.representations.original
         if (

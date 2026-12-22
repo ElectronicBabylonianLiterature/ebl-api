@@ -1,6 +1,3 @@
-"""Linux resource ceilings local to a single image or inference subprocess."""
-
-
 def limit_resources(memory_mib: int, cpu_seconds: int, file_bytes: int = 0) -> None:
     import resource
 

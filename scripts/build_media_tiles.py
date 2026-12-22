@@ -1,5 +1,3 @@
-"""Plan or publish bounded, resumable tiles for active large JPEGs."""
-
 import argparse
 import os
 from collections.abc import Iterator
@@ -40,16 +38,22 @@ def candidates(database: Database, args: argparse.Namespace) -> Iterator[MediaId
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Plan or publish bounded, resumable tiles for active large JPEGs."
+    )
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--media-id", action="append", type=MediaId)
     source.add_argument("--all-large", action="store_true")
-    source.add_argument("--reconcile", action="store_true")
+    source.add_argument(
+        "--reconcile",
+        action="store_true",
+        help="Count abandoned tile generations. With --apply, delete them.",
+    )
     parser.add_argument("--database", required=True)
     parser.add_argument(
         "--apply",
         action="store_true",
-        help="Publish computed tiles. Default is dry run.",
+        help="Apply the selected operation. The default is a dry run.",
     )
     args = parser.parse_args()
     failures = 0

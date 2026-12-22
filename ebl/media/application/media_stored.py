@@ -180,7 +180,6 @@ class StoredMedia:
     def superseded_by(
         self, replacement: "StoredMedia"
     ) -> Sequence[StoredRepresentationHandle]:
-        """Return handles safe to retire after replacing the same media item."""
         if self.media.id != replacement.media.id:
             raise ValueError("Cannot supersede stored state of a different media.")
         return _superseded_handles(self.representations, replacement.representations)

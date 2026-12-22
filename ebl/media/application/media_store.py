@@ -21,7 +21,6 @@ class MediaRepresentationStore(ABC):
         }
 
     def display_source(self, handle: StoredRepresentationHandle) -> str | None:
-        """SHA-256 recorded by the generator of this specific display version."""
         return None
 
     def has_verified_display(
@@ -44,7 +43,6 @@ class MediaRepresentationStore(ABC):
         )
 
     def is_owned(self, handle: StoredRepresentationHandle) -> bool:
-        """Check storage ownership and availability without reading any bytes."""
         return False
 
     @abstractmethod
