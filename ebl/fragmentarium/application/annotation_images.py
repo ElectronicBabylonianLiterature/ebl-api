@@ -198,8 +198,6 @@ class AnnotationImages:
                     if pinned
                     else json.loads((path / "frame.json").read_text())
                 )
-            # The detector has its own concurrency limit. Free the raster slot
-            # and temporary files before waiting for a network response.
             annotations = self.client.generate_annotations(number, png)
         except EblAiApiError as error:
             raise DataError(

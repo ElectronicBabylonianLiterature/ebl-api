@@ -1,4 +1,4 @@
-from typing import Mapping, Optional, Sequence
+from typing import Optional, Sequence
 
 import attr
 
@@ -8,6 +8,7 @@ from ebl.media.application.media_selection import (
     has_photo,
     primary_media_for,
 )
+from ebl.media.application.media_tiles import ThumbnailSizes
 from ebl.media.application.media_urls import (
     fragment_media_thumbnail_url,
     legacy_fragment_thumbnail_url,
@@ -27,7 +28,7 @@ class MediaSummaryPrimaryDto:
         cls,
         fragment_id: MuseumNumber,
         media: Media,
-        sizes: Mapping[str, tuple[int, int]] | None = None,
+        sizes: Optional[ThumbnailSizes] = None,
     ) -> "MediaSummaryPrimaryDto":
         return cls(
             id=str(media.id),
@@ -41,15 +42,15 @@ class MediaSummaryDto:
     count: int
     types: Sequence[MediaType]
     primary: Optional[MediaSummaryPrimaryDto] = None
-    thumbnail_media_id: str | None = None
-    thumbnail: MediaRepresentationDto | None = None
+    thumbnail_media_id: Optional[str] = None
+    thumbnail: Optional[MediaRepresentationDto] = None
 
     @classmethod
     def of(
         cls,
         fragment_id: MuseumNumber,
         media: Sequence[Media],
-        sizes: Mapping[str, tuple[int, int]] | None = None,
+        sizes: Optional[ThumbnailSizes] = None,
     ) -> "MediaSummaryDto":
         ordered_media = fragment_media_in_order(fragment_id, media)
         selected = primary_media_for(fragment_id, ordered_media)
@@ -103,20 +104,22 @@ class FragmentMediaSummaryDto:
 def _first_small_thumbnail(
     fragment_id: MuseumNumber,
     media: Sequence[Media],
-    sizes: Mapping[str, tuple[int, int]] | None,
+    sizes: Optional[ThumbnailSizes],
 ) -> Optional[MediaSummaryPrimaryDto]:
     candidates = (MediaSummaryPrimaryDto.of(fragment_id, item, sizes) for item in media)
     return next((item for item in candidates if item.thumbnail is not None), None)
 
 
 def _small_thumbnail_for(
-    fragment_id: MuseumNumber, media: Media, sizes: Mapping[str, tuple[int, int]] | None
+    fragment_id: MuseumNumber, media: Media, sizes: Optional[ThumbnailSizes]
 ) -> Optional[MediaRepresentationDto]:
     url = fragment_media_thumbnail_url(fragment_id, media.id, ThumbnailSize.SMALL)
     for size, representation in media.representations.thumbnails:
         if size is ThumbnailSize.SMALL:
             return MediaRepresentationDto.of(url, representation)
     dimensions = sizes.get(str(media.id)) if sizes else None
-    return (
-        MediaRepresentationDto(url, "image/jpeg", *dimensions) if dimensions else None
+    if dimensions is None:
+        return None
+    return MediaRepresentationDto(
+        url, "image/jpeg", width=dimensions.width, height=dimensions.height
     )

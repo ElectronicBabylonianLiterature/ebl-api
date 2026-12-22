@@ -3,6 +3,7 @@
 from hashlib import sha256
 from io import BytesIO
 
+from ebl.media.application.media_tiles import ThumbnailDimensions
 from ebl.media.infrastructure.backfill_images import preview_bytes
 from ebl.media.infrastructure.backfill_previews import preview_representation
 
@@ -22,7 +23,7 @@ def small_thumbnail(key: str, generation: str, overview: bytes) -> dict:
     }
 
 
-def dimensions(doc: dict) -> tuple[int, int] | None:
+def dimensions(doc: dict) -> ThumbnailDimensions | None:
     small = doc.get("small")
     if not isinstance(small, dict):
         return None
@@ -33,7 +34,7 @@ def dimensions(doc: dict) -> tuple[int, int] | None:
         and 0 < width <= 240
         and 0 < height <= 240
     ):
-        return width, height
+        return ThumbnailDimensions(width=width, height=height)
     return None
 
 

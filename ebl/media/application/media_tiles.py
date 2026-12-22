@@ -3,12 +3,21 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence, Set
 from hashlib import sha256
+from typing import NamedTuple
 
 import attr
 
 from ebl.media.domain import Media
 
 TilePosition = tuple[int, int]
+
+
+class ThumbnailDimensions(NamedTuple):
+    width: int
+    height: int
+
+
+ThumbnailSizes = Mapping[str, ThumbnailDimensions]
 
 
 def revision_for(media: Media) -> str:
@@ -85,7 +94,7 @@ class TileReader(ABC):
         """Return the requested PNG, or None for absent or out-of-range tiles."""
         raise NotImplementedError
 
-    def thumbnail_sizes(self, items: Sequence[Media]) -> Mapping[str, tuple[int, int]]:
+    def thumbnail_sizes(self, items: Sequence[Media]) -> ThumbnailSizes:
         """Sizes of published small JPEGs for photos without a stored thumbnail."""
         return {}
 

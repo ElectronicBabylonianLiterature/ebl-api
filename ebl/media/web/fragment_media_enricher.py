@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Callable, Mapping, Optional, Sequence, cast
+from typing import Callable, Optional, Sequence, cast
 
 from ebl.media.application.media_access import (
     legacy_photo_allowed,
@@ -9,7 +9,7 @@ from ebl.media.application.media_access import (
 from ebl.media.application.media_schemas import MediaSummaryDtoSchema
 from ebl.media.application.media_service import MediaService
 from ebl.media.application.media_summary_dtos import MediaSummaryDto
-from ebl.media.application.media_tiles import TileReader
+from ebl.media.application.media_tiles import ThumbnailSizes, TileReader
 from ebl.media.domain import Media
 from ebl.transliteration.application.museum_number_schema import MuseumNumberSchema
 from ebl.transliteration.domain.museum_number import MuseumNumber
@@ -20,7 +20,7 @@ from ebl.users.domain.user import User
 class MediaVisibility:
     user: Optional[User]
     blocked: set[str]
-    sizes: Mapping[str, tuple[int, int]]
+    sizes: ThumbnailSizes
 
 
 class FragmentMediaEnricher:
@@ -49,9 +49,7 @@ class FragmentMediaEnricher:
             self._legacy_exists,
         )
 
-    def _sizes(
-        self, items: Sequence[Media], user: Optional[User]
-    ) -> Mapping[str, tuple[int, int]]:
+    def _sizes(self, items: Sequence[Media], user: Optional[User]) -> ThumbnailSizes:
         return (
             self._tiles.thumbnail_sizes(readable_media(user, items))
             if self._tiles

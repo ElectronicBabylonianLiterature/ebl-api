@@ -13,7 +13,7 @@ from pymongo.errors import PyMongoError
 
 from ebl.media.application.media_runtime import valid_tiles
 from ebl.media.application.media_storage_identity import StoredRepresentationHandle
-from ebl.media.application.media_tiles import TileReader, TileSet
+from ebl.media.application.media_tiles import ThumbnailSizes, TileReader, TileSet
 from ebl.media.domain import (
     Media,
     MediaId,
@@ -75,7 +75,7 @@ class MongoMediaTiles(TileReader):
             COLLECTION, read_preference=ReadPreference.PRIMARY
         )
 
-    def thumbnail_sizes(self, items: Sequence[Media]) -> dict[str, tuple[int, int]]:
+    def thumbnail_sizes(self, items: Sequence[Media]) -> ThumbnailSizes:
         keys = {
             key: str(item.id)
             for item in items

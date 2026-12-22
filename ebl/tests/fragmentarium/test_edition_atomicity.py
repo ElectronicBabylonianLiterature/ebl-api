@@ -7,7 +7,10 @@ from falcon import testing
 from pymongo.database import Database
 from pymongo.errors import OperationFailure
 
-from ebl.fragmentarium.application.fragment_updater import FragmentUpdater
+from ebl.fragmentarium.application.fragment_updater import (
+    EditionUpdate,
+    FragmentUpdater,
+)
 from ebl.fragmentarium.domain.fragment import Fragment
 from ebl.fragmentarium.domain.joins import Join
 from ebl.fragmentarium.domain.transliteration_update import TransliterationUpdate
@@ -114,7 +117,9 @@ def test_combined_edition_uses_one_document_update(
         wraps=fragment_repository._fragments.update_one,
     ) as update:
         fragment_updater.update_edition(
-            fragment.number, user, introduction="Introduction", notes="Notes"
+            fragment.number,
+            user,
+            EditionUpdate(introduction="Introduction", notes="Notes"),
         )
 
     assert update.call_count == 1
@@ -150,9 +155,11 @@ def test_internal_combined_edition_can_ignore_lowest_join(
     fragment_updater.update_edition(
         number,
         user,
-        introduction="Introduction",
-        notes="Notes",
-        transliteration=TransliterationUpdate(parse_atf_lark("1. x"), "X"),
+        EditionUpdate(
+            introduction="Introduction",
+            notes="Notes",
+            transliteration=TransliterationUpdate(parse_atf_lark("1. x"), "X"),
+        ),
         ignore_lowest_join=True,
     )
 
@@ -203,7 +210,9 @@ def test_failed_combined_persistence_does_not_write_changelog(
     ):
         with pytest.raises(OperationFailure):
             fragment_updater.update_edition(
-                fragment.number, user, introduction="Introduction", notes="Notes"
+                fragment.number,
+                user,
+                EditionUpdate(introduction="Introduction", notes="Notes"),
             )
 
     assert stored_fragment(database, fragment) == original

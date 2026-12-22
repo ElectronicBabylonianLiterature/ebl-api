@@ -50,8 +50,6 @@ class CropStage:
         try:
             crops = images.crops(self.stored, entries)
         except CropBatchLimit as error:
-            # Interactive saves can split encoded output only. The original
-            # attempt must pass all input, tile and aggregate pixel limits.
             if len(entries) < 2 or (
                 not rebuild and (splits <= 0 or not isinstance(error, CropOutputLimit))
             ):

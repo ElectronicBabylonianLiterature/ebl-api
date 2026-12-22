@@ -5,6 +5,7 @@ from ebl.media.application.media_summary_dtos import (
     FragmentMediaSummaryDto,
     MediaSummaryDto,
 )
+from ebl.media.application.media_tiles import ThumbnailDimensions
 from ebl.media.domain import Media, ThumbnailSize
 from ebl.tests.media.factories import (
     DEFAULT_COPY_MEDIA_ID,
@@ -98,7 +99,7 @@ def test_media_summary_without_primary_keeps_legacy_thumbnail_path() -> None:
     assert result["thumbnailPath"] == LEGACY_THUMBNAIL_PATH
 
 
-def test_fallback_keeps_the_published_thumbnail_source_and_dimensions() -> None:
+def test_fallback_keeps_the_tile_thumbnail_source_and_dimensions() -> None:
     primary = photo_media(media_representations=representations(thumbnails=()))
     other = photo_media(
         media_id_=SECOND_PHOTO_MEDIA_ID,
@@ -106,13 +107,20 @@ def test_fallback_keeps_the_published_thumbnail_source_and_dimensions() -> None:
         associations=(association(sort_order=1, is_primary=False),),
     )
     summary = MediaSummaryDto.of(
-        FRAGMENT_ID, (primary, other), {SECOND_PHOTO_MEDIA_ID: (180, 240)}
+        FRAGMENT_ID,
+        (primary, other),
+        {SECOND_PHOTO_MEDIA_ID: ThumbnailDimensions(width=180, height=240)},
     )
     assert summary.primary and summary.primary.id == DEFAULT_MEDIA_ID
     assert summary.primary.thumbnail is None
     assert summary.thumbnail_media_id == SECOND_PHOTO_MEDIA_ID
     assert summary.thumbnail is not None
-    assert (summary.thumbnail.width, summary.thumbnail.height) == (180, 240)
+    assert summary.thumbnail.url == (
+        f"/media/{SECOND_PHOTO_MEDIA_ID}/thumbnail/small?fragment=K.1"
+    )
+    assert summary.thumbnail.mime_type == "image/jpeg"
+    assert summary.thumbnail.width == 180
+    assert summary.thumbnail.height == 240
 
 
 def test_media_summary_without_media_still_emits_legacy_fields() -> None:

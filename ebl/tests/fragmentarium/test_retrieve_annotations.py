@@ -9,11 +9,8 @@ from ebl.fragmentarium.application.annotation_target import (
     AnnotationForbidden,
     AnnotationTarget,
 )
-from ebl.fragmentarium.domain.annotation import BoundingBox
+from ebl.fragmentarium.domain.annotation import BoundingBox, Geometry
 from ebl.fragmentarium.retrieve_annotations_helpers import create_annotations
-from ebl.tests.factories.annotation import (
-    GeometryFactory,
-)
 from ebl.tests.fragmentarium.annotation_support import Editor, box, seed
 from ebl.tests.media.factories import DEFAULT_MEDIA_ID, SECOND_PHOTO_MEDIA_ID
 from ebl.transliteration.domain.museum_number import MuseumNumber
@@ -53,17 +50,17 @@ def test_create_annotations(context, database, tmp_path):
         )
 
 
-def test_from_relative_to_absolute_coordinates():
-    geometry = GeometryFactory.build(x=0, y=0, width=100, height=100)
-    shape = (640, 480)
-    assert BoundingBox.from_relative_coordinates(
-        geometry.x,
-        geometry.y,
-        geometry.width,
-        geometry.height,
-        image_width=shape[0],
-        image_height=shape[1],
-    ) == (BoundingBox(0, 0, 640, 480))
+@pytest.mark.parametrize(
+    "geometry,expected",
+    [
+        pytest.param(Geometry(0, 0, 100, 100), BoundingBox(0, 0, 640, 480)),
+        pytest.param(Geometry(10, 25, 50, 20), BoundingBox(64, 120, 320, 96)),
+    ],
+)
+def test_from_relative_to_absolute_coordinates(
+    geometry: Geometry, expected: BoundingBox
+) -> None:
+    assert BoundingBox.from_relative_coordinates(geometry, (640, 480)) == expected
 
 
 def test_write_annotations(tmp_path):

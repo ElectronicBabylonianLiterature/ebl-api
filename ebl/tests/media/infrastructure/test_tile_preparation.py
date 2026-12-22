@@ -169,7 +169,6 @@ def test_only_explicit_repair_replaces_verified_but_mismatched_frame(
     info = TileSet(400, 400, 1, 200, 200)
     with pytest.raises(ValueError, match="Incomplete tile generation"):
         old.publish(info, b"display")
-    # Simulate an existing publication from before frame validation.
     manifest = {
         "_id": key,
         "generation": old.version.generation,

@@ -8,7 +8,7 @@ from uuid import uuid4
 import attr
 
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSign, Base64
-from ebl.fragmentarium.domain.annotation_geometry import edges
+from ebl.fragmentarium.domain.annotation_geometry import Size, edges
 from ebl.fragmentarium.domain.fragment import Script
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
@@ -103,17 +103,10 @@ class BoundingBox:
 
     @classmethod
     def from_relative_coordinates(
-        cls,
-        relative_x,
-        relative_y,
-        relative_width,
-        relative_height,
-        image_width,
-        image_height,
+        cls, geometry: Geometry, image_size: Size
     ) -> "BoundingBox":
         left, top, right, bottom = edges(
-            (image_width, image_height),
-            (relative_x, relative_y, relative_width, relative_height),
+            image_size, (geometry.x, geometry.y, geometry.width, geometry.height)
         )
         return cls(left, top, right - left, bottom - top)
 
@@ -121,15 +114,9 @@ class BoundingBox:
     def from_annotations(
         image_width: int, image_height: int, annotations: Sequence[Annotation]
     ) -> Sequence["BoundingBox"]:
+        image_size = (image_width, image_height)
         return tuple(
-            BoundingBox.from_relative_coordinates(
-                annotation.geometry.x,
-                annotation.geometry.y,
-                annotation.geometry.width,
-                annotation.geometry.height,
-                image_width,
-                image_height,
-            )
+            BoundingBox.from_relative_coordinates(annotation.geometry, image_size)
             for annotation in annotations
         )
 
