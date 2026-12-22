@@ -14,3 +14,9 @@
 - qlty: not installed and the repo has no qlty config (kept in qlty Cloud, no login here). Ran qlty 0.682.1
   `smells --include-tests` on the two changed files in a temporary worktree with `qlty init` defaults (not added to
   the repo): no findings. The project's own Cloud thresholds could not be applied.
+- Full suite, first run: 4970 errors; root cause: pymongo_inmemory's mongod needs libcrypto.so.1.1, missing on Ubuntu
+  24.04. Recovered by extracting Ubuntu's libssl1.1 package into the scratchpad and running the suite with
+  LD_LIBRARY_PATH pointing there (not installed system-wide). Second run in progress.
+- Committed 0cc9043 and pushed `claude/erasure-divider-spacing`; opened PR #880 at the user's request.
+- Full suite, second local run: stopped by its 50-minute timeout before finishing (no result). CI on PR #880
+  ran the full suite instead: Python 3.11, 3.12, pypy-3.11 shards, code quality, CodeQL, qlty coverage: all passed.
