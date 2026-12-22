@@ -18,6 +18,7 @@ class CollectionReport:
     lossy: List[str] = field(default_factory=list)
     dropped_keys: Dict[str, List[str]] = field(default_factory=dict)
     oversized: Dict[str, int] = field(default_factory=dict)
+    null_fields: Dict[str, List[str]] = field(default_factory=dict)
     failed: Dict[str, str] = field(default_factory=dict)
     not_found: int = 0
     interrupted: Optional[str] = None
@@ -29,6 +30,7 @@ class CollectionReport:
             self.lossy,
             self.dropped_keys,
             self.oversized,
+            self.null_fields,
             self.failed,
             self.not_found,
             self.interrupted,
@@ -54,6 +56,7 @@ class CollectionReport:
             ("are not lossless and were left alone", self.lossy),
             ("would lose token keys and were left alone", self.dropped_keys),
             ("would exceed the document size limit", self.oversized),
+            ("have null fields the app cannot load", self.null_fields),
             ("could not be written", self.failed),
         ):
             if problems:

@@ -9,6 +9,7 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
 )
 from ebl.io.sparse_tokens import migrate as migrate_module
 from ebl.io.sparse_tokens.documents import (
+    STORED_SIZE,
     Rewrite,
     TokenFields,
     fragment_token_fields,
@@ -16,6 +17,7 @@ from ebl.io.sparse_tokens.documents import (
 )
 from ebl.io.sparse_tokens.migrate import migrate
 from ebl.io.sparse_tokens.report import CollectionReport
+from ebl.io.sparse_tokens.writes import BatchWriter
 from ebl.io.sparse_tokens.token_keys import needs_sparse_rewrite
 from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.tests.fragmentarium.stored_line_shapes import legacy_shape, sparse_tokens
@@ -140,3 +142,74 @@ def test_a_fragment_edited_during_the_run_is_not_overwritten(
 
     assert (report.changed, report.written, report.not_found) == (1, 0, 1)
     assert stored_fragment(database)["notes"] == EDITED_NOTES
+
+
+def legacy_notes_document() -> dict:
+    document = {"_id": "X.9", "notes": legacy_shape(markup_document())}
+    return {**document, STORED_SIZE: migrate_module.encoded_size(document)}
+
+
+def test_the_guarded_write_counts_towards_the_size_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    document = legacy_notes_document()
+    fields = fragment_token_fields()
+    rewrite = rewrite_document(fields, document)
+    assert rewrite is not None
+    document_size = migrate_module.size_after(document, rewrite.fields)
+    operation = migrate_module.operation_size(fields, document, rewrite.fields)
+    assert operation > document_size
+    monkeypatch.setattr(migrate_module, "MAX_BSON_SIZE", document_size)
+    report = CollectionReport("fragments")
+
+    assert migrate_module.checked_rewrite(fields, document, report, False) is None
+    assert report.oversized == {"X.9": operation}
+
+
+def test_the_batch_counts_the_guarded_write(
+    database: Database,
+    seeded_provenance_service: ProvenanceService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    full = full_fragment_document(FRAGMENT, seeded_provenance_service)
+    database.fragments.insert_one({**full, "notes": legacy_shape(markup_document())})
+    sizes = []
+    add = BatchWriter.add
+
+    def record_size(self, document_id, fields, size, guard=None) -> None:
+        sizes.append(
+            (
+                size,
+                migrate_module.encoded_size(
+                    {"q": {**(guard or {}), "_id": document_id}, "u": {"$set": fields}}
+                ),
+            )
+        )
+        add(self, document_id, fields, size, guard)
+
+    monkeypatch.setattr(BatchWriter, "add", record_size)
+
+    migrate(database, apply=True)
+
+    assert len(sizes) == 1
+    assert sizes[0][0] == sizes[0][1]
+
+
+@pytest.mark.parametrize("full_check", [False, True])
+def test_a_null_field_is_reported_and_the_others_migrate(
+    database: Database,
+    seeded_provenance_service: ProvenanceService,
+    full_check: bool,
+) -> None:
+    full = full_fragment_document(FRAGMENT, seeded_provenance_service)
+    markup = markup_document()
+    database.fragments.insert_one({**full, "text": None, "notes": legacy_shape(markup)})
+
+    [report] = migrate(database, apply=True, full_check=full_check)
+
+    assert report.null_fields == {str(FRAGMENT.number): ["text"]}
+    assert report.has_problems
+    assert report.written == 1
+    stored = stored_fragment(database)
+    assert stored["text"] is None
+    assert stored["notes"] == sparse_tokens(markup)

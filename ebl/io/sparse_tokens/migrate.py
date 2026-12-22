@@ -59,6 +59,27 @@ def size_after(document: Mapping[str, Any], fields: Mapping[str, Any]) -> int:
     return document[STORED_SIZE] - encoded_size(original) + encoded_size(fields)
 
 
+def operation_size(
+    token_fields: TokenFields, document: Mapping[str, Any], fields: Mapping[str, Any]
+) -> int:
+    query = {**write_guard(token_fields, document, fields), "_id": document["_id"]}
+    return encoded_size({"q": query, "u": {"$set": dict(fields)}})
+
+
+def write_size(
+    token_fields: TokenFields, document: Mapping[str, Any], fields: Mapping[str, Any]
+) -> int:
+    return max(
+        size_after(document, fields), operation_size(token_fields, document, fields)
+    )
+
+
+def null_fields(token_fields: TokenFields, document: Mapping[str, Any]) -> List[str]:
+    return [
+        key for key in token_fields.fields if key in document and document[key] is None
+    ]
+
+
 def checked_rewrite(
     token_fields: TokenFields,
     document: Mapping[str, Any],
@@ -66,6 +87,9 @@ def checked_rewrite(
     full_check: bool,
 ) -> Optional[Rewrite]:
     document_id = str(document["_id"])
+    nulls = null_fields(token_fields, document)
+    if nulls:
+        report.null_fields[document_id] = nulls
     try:
         rewrite = rewrite_document(token_fields, document, full_check)
     except Exception as error:
@@ -77,8 +101,10 @@ def checked_rewrite(
         report.lossy.append(document_id)
     elif rewrite.dropped_keys:
         report.dropped_keys[document_id] = sorted(rewrite.dropped_keys)
-    elif size_after(document, rewrite.fields) > MAX_BSON_SIZE:
-        report.oversized[document_id] = size_after(document, rewrite.fields)
+    elif write_size(token_fields, document, rewrite.fields) > MAX_BSON_SIZE:
+        report.oversized[document_id] = write_size(
+            token_fields, document, rewrite.fields
+        )
     else:
         return rewrite
     return None
@@ -119,12 +145,12 @@ def migrate_collection(
             rewrite = checked_rewrite(token_fields, document, report, full_check)
             if rewrite is None:
                 continue
-            size = record_change(document, rewrite.fields, report)
+            record_change(document, rewrite.fields, report)
             if apply:
                 writer.add(
                     document["_id"],
                     rewrite.fields,
-                    size,
+                    operation_size(token_fields, document, rewrite.fields),
                     write_guard(token_fields, document, rewrite.fields),
                 )
     except PyMongoError as error:
