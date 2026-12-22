@@ -1,5 +1,3 @@
-"""Compile ATF search syntax into a flat program over sign positions."""
-
 from dataclasses import dataclass, field
 from typing import Mapping, NamedTuple, Sequence
 
@@ -32,7 +30,6 @@ def mapped_sign_lines(stream: str, count: int) -> list[str]:
 
 
 def literal_line(text: str) -> LinePattern:
-    """Repository callers can supply a line of already standardized signs."""
     return tuple(Step("sign", token) for token in text.split(" ") if token)
 
 
@@ -103,7 +100,6 @@ def _accepts(token: str, sign: str) -> bool:
 
 
 def matches_line(program: LinePattern, line: str) -> bool:
-    """Track possible next positions. Alternative branches share their start."""
     tokens = [token for token in line.split(" ") if token]
     if not tokens or not program:
         return False

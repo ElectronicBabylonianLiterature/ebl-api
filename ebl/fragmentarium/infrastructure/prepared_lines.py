@@ -1,5 +1,3 @@
-"""Bounded process-local cache of normalized preview lines, shared across queries."""
-
 from collections import OrderedDict
 from hashlib import sha256
 from threading import Lock

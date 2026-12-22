@@ -1,9 +1,3 @@
-"""MongoDB expressions over canonical sign streams.
-
-$indexOfBytes keeps readings byte-exact under the natural-sort collation.
-Only literal data is supplied by the query. No dynamic MongoDB operators.
-"""
-
 from typing import Sequence
 
 from ebl.common.query.sign_program import matches_sign_line
@@ -17,7 +11,6 @@ from ebl.transliteration.domain.transliteration_query import LinePattern, as_pat
 
 
 def mandatory_signs(lines: Sequence[LinePattern]) -> list[str]:
-    """Only unconditional terms are safe to require at document scope."""
     result = []
     for line in lines:
         in_choice = False
@@ -30,7 +23,6 @@ def mandatory_signs(lines: Sequence[LinePattern]) -> list[str]:
 
 
 def sign_stream(value: str) -> dict:
-    """Ignore malformed legacy rows while the write guard is unavailable."""
     return {"$cond": [{"$eq": [{"$type": value}, "string"]}, value, ""]}
 
 
@@ -41,7 +33,6 @@ def matching_starts(
     candidate_rows: dict | None = None,
     exclude_tail: dict | None = None,
 ) -> dict:
-    """Find every matching window start, including overlapping windows."""
     if not patterns:
         return {"$literal": []}
     lines = [as_pattern(p) for p in patterns]
@@ -153,7 +144,6 @@ def paired_streams(manuscripts: str, streams: str, *, id_only: bool = False) -> 
 def matching_stream(
     patterns: Sequence[LinePattern], *, manuscripts: str | None = None
 ) -> dict:
-    """Legacy Corpus chapter list. Each window must stay in one manuscript."""
     if not patterns:
         return {"signs": {"$type": "string"}}
     streams = array_or_empty("$signs")
@@ -181,7 +171,6 @@ def matching_stream(
 
 
 def has_sign_data(field: str) -> dict:
-    """Sign export endpoints accept either a stream or manuscript streams."""
     value = "$" + field
     return {
         "$expr": {

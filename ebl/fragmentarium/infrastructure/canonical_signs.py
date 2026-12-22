@@ -1,5 +1,3 @@
-"""Storage and capability checks for the Library sign and line index."""
-
 import hashlib
 import logging
 from threading import Lock
@@ -39,7 +37,6 @@ logger = logging.getLogger(__name__)
 
 
 def _line_postings(stream: str) -> dict[str, list[int]]:
-    """One posting per matching sign line, even for repeated readings."""
     postings: dict[str, list[int]] = {}
     for ordinal, line in enumerate(stream.split("\n")):
         for reading in line.replace(" ", "/").split("/"):
@@ -125,7 +122,6 @@ def indexed_rows(code: str) -> dict:
 
 
 def write_validator(ready: bool) -> dict:
-    """Require the current reading set and exact line ordinals on direct writes."""
     stream_type = {"$type": "$signs"}
     stream = {"$cond": [{"$eq": [stream_type, "string"]}, "$signs", ""]}
     valid = {

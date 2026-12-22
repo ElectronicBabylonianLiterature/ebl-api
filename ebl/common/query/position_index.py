@@ -1,17 +1,14 @@
-"""Inverted index over canonical lines. Each posting is a bit per sign position."""
-
 from collections import defaultdict
 from copy import copy
 from typing import Iterator, Optional, Sequence
 
-from ebl.common.query.position_postings import (
-    PositionPostings,
-    indexed_pattern as indexed_pattern,
-)
+from ebl.common.query.position_postings import PositionPostings, indexed_pattern
 from ebl.transliteration.domain.transliteration_query import (
     LinePattern,
     mapped_sign_lines,
 )
+
+__all__ = ["PositionIndex", "indexed_pattern"]
 
 
 class PositionIndex:
@@ -93,7 +90,6 @@ class PositionIndex:
         *,
         order: dict[object, tuple] | None = None,
     ) -> Optional["PositionIndex"]:
-        """Publish the latest state of these IDs without mutating earlier readers."""
         present = set(patch.keys)
         if not present <= keys:
             return None

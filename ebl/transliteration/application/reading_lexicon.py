@@ -1,5 +1,3 @@
-"""Resolve only plain ATF readings. Re-read candidates on every compilation."""
-
 import re
 from collections import defaultdict
 from typing import Iterable

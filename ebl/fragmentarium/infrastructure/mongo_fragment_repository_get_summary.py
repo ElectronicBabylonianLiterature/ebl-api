@@ -68,7 +68,7 @@ def load_query_result(cursor: Iterator) -> QueryResult:
 
 
 class FragmentPageChanged(ConflictError):
-    """A selected fragment changed or became inaccessible before hydration."""
+    pass
 
 
 class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):

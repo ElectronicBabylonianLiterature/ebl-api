@@ -1,5 +1,3 @@
-"""Cross-check MongoDB with independent token and window expectations."""
-
 from itertools import product
 from typing import cast
 from unittest.mock import Mock

@@ -60,7 +60,6 @@ class ChapterQueryColophonLinesSchema(Schema):
 
 
 def searchable_signs(signs: str, unplaced_count: int) -> str:
-    """Keep the text and colophon prefix shown by chapter search."""
     if not unplaced_count:
         return signs
     parts = signs.rsplit("\n", unplaced_count)

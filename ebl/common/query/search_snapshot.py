@@ -1,5 +1,3 @@
-"""Optional, per-repository search snapshots for primary replica-set reads."""
-
 import logging
 import os
 from threading import Condition, Lock, Thread

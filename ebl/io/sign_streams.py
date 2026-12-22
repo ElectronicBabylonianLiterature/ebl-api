@@ -1,5 +1,3 @@
-"""Inspect or repair stored search streams after an offline sign-list import."""
-
 import argparse
 from collections import Counter
 import hashlib
@@ -38,7 +36,6 @@ STREAM_ERRORS: tuple[type[Exception], ...] = (
 
 
 def sign_list_digest(database: Database) -> str:
-    """Fingerprint the fields used for canonical sign resolution."""
     digest = hashlib.sha256()
     fields = {"_id": 1, "values": 1, "lists": 1, "unicode": 1}
     found = False
@@ -124,7 +121,6 @@ def maintain(
     repair: str | None = None,
     batch_size: int = 100,
 ) -> Iterator[dict]:
-    """Require drained writers. Stop on sign-list drift or a source conflict."""
     digest = _reviewed_digest(database, target, repair, batch_size)
     yield {"target": target, "signList": digest, "repair": repair is not None}
 
@@ -158,9 +154,17 @@ def maintain(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Inspect or repair stored search streams after an offline sign-list import."
+        )
+    )
     parser.add_argument("target", choices=TARGETS)
-    parser.add_argument("--repair", metavar="REVIEWED_SIGN_LIST_SHA256")
+    parser.add_argument(
+        "--repair",
+        metavar="REVIEWED_SIGN_LIST_SHA256",
+        help="Drain writers before repair. Each batch is published separately.",
+    )
     parser.add_argument("--batch-size", type=int, default=100)
     args = parser.parse_args()
     client: MongoClient

@@ -1,5 +1,3 @@
-"""Opt-in paired API benchmark. See the eBL backend guide on positional search."""
-
 from collections import defaultdict
 import json
 from math import ceil
@@ -103,8 +101,6 @@ parse_literal = tq._literal
 
 
 class TrialLexicon(MongoSignRepository):
-    """Fixed test snapshot. Only the benchmark injects it into a query factory."""
-
     def __init__(self, database: Database) -> None:
         super().__init__(database)
         self.names = {sign.name: sign for sign in self.find_many({})}
@@ -191,7 +187,6 @@ def _check_result(response, case, total_key, route, reference):
 
 
 def test_lexicon_api(database, client, guest_client, monkeypatch):
-    """Use a disposable pytest database and measure warm requests serially."""
     rounds = int(os.environ.get("LEXICON_ROUNDS", "5"))
     assert rounds >= 0
     repo = MongoSignRepository(database)

@@ -39,7 +39,6 @@ def line_lemmas() -> dict:
 
 
 def source_revision(query: dict) -> dict:
-    """Track sort keys and only the fields that can invalidate this search."""
     fields = {
         "number": {
             "number": "$museumNumber",

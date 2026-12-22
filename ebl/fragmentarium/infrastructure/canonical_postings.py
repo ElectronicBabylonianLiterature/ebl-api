@@ -26,12 +26,6 @@ def _row_codes(stream: dict) -> dict:
 
 
 def valid_postings(stream: dict, codes: str, postings: str) -> dict:
-    """Prove exact coverage without scanning every line for every code.
-
-    Strictly increasing row ordinals and distinct non-empty codes make each
-    stored (code, row) pair unique. Every pair must exist in the source.
-    Equal cardinalities then rule out missing pairs.
-    """
     source_count = {
         "$sum": {
             "$map": {
