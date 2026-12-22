@@ -119,13 +119,14 @@ def test_fallback_keeps_the_published_thumbnail_source_and_dimensions() -> None:
     assert summary.primary and summary.primary.id == DEFAULT_MEDIA_ID
     assert summary.primary.thumbnail is None
     assert summary.thumbnail_media_id == SECOND_PHOTO_MEDIA_ID
-    assert summary.thumbnail is not None
-    assert summary.thumbnail.url == (
+    thumbnail = summary.thumbnail
+    assert thumbnail is not None
+    assert thumbnail.url == (
         f"/media/{SECOND_PHOTO_MEDIA_ID}/thumbnail/small?fragment=K.1"
     )
-    assert summary.thumbnail.mime_type == "image/png"
-    assert summary.thumbnail.width == 180
-    assert summary.thumbnail.height == 240
+    assert thumbnail.mime_type == "image/png"
+    assert thumbnail.width == 180
+    assert thumbnail.height == 240
 
 
 def test_media_summary_without_media_still_emits_legacy_fields() -> None:
