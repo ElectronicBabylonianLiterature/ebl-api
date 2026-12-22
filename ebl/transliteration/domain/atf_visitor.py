@@ -37,9 +37,7 @@ class AtfVisitorState:
         self.append_token(token)
         self.set_force()
 
-    def append_with_forced_separator_unless_erasure_start(
-        self, token: Token
-    ) -> None:
+    def append_with_forced_separator_unless_erasure_start(self, token: Token) -> None:
         if self._after_erasure_boundary:
             self.append_token(token)
             self.set_force()
