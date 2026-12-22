@@ -29,6 +29,17 @@ def test_update_without_bibliography_strips_documents(
     assert stored["references"] == [_reference("ANY-ID")]
 
 
+def test_update_stores_reference_groups(word_repository, word, user, database) -> None:
+    dictionary = Dictionary(word_repository)
+    word_id = dictionary.create(word)
+    reference = {**_reference("ANY-ID"), "group": "Etymology"}
+
+    dictionary.update({**word, "references": [reference]}, user)
+
+    stored = database[COLLECTION].find_one({"_id": word_id})
+    assert stored["references"] == [reference]
+
+
 def test_update_with_no_references(dictionary, word, user, database) -> None:
     word_id = dictionary.create(word)
 

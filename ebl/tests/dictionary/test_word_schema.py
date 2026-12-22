@@ -169,3 +169,20 @@ def test_reference_type_must_be_known(word):
     }
     errors = WordSchema().validate({**word, "references": [reference]})
     assert "references" in errors
+
+
+def test_reference_group(word):
+    reference = {
+        "id": "RN1",
+        "type": "DISCUSSION",
+        "pages": "1",
+        "notes": "",
+        "linesCited": [],
+        "group": "Etymology",
+    }
+    schema = WordSchema()
+    data: Any = schema.dump({**word, "references": [reference]})
+    loaded: Any = schema.load(data)
+    assert loaded["references"] == [reference]
+    empty = {**reference, "group": ""}
+    assert "references" in schema.validate({**word, "references": [empty]})

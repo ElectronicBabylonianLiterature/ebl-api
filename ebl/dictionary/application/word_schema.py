@@ -86,6 +86,7 @@ class WordReferenceSchema(Schema):
     notes = fields.String(required=True)
     linesCited = fields.List(fields.String(), required=True)
     document = fields.Dict(allow_none=True)
+    group = fields.String(validate=Length(1))
 
 
 class DalConcordanceSchema(Schema):
