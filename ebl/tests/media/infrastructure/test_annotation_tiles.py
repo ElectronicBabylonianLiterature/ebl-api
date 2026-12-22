@@ -144,7 +144,7 @@ def test_native_seam_partial_edge_and_overview_projection(media_database) -> Non
         limit = "ebl.fragmentarium.application.annotation_pixels.MAX_TILE_BYTES"
         with patch(limit, expected_bytes):
             predictions = images.generate(NUMBER, stored).annotations
-            assert len(predictions) == 3  # First two share a tile.
+            assert len(predictions) == 3
         with (
             patch(limit, expected_bytes - 1),
             pytest.raises(DataError, match="byte limit"),

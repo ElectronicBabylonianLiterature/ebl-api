@@ -10,7 +10,7 @@ from ebl.fragmentarium.application.fragment_updater import (
     EditionUpdate,
     FragmentUpdater,
 )
-from ebl.fragmentarium.update_fragments import update_fragment
+from ebl.fragmentarium.update_fragments import State, update_fragment
 from ebl.fragmentarium.domain.fragment import Genre, NotLowestJoinError
 from ebl.fragmentarium.domain.joins import Join, Joins
 from ebl.transliteration.domain.museum_number import MuseumNumber
@@ -27,6 +27,10 @@ from ebl.tests.fragmentarium.fragment_updater_test_helpers import (
 from ebl.transliteration.domain.atf import Atf
 from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
 from ebl.transliteration.domain.text import Text
+from ebl.transliteration.domain.transliteration_error import (
+    ErrorAnnotation,
+    TransliterationError,
+)
 
 
 def test_batch_update_preserves_edition_and_bypasses_join_restriction() -> None:
@@ -47,6 +51,25 @@ def test_batch_update_preserves_edition_and_bypasses_join_restriction() -> None:
         ),
         ignore_lowest_join=True,
     )
+
+
+def test_batch_update_aligns_transliteration_errors_with_their_atf_lines() -> None:
+    fragment = FragmentFactory.build(
+        number=MuseumNumber.of("BM.1234"),
+        text=parse_atf_lark("1. x x\n2. x"),
+    )
+    error = TransliterationError(
+        [ErrorAnnotation("Invalid sign", 2), ErrorAnnotation("Invalid reading", 1)]
+    )
+    state = State()
+
+    state.add_error(error, fragment)
+
+    assert state.invalid_atf == 1
+    assert state.errors == [
+        "BM.1234\t2. x\t{'description': 'Invalid sign', 'lineNumber': 2}",
+        "       \t1. x x\t{'description': 'Invalid reading', 'lineNumber': 1}",
+    ]
 
 
 def test_atf_import_updates_only_transliteration() -> None:
