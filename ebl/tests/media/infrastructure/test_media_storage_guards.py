@@ -69,7 +69,8 @@ def test_binding_after_tombstone_blocks_retirement_and_preserves_bytes(
     photo = photo_media(media_representations=MediaRepresentations(original))
     stored = StoredMedia(photo, StoredMediaRepresentations(handle))
     mongo_media_repository.create(stored)
-    assert mongo_media_repository.delete(photo.id) is not None
+    tombstone = mongo_media_repository.delete(photo.id)
+    assert tombstone is not None and tombstone.deletion_token is not None
     media_database["annotations"].insert_one(
         {"fragmentNumber": "K.1", "mediaId": str(photo.id), "annotations": []}
     )
