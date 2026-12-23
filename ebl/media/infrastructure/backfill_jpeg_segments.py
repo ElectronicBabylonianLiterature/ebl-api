@@ -2,7 +2,7 @@ from typing import BinaryIO
 
 from PIL import Image
 
-from ebl.media.application.backfill_plan import SourceRejected
+from ebl.media.application.backfill_plan import ExifCreditEncoding, SourceRejected
 
 SOF_MARKERS = frozenset(
     {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
@@ -43,14 +43,26 @@ def skip_entropy(content: BinaryIO) -> None:
             offset = position + 2
 
 
-def exif_evidence(exif: Image.Exif) -> dict[str, str]:
+def decode_exif_credit(value: str | bytes, encoding: ExifCreditEncoding) -> str:
+    text = value.decode("latin-1") if isinstance(value, bytes) else value
+    if encoding is ExifCreditEncoding.LATIN1:
+        return text
+    try:
+        return text.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        return text
+
+
+def exif_evidence(
+    exif: Image.Exif, encoding: ExifCreditEncoding = ExifCreditEncoding.LATIN1
+) -> dict[str, str]:
     evidence = {}
     for identifier, name in ((315, "Artist"), (33432, "Copyright")):
         value = exif.get(identifier)
-        if isinstance(value, bytes):
-            value = value.decode("latin-1")
-        if isinstance(value, str) and value.strip("\x00 \n\t"):
-            evidence[name] = value.strip("\x00 \n\t")
+        if isinstance(value, (str, bytes)):
+            credit = decode_exif_credit(value, encoding).strip("\x00 \n\t")
+            if credit:
+                evidence[name] = credit
     return evidence
 
 
@@ -75,10 +87,10 @@ def scan_payload(payload: bytes) -> None:
         raise invalid_jpeg()
 
 
-def read_exif(payload: bytes) -> dict[str, str]:
+def read_exif(payload: bytes, encoding: ExifCreditEncoding) -> dict[str, str]:
     try:
         exif = Image.Exif()
         exif.load(payload)
-        return exif_evidence(exif)
+        return exif_evidence(exif, encoding)
     except (ValueError, OSError, SyntaxError) as error:
         raise SourceRejected("review", "unreadable-attribution-metadata") from error

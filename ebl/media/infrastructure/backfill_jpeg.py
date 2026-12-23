@@ -1,5 +1,6 @@
 from typing import BinaryIO
 
+from ebl.media.application.backfill_plan import ExifCreditEncoding
 from ebl.media.infrastructure.backfill_jpeg_segments import (
     SOF_MARKERS,
     frame_dimensions,
@@ -13,7 +14,8 @@ from ebl.media.infrastructure.backfill_jpeg_segments import (
 
 
 class JpegInspection:
-    def __init__(self) -> None:
+    def __init__(self, encoding: ExifCreditEncoding) -> None:
+        self.encoding = encoding
         self.width = 0
         self.height = 0
         self.frames = 0
@@ -28,7 +30,7 @@ class JpegInspection:
             self.frames += 1
             self.baseline_components = payload[5] if marker == 0xC0 else 0
         elif marker == 0xE1 and payload.startswith(b"Exif\x00\x00"):
-            self.evidence.update(read_exif(payload))
+            self.evidence.update(read_exif(payload, self.encoding))
         elif marker == 0xDA:
             if not self.frames or not self.width or not self.height:
                 raise invalid_jpeg()
@@ -47,16 +49,24 @@ class JpegInspection:
         content.seek(0)
 
 
-def inspect_jpeg(content: BinaryIO, length: int) -> tuple[int, int, dict[str, str]]:
-    inspection = inspect_jpeg_structure(content, length)
+def inspect_jpeg(
+    content: BinaryIO,
+    length: int,
+    encoding: ExifCreditEncoding = ExifCreditEncoding.LATIN1,
+) -> tuple[int, int, dict[str, str]]:
+    inspection = inspect_jpeg_structure(content, length, encoding)
     return inspection.width, inspection.height, inspection.evidence
 
 
-def inspect_jpeg_structure(content: BinaryIO, length: int) -> JpegInspection:
+def inspect_jpeg_structure(
+    content: BinaryIO,
+    length: int,
+    encoding: ExifCreditEncoding = ExifCreditEncoding.LATIN1,
+) -> JpegInspection:
     content.seek(0)
     if content.read(2) != b"\xff\xd8":
         raise invalid_jpeg()
-    inspection = JpegInspection()
+    inspection = JpegInspection(encoding)
     while content.tell() < length:
         marker = read_marker(content)
         if marker == 0xD9:

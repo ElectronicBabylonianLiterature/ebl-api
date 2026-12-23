@@ -5,7 +5,11 @@ import attr
 import pytest
 from PIL import Image
 
-from ebl.media.application.backfill_plan import BackfillPolicy, SourceRejected
+from ebl.media.application.backfill_plan import (
+    BackfillPolicy,
+    ExifCreditEncoding,
+    SourceRejected,
+)
 from ebl.media.application.media_requests import BackfillRequest
 from ebl.media.infrastructure import backfill_previews
 from ebl.media.infrastructure.backfill_candidates import candidate_media
@@ -58,8 +62,16 @@ def test_large_jpeg_is_imported_with_deferred_previews(
 def test_large_baseline_backfill_uses_scaled_previews(
     legacy_photo: Callable, migration_factory: Callable, previously_deferred: bool
 ) -> None:
-    legacy_photo()
-    migration = migration_factory(BackfillPolicy(generate_previews=True, max_pixels=10))
+    exif = Image.Exif()
+    exif[315] = "René Müller".encode("utf-8")
+    legacy_photo(content=image_bytes(exif=exif.tobytes()))
+    migration = migration_factory(
+        BackfillPolicy(
+            generate_previews=True,
+            max_pixels=10,
+            exif_credit_encoding=ExifCreditEncoding.UTF8,
+        )
+    )
     candidate = tuple(migration.plan_batch(BackfillRequest()))[0]
     assert candidate.reason is None
     if previously_deferred:
@@ -67,6 +79,7 @@ def test_large_baseline_backfill_uses_scaled_previews(
     assert migration.apply(candidate).outcome == "created"
     stored = migration.repository.find_by_id(candidate_media(candidate).id)
     assert stored is not None
+    assert stored.attribution == "Artist: René Müller"
     if previously_deferred:
         assert stored.representations.display is None
     else:
