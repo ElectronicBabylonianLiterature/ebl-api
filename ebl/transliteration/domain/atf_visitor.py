@@ -30,11 +30,19 @@ class AtfVisitorState:
         self.parts: List[str] = [] if prefix is None else [prefix]
         self._force_separator: bool = prefix is not None
         self._omit_separator: bool = prefix is None
+        self._after_erasure_boundary: bool = False
 
     def append_with_forced_separator(self, token: Token) -> None:
         self.append_separator()
         self.append_token(token)
         self.set_force()
+
+    def append_with_forced_separator_unless_erasure_start(self, token: Token) -> None:
+        if self._after_erasure_boundary:
+            self.append_token(token)
+            self.set_force()
+        else:
+            self.append_with_forced_separator(token)
 
     def append_with_separator(self, token: Token) -> None:
         if self._force_separator or not self._omit_separator:
@@ -57,6 +65,10 @@ class AtfVisitorState:
 
     def append_token(self, token: Token) -> None:
         self.parts.append(token.value)
+        self._after_erasure_boundary = False
+
+    def mark_erasure_boundary(self) -> None:
+        self._after_erasure_boundary = True
 
     def append_separator(self) -> None:
         self.parts.append(WORD_SEPARATOR)
@@ -111,24 +123,19 @@ class AtfVisitor(TokenVisitor):
             Side.RIGHT: self._state.append_right_bracket,
         }[side]
 
-    def visit_erasure(self, erasure: Erasure):
-        def left():
-            self._state.append_separator()
-            self._state.append_token(erasure)
-            self._state.set_omit(True)
-
-        def center():
-            self._state.append_token(erasure)
-            self._state.set_omit(True)
-
-        def right():
+    def visit_erasure(self, erasure: Erasure) -> None:
+        if erasure.side == Side.RIGHT:
             self._state.append_token(erasure)
             self._state.set_force()
-
-        {Side.LEFT: left, Side.CENTER: center, Side.RIGHT: right}[erasure.side]()
+            return
+        if erasure.side == Side.LEFT:
+            self._state.append_separator()
+        self._state.append_token(erasure)
+        self._state.set_omit(True)
+        self._state.mark_erasure_boundary()
 
     def visit_divider(self, divider: Divider) -> None:
-        self._state.append_with_forced_separator(divider)
+        self._state.append_with_forced_separator_unless_erasure_start(divider)
 
     def visit_line_break(self, line_break: LineBreak) -> None:
         self._state.append_with_forced_separator(line_break)
