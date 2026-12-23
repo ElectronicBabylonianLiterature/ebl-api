@@ -136,6 +136,8 @@ def test_keys_that_look_like_operators_and_paths_are_stored_as_they_are(
     chapter: Chapter,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    if database.client.server_info()["versionArray"][0] < 5:
+        pytest.skip("MongoDB 4.4 rejects $-prefixed keys; CI runs this on 7.0")
     dump = LineSchema.dump
     sibling = copies.create_sibling(chapter)
     change = create_dollar_change(chapter)
