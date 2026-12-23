@@ -123,29 +123,22 @@ class AtfVisitor(TokenVisitor):
             Side.RIGHT: self._state.append_right_bracket,
         }[side]
 
-    def visit_erasure(self, erasure: Erasure):
-        def left():
-            self._state.append_separator()
-            self._state.append_token(erasure)
-            self._state.set_omit(True)
-            self._state.mark_erasure_boundary()
-
-        def center():
-            self._state.append_token(erasure)
-            self._state.set_omit(True)
-            self._state.mark_erasure_boundary()
-
-        def right():
+    def visit_erasure(self, erasure: Erasure) -> None:
+        if erasure.side == Side.RIGHT:
             self._state.append_token(erasure)
             self._state.set_force()
-
-        {Side.LEFT: left, Side.CENTER: center, Side.RIGHT: right}[erasure.side]()
+            return
+        if erasure.side == Side.LEFT:
+            self._state.append_separator()
+        self._state.append_token(erasure)
+        self._state.set_omit(True)
+        self._state.mark_erasure_boundary()
 
     def visit_divider(self, divider: Divider) -> None:
         self._state.append_with_forced_separator_unless_erasure_start(divider)
 
     def visit_line_break(self, line_break: LineBreak) -> None:
-        self._state.append_with_forced_separator_unless_erasure_start(line_break)
+        self._state.append_with_forced_separator(line_break)
 
     def visit_egyptian_metrical_feet_separator(
         self, egyptian_metrical_feet_separator: EgyptianMetricalFeetSeparator
