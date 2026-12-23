@@ -33,7 +33,7 @@ from ebl.io.fragments.canonical_index import (
 from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.tests.factories.fragment import TransliteratedFragmentFactory
 
-PATTERN = r"(?<![^|\s])(\S+\/)*ABZ13(?![^\s\/])"
+PATTERN = "ABZ13"
 
 
 def create_index(collection: Collection) -> None:
@@ -86,21 +86,22 @@ def test_backfill_rejects_stale_publication_and_repairs_missing_fields(
 
 
 def test_reconciliation_blocks_incomplete_data_and_validates_direct_writes(
-    database: Database, monkeypatch: pytest.MonkeyPatch
+    database: Database,
 ) -> None:
     collection = database.fragments
     collection.insert_one({"_id": "a", "signs": "X|ABZ13/ABZ14\nABZ13"})
     create_index(collection)
     set_guard(collection, ready=False)
-    monkeypatch.setenv("EBL_CANONICAL_SIGN_READS", "ABZ13")
     assert candidate_stages(collection, [PATTERN]) == []
     with pytest.raises(ValueError, match="Incomplete coverage"):
         set_guard(collection, ready=True)
     list(backfill(collection, apply=True))
     set_guard(collection, ready=True)
     assert candidate_stages(collection, [PATTERN]) == [{"$match": {CODES: "ABZ13"}}]
-    assert candidate_stages(collection, [PATTERN + ".*"]) == []
-    assert candidate_stages(collection, [PATTERN, PATTERN]) == []
+    assert candidate_stages(collection, ["ABZ13/ABZ14"]) == []
+    assert candidate_stages(collection, [PATTERN, PATTERN]) == [
+        {"$match": {CODES: "ABZ13"}}
+    ]
     update: dict
     for update in (
         {"$set": {"signs": "ABZ111"}},
@@ -114,7 +115,9 @@ def test_reconciliation_blocks_incomplete_data_and_validates_direct_writes(
         assert error.value.code == 121
     with pytest.raises(WriteError):
         collection.insert_one({"signs": "ABZ13"})
-    collection.update_one({"_id": "a"}, {"$set": {"signs": "ABZ14 ABZ13"}})
+    with pytest.raises(WriteError):
+        collection.update_one({"_id": "a"}, {"$set": {"signs": "ABZ14 ABZ13"}})
+    collection.update_one({"_id": "a"}, {"$set": {"signs": "ABZ14/ABZ13\nABZ13"}})
     with pytest.raises(ValueError, match="Incomplete coverage"):
         set_guard(collection, ready=True)
     assert candidate_stages(collection, [PATTERN]) == []
@@ -138,9 +141,9 @@ def test_guarded_repository_queries_follow_live_edits_and_restrictions(
     query = {"transliteration": [PATTERN], "limit": 1, "offset": 0}
 
     def parity(expected: int, scopes: Sequence[Scope] = ()) -> None:
-        monkeypatch.delenv("EBL_CANONICAL_SIGN_READS", raising=False)
-        authoritative = fragment_repository.query(query, scopes)
-        monkeypatch.setenv("EBL_CANONICAL_SIGN_READS", "ABZ13")
+        with monkeypatch.context() as context:
+            context.setattr(collection.__class__, "options", lambda _: {})
+            authoritative = fragment_repository.query(query, scopes)
         actual = fragment_repository.query(query, scopes)
         assert actual == authoritative
         assert actual.total_documents == expected
@@ -206,7 +209,6 @@ def test_aborted_transaction_restores_source_and_candidates(
 )
 def test_nonprimary_readers_fall_back_and_cannot_publish_readiness(
     database: Database,
-    monkeypatch: pytest.MonkeyPatch,
     preference: SecondaryPreferred | Nearest,
 ) -> None:
     collection = database.create_collection("fragments")
@@ -217,7 +219,6 @@ def test_nonprimary_readers_fall_back_and_cannot_publish_readiness(
         set_guard(other, ready=True)
     with pytest.raises(ValueError, match="primary reads"):
         list(backfill(other, apply=True))
-    monkeypatch.setenv("EBL_CANONICAL_SIGN_READS", "ABZ13")
     assert candidate_stages(collection, [PATTERN]) == []
     set_guard(collection, ready=True)
     assert candidate_stages(collection, [PATTERN]) == [{"$match": {CODES: "ABZ13"}}]

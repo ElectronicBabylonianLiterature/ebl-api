@@ -1,0 +1,241 @@
+from collections import defaultdict
+import json
+from math import ceil
+import os
+from pathlib import Path
+import random
+from statistics import median
+from time import perf_counter
+
+from pymongo.database import Database
+
+from ebl.common.domain.scopes import Scope
+from ebl.errors import NotFoundError
+from ebl.tests.transliteration.lexicon_cases import EXPECTED, TEMPLATES
+from ebl.fragmentarium.infrastructure.canonical_signs import (
+    CODES,
+    INDEX,
+    QUERY_COLLATION,
+    candidate_stages,
+    stored_with_signs,
+)
+from ebl.io.fragments.canonical_index import set_guard
+from ebl.signs.infrastructure.mongo_sign_repository import MongoSignRepository
+from ebl.transliteration.application.text_schema import TextSchema
+from ebl.transliteration.application.transliteration_query_factory import (
+    TransliterationQueryFactory as Factory,
+)
+from ebl.transliteration.domain import transliteration_query as tq
+from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
+from ebl.transliteration.domain.sign import Sign, SignName
+from ebl.transliteration.domain.standardization import Standardization, is_splittable
+from ebl.transliteration.domain.tokens import SignsCollectingVisitor
+
+
+def _seed(db: Database, repo: MongoSignRepository) -> None:
+    factory = Factory(repo)
+    docs = []
+    for lines in TEMPLATES:
+        text = TextSchema().dump(
+            parse_atf_lark(
+                "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
+            )
+        )
+        compiled = factory.create("\n".join(lines)).lines
+        stream = "\n".join(" ".join(step.text for step in row) for row in compiled)
+        docs.append(stored_with_signs({"signs": stream, "text": text}))
+    for start in range(0, 1536, 128):
+        db.fragments.insert_many(
+            [
+                {
+                    **docs[i % len(docs)],
+                    "_id": f"X.{i + 1}",
+                    "museumNumber": {"prefix": "X", "number": str(i + 1), "suffix": ""},
+                    "_sortKey": i,
+                    "authorizedScopes": (
+                        [str(Scope.READ_CAIC_FRAGMENTS)] if i % 19 == 0 else []
+                    ),
+                }
+                for i in range(start, start + 128)
+            ]
+        )
+    db.fragments.create_index(CODES, name=INDEX, collation=QUERY_COLLATION)
+    set_guard(db.fragments, False)
+    set_guard(db.fragments, True)
+    assert candidate_stages(db.fragments, factory.create("ma").lines)
+    chapter_lines = [
+        {
+            "variants": [
+                {
+                    "manuscripts": [
+                        {"manuscriptId": j, "line": {"type": "TextLine"}}
+                        for j in (1, 2)
+                    ]
+                }
+            ]
+        }
+        for _ in range(4)
+    ]
+    db.chapters.insert_many(
+        [
+            {
+                "_id": i,
+                "textId": {"genre": "L", "category": 1, "index": i + 1},
+                "name": f"Tablet {i + 1}",
+                "stage": "Old Babylonian",
+                "lines": chapter_lines,
+                "manuscripts": [{"id": 1}, {"id": 2}],
+                "signs": [
+                    docs[i % len(docs)]["signs"],
+                    docs[(i + 3) % len(docs)]["signs"],
+                ],
+            }
+            for i in range(96)
+        ]
+    )
+
+
+LETTERS = frozenset("aāâbdeēêfgĝhiīîyklmnpqrsṣštṭuūûwzḫ")
+SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+parse_literal = tq._literal
+
+
+class TrialLexicon(MongoSignRepository):
+    def __init__(self, database: Database) -> None:
+        super().__init__(database)
+        self.names = {sign.name: sign for sign in self.find_many({})}
+        self.readings: dict[tuple[str, int | None], dict[SignName, Sign]] = {}
+        for sign in self.names.values():
+            for value in sign.values:
+                key = (value.value, value.sub_index)
+                self.readings.setdefault(key, {})[sign.name] = sign
+
+        self.compiled: dict[str, tq.Step] = {}
+        for (text, index), options in self.readings.items():
+            if len(options) != 1 or not text or not set(text) <= LETTERS:
+                continue
+            sign = next(iter(options.values()))
+            if index is None or index < 1 or is_splittable(sign.name):
+                continue
+            suffix = "" if index == 1 else str(index).translate(SUBSCRIPTS)
+            self.compiled[text + suffix] = tq.Step(
+                "sign", Standardization.of_sign(sign).deep
+            )
+
+    def find(self, name: SignName) -> Sign:
+        if name not in self.names:
+            raise NotFoundError()
+        return self.names[name]
+
+    def search(self, reading: str, sub_index: int | None = None) -> Sign | None:
+        signs = self.readings.get((reading, sub_index), {})
+        if sub_index is None or len(signs) > 1:
+            return super().search(reading, sub_index)
+        return next(iter(signs.values()), None)
+
+    def compile_literal(
+        self, text: str, visitor: SignsCollectingVisitor
+    ) -> tq.LinePattern:
+        stripped = text.strip(" -.\t")
+        if not stripped:
+            return ()
+        words = stripped.split(" ")
+        if all(word in self.compiled for word in words):
+            return tuple(self.compiled[word] for word in words)
+        return parse_literal(text, visitor)
+
+
+def _signs(database: Database) -> TrialLexicon:
+    path = Path(__file__).parents[1] / "atf_importer/test_data/signs.json"
+    fields = {"_id", "values", "lists", "unicode"}
+    database.signs.insert_many(
+        [
+            {k: v for k, v in row.items() if k in fields}
+            for row in json.loads(path.read_text(encoding="utf-8"))
+        ]
+    )
+    if os.environ.get("LEXICON_CREATE_INDEX") == "1":
+        database.signs.create_index([("values.value", 1), ("values.subIndex", 1)])
+    print("Sign indexes:", database.signs.index_information())
+    return TrialLexicon(database)
+
+
+def _measure_request(api, path, query, engine, monkeypatch):
+    factory, literal = engine
+    with monkeypatch.context() as patch:
+        patch.setattr(tq, "_literal", literal)
+        patch.setattr(Factory, "create", factory.create)
+        start = perf_counter()
+        response = api.simulate_get(
+            path, params={"transliteration": query, "limit": "10"}
+        )
+        duration = (perf_counter() - start) * 1000
+    return response, duration
+
+
+def _check_result(response, case, total_key, route, reference):
+    query, path, _ = case
+    assert response.status_code == 200, case
+    body = response.json
+    assert body["isMatchCountTotalExact"]
+    assert (body[total_key], body["matchCountTotal"]) == EXPECTED[query][route], case
+    if route == 0:
+        assert all(
+            (int(item["museumNumber"]["number"]) - 1) % 19 for item in body["items"]
+        )
+    assert reference.setdefault((query, path), body) == body, case
+
+
+def test_lexicon_api(database, client, guest_client, monkeypatch):
+    rounds = int(os.environ.get("LEXICON_ROUNDS", "5"))
+    assert rounds >= 0
+    repo = MongoSignRepository(database)
+    lexicon = _signs(database)
+    assert {"ma", "gi₆", "še"} <= lexicon.compiled.keys()
+    assert "ti₂" not in lexicon.compiled
+    _seed(database, repo)
+    print(f"{len(lexicon.compiled)} precompiled readings")
+    endpoints = [
+        (guest_client, "/fragments/query", "totalDocuments"),
+        (client, "/corpus/query", "totalChapters"),
+    ]
+    engines = {
+        "positional": (Factory(repo), parse_literal),
+        "production": (Factory(repo, use_lexicon=True), parse_literal),
+        "lookup": (Factory(lexicon), parse_literal),
+        "compiled": (Factory(lexicon), lexicon.compile_literal),
+    }
+    rng = random.Random(416)
+    reference = {}
+    timings = defaultdict(list)
+    for iteration in range(rounds + 1):
+        order = [
+            (query, route) for query in EXPECTED for route in range(len(endpoints))
+        ]
+        rng.shuffle(order)
+        for query, route in order:
+            api, path, total_key = endpoints[route]
+            family = "wildcard" if query in ("*", "?") else "other"
+            versions = list(engines)
+            if iteration:
+                rng.shuffle(versions)
+            for version in versions:
+                response, duration = _measure_request(
+                    api, path, query, engines[version], monkeypatch
+                )
+                _check_result(
+                    response, (query, path, version), total_key, route, reference
+                )
+                if iteration:
+                    timings[path, version, family].append(duration)
+        print(f"Finished round {iteration} (round 0 is warm-up)")
+    _report_timings(timings)
+
+
+def _report_timings(timings):
+    for (path, version, family), samples in sorted(timings.items()):
+        p95 = sorted(samples)[ceil(len(samples) * 0.95) - 1]
+        print(
+            f"{path} {version} {family} p50 {median(samples):.2f} ms "
+            f"p95 {p95:.2f} ms across {len(samples)} requests"
+        )

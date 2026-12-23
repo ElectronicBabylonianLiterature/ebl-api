@@ -1,5 +1,6 @@
 import attr
-from typing import Dict, Mapping, Sequence, Union
+from typing import Dict, Mapping, Sequence, Union, Optional
+from ebl.transliteration.domain.transliteration_query import TransliterationQuery
 from marshmallow import Schema, fields, post_load
 from ebl.transliteration.domain.text_line import TextLine, L
 from ebl.corpus.domain.manuscript import Manuscript
@@ -56,3 +57,32 @@ class ChapterQueryColophonLinesSchema(Schema):
     @post_load
     def make_colophon_lines(self, data: dict, **kwargs) -> ChapterQueryColophonLines:
         return ChapterQueryColophonLines(data["colophon_lines_in_query"])
+
+
+def searchable_signs(signs: str, unplaced_count: int) -> str:
+    if not unplaced_count:
+        return signs
+    parts = signs.rsplit("\n", unplaced_count)
+    return parts[0] if len(parts) > unplaced_count else ""
+
+
+def manuscript_matches(
+    query: TransliterationQuery,
+    signs: Sequence[Optional[str]],
+    manuscripts: Sequence[Manuscript],
+    lengths: Sequence[int],
+) -> Sequence[Sequence[tuple[int, int]]]:
+    return [
+        (
+            query.match(
+                searchable_signs(
+                    stream, len(manuscripts[index].unplaced_lines.text_lines)
+                ),
+                line_count=lengths[index]
+                - len(manuscripts[index].unplaced_lines.text_lines),
+            )
+            if stream is not None
+            else []
+        )
+        for index, stream in enumerate(signs[: len(manuscripts)])
+    ]

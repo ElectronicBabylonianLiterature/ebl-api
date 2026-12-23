@@ -1,4 +1,5 @@
 from typing import Sequence
+from ebl.common.query.sign_positions import has_sign_data
 from ebl.corpus.domain.chapter import ChapterId
 from ebl.corpus.infrastructure.queries import (
     chapter_id_query,
@@ -33,7 +34,7 @@ class MongoTextRepositoryGet(MongoTextRepositoryBase):
         return [
             api_sign_data_of(stored_chapter)
             for stored_chapter in self._chapters.find_many(
-                {"signs": {"$regex": "."}, "textId.category": {"$ne": 99}},
+                {**has_sign_data("signs"), "textId.category": {"$ne": 99}},
                 projection={
                     "_id": False,
                     "signs": True,

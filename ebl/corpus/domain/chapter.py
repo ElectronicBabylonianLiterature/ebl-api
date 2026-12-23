@@ -24,7 +24,10 @@ from ebl.transliteration.domain.translation_line import (
     TranslationLine,
 )
 from ebl.transliteration.domain.transliteration_query import TransliterationQuery
-from ebl.corpus.domain.chapter_query import ChapterQueryColophonLines
+from ebl.corpus.domain.chapter_query import (
+    ChapterQueryColophonLines,
+    manuscript_matches,
+)
 
 ChapterItem = Union["Chapter", Manuscript, Line, ManuscriptLine]
 
@@ -164,19 +167,13 @@ class Chapter:
             for index in sorted(self._get_matching_line_indexes(query))
         ]
 
-    @staticmethod
-    def _lines_in_range(
-        lines: Sequence[TextLineEntry], start: int, end: int
-    ) -> Sequence[TextLineEntry]:
-        stop = end + 1
-        return lines[start:stop]
-
     def _get_matching_line_indexes(self, query: TransliterationQuery) -> Set[int]:
+        text_lines = self.text_lines
         return {
             line.source
-            for index, numbers in enumerate(self._match(query))
+            for index, numbers in enumerate(self._match(query, text_lines))
             for start, end in numbers
-            for line in self._lines_in_range(self.text_lines[index], start, end)
+            for line in text_lines[index][start : end + 1]
             if line.source is not None
         }
 
@@ -196,10 +193,10 @@ class Chapter:
                 self.manuscripts[index].id: [
                     line.line
                     for start, end in numbers
-                    for line in self._lines_in_range(text_lines[index], start, end)
+                    for line in text_lines[index][start : end + 1]
                     if line.source is None
                 ]
-                for index, numbers in enumerate(self._match(query))
+                for index, numbers in enumerate(self._match(query, text_lines))
             },
             pydash.is_empty,
         )
@@ -240,6 +237,8 @@ class Chapter:
         return entries + [TextLineEntry(line, None) for line in manuscript.text_lines]
 
     def _match(
-        self, query: TransliterationQuery
+        self, query: TransliterationQuery, text_lines: Sequence[Sequence[TextLineEntry]]
     ) -> Sequence[Sequence[Tuple[int, int]]]:
-        return [query.match(signs) for signs in self.signs if signs is not None]
+        return manuscript_matches(
+            query, self.signs, self.manuscripts, list(map(len, text_lines))
+        )
