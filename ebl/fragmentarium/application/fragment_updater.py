@@ -1,5 +1,7 @@
 from typing import Sequence, Tuple, Optional, cast
 
+import attr
+
 from ebl.bibliography.application.bibliography import Bibliography
 from ebl.bibliography.domain.reference import Reference
 from ebl.changelog import Changelog
@@ -25,13 +27,20 @@ from ebl.fragmentarium.domain.colophon import Colophon
 COLLECTION = "fragments"
 
 
+@attr.s(auto_attribs=True, frozen=True, kw_only=True)
+class EditionUpdate:
+    introduction: Optional[str] = None
+    notes: Optional[str] = None
+    transliteration: Optional[TransliterationUpdate] = None
+
+
 class FragmentUpdater:
     def __init__(
         self,
         repository: FragmentRepository,
         changelog: Changelog,
         bibliography: Bibliography,
-        photos: FileRepository,
+        photos: Optional[FileRepository],
         parallel_injector: ParallelLineInjector,
     ):
         self._repository = repository
@@ -44,22 +53,22 @@ class FragmentUpdater:
         self,
         number: MuseumNumber,
         user: User,
-        introduction: Optional[str] = None,
-        notes: Optional[str] = None,
-        transliteration: Optional[TransliterationUpdate] = None,
+        edition: EditionUpdate,
+        *,
         ignore_lowest_join: bool = False,
     ) -> Tuple[Fragment, bool]:
         original_fragment = fragment = self._repository.query_by_museum_number(number)
         fields: list[str] = []
 
-        if introduction is not None:
-            fragment = fragment.set_introduction(introduction)
+        if edition.introduction is not None:
+            fragment = fragment.set_introduction(edition.introduction)
             fields.append("introduction")
 
-        if notes is not None:
-            fragment = fragment.set_notes(notes)
+        if edition.notes is not None:
+            fragment = fragment.set_notes(edition.notes)
             fields.append("notes")
 
+        transliteration = edition.transliteration
         if transliteration is not None:
             fragment = (
                 fragment.update_transliteration(transliteration, user)
@@ -184,7 +193,8 @@ class FragmentUpdater:
             fragment.set_text(
                 self._parallel_injector.inject_transliteration(fragment.text)
             ),
-            self._photos.query_if_file_exists(f"{fragment.number}.jpg"),
+            self._photos is not None
+            and self._photos.query_if_file_exists(f"{fragment.number}.jpg"),
         )
 
     def _create_changelog(

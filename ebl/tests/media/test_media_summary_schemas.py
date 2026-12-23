@@ -1,7 +1,11 @@
 from typing import Sequence, cast
 
 from ebl.media.application.media_schemas import FragmentMediaSummaryDtoSchema
-from ebl.media.application.media_summary_dtos import FragmentMediaSummaryDto
+from ebl.media.application.media_summary_dtos import (
+    FragmentMediaSummaryDto,
+    MediaSummaryDto,
+)
+from ebl.media.application.media_tiles import ThumbnailDimensions
 from ebl.media.domain import Media, ThumbnailSize
 from ebl.tests.media.factories import (
     DEFAULT_COPY_MEDIA_ID,
@@ -80,9 +84,44 @@ def test_media_summary_without_primary_keeps_legacy_thumbnail_path() -> None:
 
     result = dump((photo,))
 
-    assert mapped(result["mediaSummary"]) == {"count": 1, "types": ["PHOTO"]}
+    assert mapped(result["mediaSummary"]) == {
+        "count": 1,
+        "types": ["PHOTO"],
+        "thumbnailMediaId": DEFAULT_MEDIA_ID,
+        "thumbnail": {
+            "url": f"/media/{DEFAULT_MEDIA_ID}/thumbnail/small?fragment=K.1",
+            "mimeType": "image/jpeg",
+            "width": 240,
+            "height": 180,
+        },
+    }
     assert result["hasPhoto"] is True
     assert result["thumbnailPath"] == LEGACY_THUMBNAIL_PATH
+
+
+def test_fallback_keeps_the_tile_thumbnail_source_and_dimensions() -> None:
+    primary = photo_media(media_representations=representations(thumbnails=()))
+    other = photo_media(
+        media_id_=SECOND_PHOTO_MEDIA_ID,
+        media_representations=representations(thumbnails=()),
+        associations=(association(sort_order=1, is_primary=False),),
+    )
+    summary = MediaSummaryDto.of(
+        FRAGMENT_ID,
+        (primary, other),
+        {SECOND_PHOTO_MEDIA_ID: ThumbnailDimensions(width=180, height=240)},
+    )
+    assert summary.primary and summary.primary.id == DEFAULT_MEDIA_ID
+    assert summary.primary.thumbnail is None
+    assert summary.thumbnail_media_id == SECOND_PHOTO_MEDIA_ID
+    thumbnail = summary.thumbnail
+    assert thumbnail is not None
+    assert thumbnail.url == (
+        f"/media/{SECOND_PHOTO_MEDIA_ID}/thumbnail/small?fragment=K.1"
+    )
+    assert thumbnail.mime_type == "image/jpeg"
+    assert thumbnail.width == 180
+    assert thumbnail.height == 240
 
 
 def test_media_summary_without_media_still_emits_legacy_fields() -> None:
@@ -148,3 +187,17 @@ def test_media_summary_selects_first_primary_photo_by_sort_order() -> None:
     assert media_summary["count"] == 2
     assert mapped(media_summary["primary"])["id"] == DEFAULT_MEDIA_ID
     assert result["thumbnailPath"] == LEGACY_THUMBNAIL_PATH
+
+
+def test_secondary_thumbnail_does_not_replace_a_curated_primary() -> None:
+    primary = photo_media(media_representations=representations(thumbnails=()))
+    other = photo_media(
+        media_id_=SECOND_PHOTO_MEDIA_ID,
+        associations=(association(sort_order=1, is_primary=False),),
+    )
+    summary = mapped(dump((other, primary))["mediaSummary"])
+    assert summary["primary"] == {"id": DEFAULT_MEDIA_ID, "type": "PHOTO"}
+    assert summary["thumbnailMediaId"] == SECOND_PHOTO_MEDIA_ID
+    assert mapped(summary["thumbnail"])["url"] == (
+        f"/media/{SECOND_PHOTO_MEDIA_ID}/thumbnail/small?fragment=K.1"
+    )

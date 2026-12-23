@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from typing import Optional, cast, BinaryIO
 
 from bson import ObjectId
@@ -30,6 +31,9 @@ from ebl.media.infrastructure.media_binary_validation import (
     verified_content,
 )
 from ebl.media.infrastructure.media_documents import handle_document
+from ebl.media.infrastructure.media_retention import retire_handle
+from ebl.media.infrastructure.media_ownership import owned_sources
+from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles
 from ebl.media.infrastructure.media_indexes import (
     MEDIA_STORE_INDEXES,
     create_media_indexes,
@@ -55,6 +59,21 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
 
     def create_indexes(self) -> None:
         create_media_indexes(self._database, MEDIA_STORE_INDEXES)
+
+    def display_source(self, handle: StoredRepresentationHandle) -> str | None:
+        record = self._registry.find_one(
+            {"_id": handle.value, "handle": handle_document(handle)},
+            {"sourceChecksum": 1},
+        )
+        return record.get("sourceChecksum") if record else None
+
+    def owned_sources(
+        self, handles: Sequence[StoredRepresentationHandle]
+    ) -> dict[StoredRepresentationHandle, str | None]:
+        return owned_sources(self._database, handles)
+
+    def is_owned(self, handle: StoredRepresentationHandle) -> bool:
+        return handle in self.owned_sources([handle])
 
     def _record(self, handle: StoredRepresentationHandle) -> dict:
         record = self._registry.find_one(
@@ -122,6 +141,11 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
         ) as content:
             bucket = GridFS(self._database, OWNED_BUCKET)
             file_id = ObjectId()
+            source = (
+                request.source_checksum
+                if isinstance(request, DisplayRepresentationWriteRequest)
+                else None
+            )
             self._registry.insert_one(
                 {
                     "_id": handle.value,
@@ -130,6 +154,7 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
                     "fileId": file_id,
                     "uploadDate": None,
                     "ownership": "owned",
+                    **({"sourceChecksum": source.value} if source else {}),
                     "deleted": False,
                     "ready": False,
                 }
@@ -200,17 +225,23 @@ class GridFsMediaRepresentationStore(MediaRepresentationStore):
         return handle
 
     def delete_representation(self, handle: StoredRepresentationHandle) -> None:
-        record = self._registry.find_one(
-            {"_id": handle.value, "handle": handle_document(handle)}
-        )
+        record = retire_handle(self._database, handle)
         if record is None:
             return
         if record["ownership"] == "owned":
-            if record["bucket"] != OWNED_BUCKET:
+            if (
+                record["bucket"] != OWNED_BUCKET
+                or not isinstance(record.get("fileId"), ObjectId)
+                or self._database[f"{OWNED_BUCKET}.files"].find_one(
+                    {"_id": record["fileId"], "metadata.handle": {"$ne": handle.value}},
+                    {"_id": 1},
+                )
+            ):
                 raise StoredRepresentationMissingError(handle)
             GridFS(self._database, OWNED_BUCKET).delete(record["fileId"])
         elif (
             record["ownership"] != "borrowed" or record["bucket"] not in LEGACY_BUCKETS
         ):
             raise StoredRepresentationMissingError(handle)
-        self._registry.update_one(record, {"$set": {"deleted": True}})
+        if handle.role == StoredRepresentationRole.ORIGINAL:
+            MongoMediaTiles(self._database).discard(handle)

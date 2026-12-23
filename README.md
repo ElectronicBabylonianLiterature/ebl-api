@@ -338,13 +338,14 @@ updates to work with latest version of the API.
 
 [frag-parser]: https://github.com/ElectronicBabylonianLiterature/fragmentarium-parser
 
-`pull-db.sh` script can be used to pull a database from an another MongoDB
-instance to
-your development MongoDB. It will use `mongodump` and `mongorestore` to get
-all data except `changelog` collection, and `photos` and `folios` buckets.
+Run `pull-db.sh` with a fresh private dump directory and a disposable
+development database. `mongorestore --drop` replaces each collection it
+restores. The dump omits the changelog and selected derived collections.
+Legacy photos, thumbnails, folios and tiles are always excluded. Set
+`PULL_DB_INCLUDE_MEDIA=true` only for authorized copies of owned media
+and sign crops. Excluded collections on the target remain untouched.
 
-To make the use less tedious the scripts reads defaults from the following
-environment varaiables:
+The script reads defaults from these environment variables.
 
 ```dotenv
 PULL_DB_DEFAULT_SOURCE_HOST=<source MongoDB host>
@@ -466,7 +467,7 @@ AUTH0_AUDIENCE=<the Identifier from Auth0 API Settings>
 AUTH0_ISSUER=<Domain from Auth Application Settings or custom Branding domain>
 AUTH0_PEM=<Signing Certificate (PEM) from Auth0 App, base64 encoded>
 MONGODB_URI=<MongoDB connection URI with database>
-MONGODB_DB=<MongoDB database. Optional, defaults to authentication database.>
+MONGODB_DB=<Optional database name, defaults to the database in MONGODB_URI>
 EBL_AI_API=<AI API URL. Use a dummy value if you don't need the AI API.>
 SENTRY_DSN=<Sentry DSN>
 SENTRY_ENVIRONMENT=<development or production>
@@ -532,8 +533,8 @@ docker-compose up
 ```
 
 ⚠️ You must create a script to create the MongoDB user in
-`./docker-entrypoint-initdb.d/create-users.js` before the
-the database is started for the first time.
+`./docker-entrypoint-initdb.d/create-users.js` before starting the database
+for the first time.
 
 ```javascript
 db.createUser(
@@ -551,12 +552,42 @@ In addition to the variables specified above, the following environment
 variables are needed:
 
 ```dotenv
-MONGODB_URI=mongodb://ebl-api:<password>@mongo:27017/ebl`
+MONGODB_URI=mongodb://ebl-api:<password>@mongo:27017/ebl
+MONGODB_DB=ebl
 MONGO_INITDB_ROOT_USERNAME=<Mongo root user>
 MONGO_INITDB_ROOT_PASSWORD=<Mongo root user password>
 MONGOEXPRESS_LOGIN=<Mongo Express login username>
 MONGOEXPRESS_PASSWORD=<Mongo Express login password>
 ```
+
+#### Local media and Tag Signs
+
+Set `MEDIA_API_ENABLED=true` in `.env` and recreate the API container.
+Leave legacy photos disabled. Set `MONGODB_DB` to the database in
+`MONGODB_URI` or unset it. The `ebldev` value in `.env.example` overrides
+the URI. Use the same database for migration commands. To read or save
+annotations, you need `annotate:fragments` and access to the fragment and photo.
+
+Media writes require an authenticated replica set. For the bundled MongoDB,
+use Docker Compose v2 with the replica overlay and the credentials above.
+URL-encode special characters in the password.
+
+```dotenv
+MEDIA_API_ENABLED=true
+MONGODB_URI=mongodb://ebl-api:<password>@mongo:27017/ebl?replicaSet=ebl-dev
+```
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose-replica.yml up --build
+```
+
+The overlay initializes a single writable member on a separate `ebl-replica`
+volume. Use both Compose files when stopping the stack. For tools outside
+Compose, use `localhost:27017` with `directConnection=true` and
+`replicaSet=ebl-dev`. Load authorized fragments before preparing indexes.
+
+When building Pillow from source, install Little CMS 2 development headers
+first. Run `poetry run python -m scripts.verify_pillow_codecs` to check support.
 
 ## Updating data
 
@@ -646,24 +677,10 @@ docker run --rm -it --env-file=.env --name ebl-corpus-updater ebl/api \
 
 ### Cropped Sign Images Migration
 
-When annotation updates accumulate orphaned cropped sign images, the
-`ebl.fragmentarium.migrate_cropped_images` module can be used to clean up
-and regenerate all cropped images from annotations. This resolves
-synchronization issues where multiple images exist per annotation.
-
-The script can be run locally:
-
-```shell script
-poetry run python -m ebl.fragmentarium.migrate_cropped_images
-```
-
-, as stand alone container:
-
-```shell script
-docker build -t ebl/api .
-docker run --rm -it --env-file=.env --name ebl-migration ebl/api \
-  poetry run python -m ebl.fragmentarium.migrate_cropped_images
-```
+Bulk crop cleanup is disabled. Regenerate one verified photo at a time
+with an authenticated curator and the current annotation revision. See
+[media operations](https://github.com/ElectronicBabylonianLiterature/generic-documentation/blob/2fcc379d65c01eb7c56cb7a44a7aca415cfcf039/backend-docs/05-operations.md#media-index-preparation-and-rollout)
+for preparation, migration, recovery and export procedures.
 
 ### Steps to update the production database
 

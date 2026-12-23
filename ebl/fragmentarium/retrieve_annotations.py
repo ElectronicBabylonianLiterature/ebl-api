@@ -1,11 +1,12 @@
 import argparse
 import json
-import os
 from datetime import date
 from pathlib import Path
+from uuid import uuid4
 
 
 from ebl.app import create_context
+from ebl.fragmentarium.application.annotation_target import ExportSelection
 from ebl.fragmentarium.domain.annotation import (
     AnnotationValueType,
 )
@@ -36,6 +37,27 @@ __all__ = [
     "write_annotations",
     "write_fragment_numbers",
 ]
+
+
+def _selection(name: str) -> ExportSelection:
+    if name not in ("finished", "unfinished", "selected"):
+        raise argparse.ArgumentError(
+            None,
+            message="Filter has to be either 'finished', 'unfinished' or 'selected'",
+        )
+    exclude = name == "unfinished"
+    key = "finished" if exclude else name
+    with open("ebl/fragmentarium/annotations.json", encoding="utf-8") as file:
+        config = json.load(file)
+    numbers = config.get(key) if isinstance(config, dict) else None
+    if not isinstance(numbers, list) or not all(
+        isinstance(number, str) and number.strip() for number in numbers
+    ):
+        raise argparse.ArgumentError(
+            None,
+            message=f"Expected a list of fragment numbers for '{key}' in annotations.json",
+        )
+    return ExportSelection(tuple(numbers), exclude)
 
 
 def main(argv=None):
@@ -70,6 +92,7 @@ def main(argv=None):
             None, message="Either specify both argument options or none at all"
         )
 
+    selection = _selection(args.filter) if args.filter is not None else None
     if args.output_annotations is None and args.output_imgs is None:
         create_directory("annotations")
         create_directory("annotations/annotations")
@@ -77,57 +100,10 @@ def main(argv=None):
         args.output_annotations = "./annotations/annotations"
         args.output_imgs = "./annotations/imgs"
 
-    try:
-        context = create_context()
-        annotation_collection = context.annotations_repository.retrieve_all_non_empty()
-        photo_repository = context.photo_repository
-    except KeyError as e:
-        print(
-            f"Failed to create full context due to {type(e).__name__}: {e}. Using Mongo environment only."
-        )
-        from pymongo import MongoClient
-        from ebl.fragmentarium.infrastructure.mongo_annotations_repository import (
-            MongoAnnotationsRepository,
-        )
-        from ebl.files.infrastructure.grid_fs_file_repository import (
-            GridFsFileRepository,
-        )
-
-        mongodb_uri = os.environ.get("MONGODB_URI")
-        if not mongodb_uri:
-            raise RuntimeError("Missing required environment variable: MONGODB_URI")
-        mongodb_db = os.environ.get("MONGODB_DB", "ebl")
-        client = MongoClient(mongodb_uri)
-        database = client.get_database(mongodb_db)
-        annotations_repository = MongoAnnotationsRepository(database)
-        photo_repository = GridFsFileRepository(database, "photos")
-        annotation_collection = annotations_repository.retrieve_all_non_empty()
-
-    if args.filter:
-        if args.filter not in ["finished", "unfinished", "selected"]:
-            raise argparse.ArgumentError(
-                None,
-                message="Filter has to be either 'finished', 'unfinished' or 'selected'",
-            )
-        print(f"'{args.filter}' Fragments are filtered.")
-        if args.filter == "selected" or args.filter == "finished":
-            with open("ebl/fragmentarium/annotations.json") as f:
-                filter_fragments = json.load(f)[args.filter]
-            annotation_collection = list(
-                filter(
-                    lambda elem: str(elem.fragment_number) in filter_fragments,
-                    annotation_collection,
-                )
-            )
-        else:
-            with open("ebl/fragmentarium/annotations.json") as f:
-                filter_fragments = json.load(f)["finished"]
-            annotation_collection = list(
-                filter(
-                    lambda elem: str(elem.fragment_number) not in filter_fragments,
-                    annotation_collection,
-                )
-            )
+    context = create_context()
+    if not context.media:
+        raise RuntimeError("Enable the media API for annotation export.")
+    annotation_collection = context.annotations_repository.export_targets(selection)
 
     if args.classification:
         TO_FILTER = [
@@ -145,18 +121,21 @@ def main(argv=None):
     print(f"Following Annotation Types are filtered: {TO_FILTER}")
 
     output_annotations = str(args.output_annotations)
-    create_annotations(
+    versions = create_annotations(
         annotation_collection,
         output_annotations,
         args.output_imgs,
-        photo_repository,
+        context,
         to_filter=TO_FILTER,
     )
     annotations_parent = Path(output_annotations).parent
-    annotations_file = annotations_parent / f"Annotations_{date.today()}.txt"
+    annotations_file = (
+        annotations_parent / f"Annotations_{date.today()}_{uuid4().hex}.txt"
+    )
     write_fragment_numbers(
         annotation_collection,
         str(annotations_file),
+        versions,
     )
     print("Done")
 

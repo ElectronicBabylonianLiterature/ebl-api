@@ -11,6 +11,7 @@ import pytest
 from pymongo.database import Database
 
 from ebl.io.media import backfill
+from ebl.media.infrastructure.backfill_preflight import assert_apply_ready
 
 
 def captured_main(output: StringIO, arguments: list[str]) -> int:
@@ -27,6 +28,19 @@ def command(database: Database, operation: str, *options: str) -> list[str]:
         "MEDIA_TEST_URI",
         *options,
     ]
+
+
+def test_owned_index_preparation_without_legacy_storage(
+    database: Database, command_output: StringIO
+) -> None:
+    arguments = command(
+        database, "prepare-indexes", "--confirm-database", database.name
+    )
+    database["fragments"].insert_one({"_id": "K.1"})
+    assert captured_main(command_output, arguments) == 1
+    assert captured_main(command_output, [*arguments, "--owned-only"]) == 0
+    assert_apply_ready(database)
+    assert "photos.files" not in database.list_collection_names()
 
 
 def test_real_cli_plan_indexes_apply_and_repeat(

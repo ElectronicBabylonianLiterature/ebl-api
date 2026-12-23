@@ -1,6 +1,9 @@
 from typing import List, Optional, Sequence
 from ebl.app import create_context
-from ebl.fragmentarium.application.fragment_updater import FragmentUpdater
+from ebl.fragmentarium.application.fragment_updater import (
+    EditionUpdate,
+    FragmentUpdater,
+)
 from ebl.fragmentarium.application.transliteration_update_factory import (
     TransliterationUpdateFactory,
 )
@@ -120,7 +123,7 @@ class DatabaseImporter:
         self.updater.update_edition(
             parse_museum_number(museum_number),
             self.user,
-            transliteration=transliteration,
+            EditionUpdate(transliteration=transliteration),
         )
 
 

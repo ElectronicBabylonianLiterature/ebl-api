@@ -20,7 +20,6 @@ from ebl.fragmentarium.domain.line_to_vec_encoding import LineToVecEncoding
 from ebl.fragmentarium.infrastructure.queries import (
     HAS_TRANSLITERATION,
     aggregate_needs_revision,
-    aggregate_path_of_the_pioneers,
     aggregate_random,
     match_user_scopes,
 )
@@ -72,18 +71,6 @@ class MongoFragmentRepositoryGetExtended(MongoFragmentRepositoryBase):
     ) -> List[Fragment]:
         cursor = self._fragments.aggregate(
             [*aggregate_random(user_scopes), {"$project": {"joins": False}}]
-        )
-
-        return self._map_fragments(cursor)
-
-    def query_path_of_the_pioneers(
-        self, user_scopes: Sequence[Scope] = ()
-    ) -> List[Fragment]:
-        cursor = self._fragments.aggregate(
-            [
-                *aggregate_path_of_the_pioneers(user_scopes),
-                {"$project": {"joins": False}},
-            ]
         )
 
         return self._map_fragments(cursor)

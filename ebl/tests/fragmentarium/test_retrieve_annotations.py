@@ -1,41 +1,66 @@
-from PIL import Image
+from io import BytesIO
+
+import pytest
 from mockito import mock, verify
+from PIL import Image
 
-from ebl.fragmentarium import retrieve_annotations
-from ebl.fragmentarium import retrieve_annotations_helpers
-from ebl.fragmentarium.domain.annotation import BoundingBox
-from ebl.fragmentarium.retrieve_annotations_helpers import create_annotations
-from ebl.tests.factories.annotation import (
-    AnnotationsFactory,
-    GeometryFactory,
+from ebl.fragmentarium import retrieve_annotations, retrieve_annotations_helpers
+from ebl.fragmentarium.application.annotation_target import (
+    AnnotationForbidden,
+    AnnotationTarget,
 )
+from ebl.fragmentarium.domain.annotation import BoundingBox, Geometry
+from ebl.fragmentarium.retrieve_annotations_helpers import create_annotations
+from ebl.tests.fragmentarium.annotation_support import Editor, box, seed
+from ebl.tests.media.factories import DEFAULT_MEDIA_ID, SECOND_PHOTO_MEDIA_ID
+from ebl.transliteration.domain.museum_number import MuseumNumber
 
 
-def test_create_annotations(photo_repository, when, photo):
-    annotation = AnnotationsFactory.build()
-
-    image = mock({"save": lambda _: None, "size": (640, 480, 3)})
-    when(photo_repository).query_by_file_name(
-        f"{annotation.fragment_number}.jpg"
-    ).thenReturn(photo)
-    when(Image).open(...).thenReturn(image)
-    when(retrieve_annotations_helpers).write_annotations(...).thenReturn(None)
-
-    create_annotations([annotation], "", "", photo_repository)
-    verify(image).save(f"{annotation.fragment_number}.jpg")
+@pytest.fixture
+def database(transactional_database):
+    return transactional_database
 
 
-def test_from_relative_to_absolute_coordinates():
-    geometry = GeometryFactory.build(x=0, y=0, width=100, height=100)
-    shape = (640, 480)
-    assert BoundingBox.from_relative_coordinates(
-        geometry.x,
-        geometry.y,
-        geometry.width,
-        geometry.height,
-        image_width=shape[0],
-        image_height=shape[1],
-    ) == (BoundingBox(0, 0, 640, 480))
+def test_create_annotations(context, database, tmp_path):
+    editor = Editor(database, context)
+    editor.post([box()])
+    versions = create_annotations(
+        [editor.target], str(tmp_path), str(tmp_path), editor.context
+    )
+    assert versions == {editor.target: 1}
+    manifest = tmp_path / "manifest.txt"
+    retrieve_annotations_helpers.write_fragment_numbers(
+        [editor.target], manifest, versions
+    )
+    assert manifest.read_text().endswith(f"{editor.target.revision}\t1\n")
+    with pytest.raises(ValueError, match="empty directories"):
+        create_annotations([], str(tmp_path), str(tmp_path), editor.context)
+    assert next(tmp_path.glob("gt_K.1-*.txt")).read_text() == "10,24,10,24,KU\n"
+    with Image.open(next(tmp_path.glob("*.png"))) as image:
+        assert image.size == (100, 120)
+    database["fragments"].update_one(
+        {}, {"$set": {"authorizedScopes": ["read:CAIC-fragments"]}}
+    )
+    with pytest.raises(AnnotationForbidden):
+        create_annotations(
+            [editor.target],
+            str(tmp_path / "fresh"),
+            str(tmp_path / "fresh"),
+            editor.context,
+        )
+
+
+@pytest.mark.parametrize(
+    "geometry,expected",
+    [
+        pytest.param(Geometry(0, 0, 100, 100), BoundingBox(0, 0, 640, 480)),
+        pytest.param(Geometry(10, 25, 50, 20), BoundingBox(64, 120, 320, 96)),
+    ],
+)
+def test_from_relative_to_absolute_coordinates(
+    geometry: Geometry, expected: BoundingBox
+) -> None:
+    assert BoundingBox.from_relative_coordinates(geometry, (640, 480)) == expected
 
 
 def test_write_annotations(tmp_path):
@@ -50,12 +75,20 @@ def test_write_annotations(tmp_path):
 
 
 def test_write_fragment_numbers(tmp_path):
-    annotations = AnnotationsFactory.build_batch(5)
+    annotations = [
+        AnnotationTarget.parse(MuseumNumber.of(f"K.{i}"), DEFAULT_MEDIA_ID, "rev")
+        for i in range(1, 6)
+    ]
     dir = tmp_path / "annotations"
     dir.mkdir()
     file_name = dir / "Annotation_numbers.txt"
     retrieve_annotations_helpers.write_fragment_numbers(annotations, file_name)
-    result = "\n".join([str(annotation.fragment_number) for annotation in annotations])
+    result = "\n".join(
+        [
+            f"{annotation.number}\t{annotation.media_id}\t{annotation.revision}"
+            for annotation in annotations
+        ]
+    )
     assert file_name.read_text() == f"Total of 5 Annotations\n{result}\n"
 
 
@@ -70,8 +103,8 @@ def test_argument_parsing_only_one_argument():
 
 
 def test_argument_parsing_defaults(when):
-    mock_context = mock({"annotations_repository": mock(), "photo_repository": mock()})
-    when(mock_context.annotations_repository).retrieve_all_non_empty().thenReturn([])
+    mock_context = mock({"annotations_repository": mock(), "media": mock()})
+    when(mock_context.annotations_repository).export_targets(None).thenReturn([])
     when(retrieve_annotations).create_context().thenReturn(mock_context)
 
     created_dirs = []
@@ -93,40 +126,25 @@ def test_argument_parsing_defaults(when):
     verify(retrieve_annotations, times=3).create_directory(...)
 
 
-def test_context_fallback_to_mongo(monkeypatch, when):
-    import pymongo
-    import ebl.fragmentarium.infrastructure.mongo_annotations_repository as mongo_anno_module
-    import ebl.files.infrastructure.grid_fs_file_repository as gridfs_module
-
-    monkeypatch.setenv("MONGODB_URI", "mongodb://test:27017")
-    monkeypatch.setenv("MONGODB_DB", "test_db")
-
-    when(retrieve_annotations).create_context().thenRaise(KeyError("DB failed"))
-
-    # Mock MongoDB components
-    mock_client = mock()
-    mock_db = mock()
-    mock_annotations_repo = mock()
-    mock_photo_repo = mock()
-
-    when(mock_client).get_database("test_db").thenReturn(mock_db)
-    when(mock_annotations_repo).retrieve_all_non_empty().thenReturn([])
-
-    # Mock the class constructors at module level
-    when(pymongo).MongoClient("mongodb://test:27017").thenReturn(mock_client)
-    when(mongo_anno_module).MongoAnnotationsRepository(mock_db).thenReturn(
-        mock_annotations_repo
-    )
-    when(gridfs_module).GridFsFileRepository(mock_db, "photos").thenReturn(
-        mock_photo_repo
-    )
-    when(retrieve_annotations).create_directory(...).thenReturn(None)
-    when(retrieve_annotations).create_annotations(...).thenReturn(None)
-    when(retrieve_annotations).write_fragment_numbers(...).thenReturn(None)
-
-    # Should not raise, should use fallback
-    retrieve_annotations.main([])
-    # verify
-    verify(pymongo).MongoClient("mongodb://test:27017")
-    verify(mongo_anno_module).MongoAnnotationsRepository(mock_db)
-    verify(gridfs_module).GridFsFileRepository(mock_db, "photos")
+def test_cmyk_export_preserves_upright_dimensions_and_crops(
+    context, database, tmp_path
+):
+    editor = Editor(database, context)
+    with Image.new("CMYK", (100, 120), (0, 255, 255, 0)) as source, BytesIO() as data:
+        exif = Image.Exif()
+        exif[274] = 6
+        source.save(data, format="JPEG", exif=exif)
+        target = seed(
+            editor.repository,
+            editor.runtime,
+            editor.number,
+            SECOND_PHOTO_MEDIA_ID,
+            source=data.getvalue(),
+        )
+    assert editor.post([box()], target=target).status_code == 200
+    create_annotations([target], str(tmp_path), str(tmp_path), editor.context)
+    with Image.open(next(tmp_path.glob("*.png"))) as exported:
+        assert exported.mode == "RGB"
+        assert exported.size == (120, 100)
+        assert exported.getpixel((0, 0)) == (255, 0, 0)
+    assert next(tmp_path.glob("gt_*.txt")).read_text() == "12,20,12,20,KU\n"

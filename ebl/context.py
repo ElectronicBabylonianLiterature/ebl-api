@@ -12,6 +12,7 @@ from ebl.dictionary.application.word_repository import WordRepository
 from ebl.ebl_ai_client import EblAiClient
 from ebl.files.application.file_repository import FileRepository
 from ebl.fragmentarium.application.annotations_repository import AnnotationsRepository
+from ebl.fragmentarium.application.annotations_service import AnnotationsService
 from ebl.fragmentarium.application.fragment_repository import FragmentRepository
 from ebl.fragmentarium.application.fragment_updater import FragmentUpdater
 from ebl.fragmentarium.application.map_artifact_repository import (
@@ -38,6 +39,7 @@ from ebl.dossiers.application.dossiers_repository import DossiersRepository
 from ebl.provenance.application.provenance_repository import ProvenanceRepository
 from ebl.provenance.application.provenance_service import ProvenanceService
 from ebl.realia.application.realia_repository import RealiaRepository
+from ebl.media.application.media_access import legacy_photos_enabled
 from ebl.media.application.media_runtime import MediaRuntime
 from ebl.sumerian_dictionary.application.sumerian_word_repository import (
     SumerianWordRepository,
@@ -78,12 +80,21 @@ class Context:
     def get_bibliography(self):
         return Bibliography(self.bibliography_repository, self.changelog)
 
+    def get_annotations_service(self) -> AnnotationsService | None:
+        if self.media is None:
+            return None
+        return AnnotationsService(
+            self.annotations_repository, self.media, self.ebl_ai_client, self.changelog
+        )
+
     def get_fragment_updater(self):
         return FragmentUpdater(
             self.fragment_repository,
             self.changelog,
             self.get_bibliography(),
-            self.photo_repository,
+            self.photo_repository
+            if self.media is None and legacy_photos_enabled()
+            else None,
             self.parallel_line_injector,
         )
 

@@ -83,6 +83,21 @@ def primary_enricher() -> FragmentMediaEnricher:
     )
 
 
+def test_hidden_primary_leaves_only_the_public_thumbnail_for_search() -> None:
+    service = DefaultMediaService(
+        InMemoryMediaRepository(stored_media_sequence(RESTRICTED_PRIMARY, OPEN_PHOTO)),
+        InMemoryRepresentationStore(),
+    )
+    [row] = FragmentMediaEnricher(service).enrich_rows([DOCUMENT], Guest())
+    summary = row["mediaSummary"]
+    assert "primary" not in summary
+    assert summary["thumbnailMediaId"] == SECOND_PHOTO_MEDIA_ID
+    assert summary["thumbnail"]["url"] == (
+        f"/media/{SECOND_PHOTO_MEDIA_ID}/thumbnail/small?fragment=K.1"
+    )
+    assert str(RESTRICTED_PRIMARY.id) not in json.dumps(row)
+
+
 def test_restricted_primary_photo_is_hidden_from_unauthorized_users() -> None:
     restricted_id = str(RESTRICTED_PRIMARY.id)
     for user in (None, Guest()):
