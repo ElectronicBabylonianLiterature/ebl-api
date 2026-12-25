@@ -116,9 +116,8 @@ class TextLine(Line):
     ) -> "TextLine":
         content = tuple(
             (
-                attr.evolve(
-                    cast(AbstractWord, token),
-                    unique_lemma=line_annotation[TokenIndex(index)],
+                cast(AbstractWord, token).annotate_lemma(
+                    line_annotation[TokenIndex(index)]
                 )
                 if TokenIndex(index) in line_annotation
                 else token

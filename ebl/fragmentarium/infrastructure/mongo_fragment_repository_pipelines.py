@@ -1,5 +1,9 @@
 from typing import List, Optional, Sequence
 
+from ebl.lemmatization.domain.lemmatization import UNREVIEWED_MACHINE_SOURCE
+
+NOT_UNREVIEWED = {"$ne": UNREVIEWED_MACHINE_SOURCE}
+
 
 def chapter_lemma_pipeline(clean_values: List[str]) -> List[dict]:
     return [
@@ -9,10 +13,12 @@ def chapter_lemma_pipeline(clean_values: List[str]) -> List[dict]:
                 "lines.variants.reconstruction": {
                     "cleanValue": 1,
                     "uniqueLemma": 1,
+                    "lemmaProvenance.source": 1,
                 },
                 "lines.variants.manuscripts.line.content": {
                     "cleanValue": 1,
                     "uniqueLemma": 1,
+                    "lemmaProvenance.source": 1,
                 },
             }
         },
@@ -33,6 +39,7 @@ def chapter_lemma_pipeline(clean_values: List[str]) -> List[dict]:
                     {
                         "$match": {
                             "uniqueLemma.0": {"$exists": True},
+                            "lemmaProvenance.source": NOT_UNREVIEWED,
                             "cleanValue": {"$in": clean_values},
                         }
                     },
@@ -45,6 +52,7 @@ def chapter_lemma_pipeline(clean_values: List[str]) -> List[dict]:
                     {
                         "$match": {
                             "uniqueLemma.0": {"$exists": True},
+                            "lemmaProvenance.source": NOT_UNREVIEWED,
                             "cleanValue": {"$in": clean_values},
                         }
                     },
@@ -83,11 +91,13 @@ def fragment_lemma_pipeline(clean_values: List[str]) -> List[dict]:
             "$project": {
                 "cleanValue": "$tokens.cleanValue",
                 "uniqueLemma": "$tokens.uniqueLemma",
+                "lemmaProvenance": "$tokens.lemmaProvenance",
             }
         },
         {
             "$match": {
                 "uniqueLemma.0": {"$exists": True},
+                "lemmaProvenance.source": NOT_UNREVIEWED,
                 "cleanValue": {"$in": clean_values},
             }
         },

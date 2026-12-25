@@ -116,6 +116,13 @@ class PatternMatcher:
             }
         return {"references": {"$elemMatch": parameters}}
 
+    def _filter_by_lemma_source(self) -> Dict:
+        return (
+            {"text.lines.content.lemmaProvenance.source": source}
+            if (source := self._query.get("lemmaSource"))
+            else {}
+        )
+
     def _filter_by_dossier(self) -> Dict:
         return (
             {"dossiers.dossierId": dossier}
@@ -146,6 +153,7 @@ class PatternMatcher:
                     self._filter_by_reference(),
                     self._filter_by_dossier(),
                     self._filter_by_findspot_id(),
+                    self._filter_by_lemma_source(),
                     match_user_scopes(self._scopes),
                 ]
             ),

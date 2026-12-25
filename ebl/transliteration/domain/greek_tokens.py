@@ -3,7 +3,7 @@ from typing import Optional, Sequence
 import attr
 
 import ebl.transliteration.domain.atf as atf
-from ebl.lemmatization.domain.lemmatization import Lemma
+from ebl.lemmatization.domain.lemmatization import Lemma, LemmaProvenance
 from ebl.transliteration.domain.converters import convert_flag_sequence
 from ebl.transliteration.domain.language import Language
 from ebl.transliteration.domain.tokens import ErasureState, Token, TokenVisitor
@@ -74,6 +74,7 @@ class GreekWord(AbstractWord):
         id_: Optional[str] = None,
         named_entities: Sequence[str] = (),
         realia: Sequence[str] = (),
+        lemma_provenance: Optional[LemmaProvenance] = None,
     ) -> "GreekWord":
         return GreekWord(
             frozenset(),
@@ -87,5 +88,6 @@ class GreekWord(AbstractWord):
             has_omitted_alignment,
             named_entities,
             realia,
+            lemma_provenance,
             language,
         )

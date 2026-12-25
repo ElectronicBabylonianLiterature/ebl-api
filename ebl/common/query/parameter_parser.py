@@ -1,6 +1,7 @@
 from typing import Sequence, Dict, Callable
 from ebl.common.query.query_result import LemmaQueryType
 from ebl.errors import DataError
+from ebl.lemmatization.domain.lemmatization import ProvenanceSource
 from ebl.transliteration.application.transliteration_query_factory import (
     TransliterationQueryFactory,
 )
@@ -107,6 +108,17 @@ def parse_lemmas(parameters: Dict) -> Dict:
         "lemmas": lemmas,
         "lemmaOperator": lemma_operator,
     }
+
+
+def parse_lemma_source(parameters: Dict) -> Dict:
+    if "lemmaSource" not in parameters:
+        return parameters
+
+    source = parameters["lemmaSource"]
+    if source not in ProvenanceSource.__members__:
+        raise DataError(f"unexpected lemmaSource {source!r}")
+
+    return parameters
 
 
 def parse_pages(parameters: Dict) -> Dict:

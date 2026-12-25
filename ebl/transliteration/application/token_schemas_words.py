@@ -3,6 +3,7 @@ from typing import Callable, Dict, Sequence
 import pydash
 from marshmallow import fields, post_dump, post_load, validate
 
+from ebl.lemmatization.application.provenance_schema import LemmaProvenanceSchema
 from ebl.schemas import NameEnumField
 from ebl.transliteration.application.storage_serialization import (
     omitted_from_storage,
@@ -35,6 +36,7 @@ def shared_word_arguments(data: dict) -> Dict[str, object]:
         "id_": data.get("id_"),
         "named_entities": tuple(data.get("named_entities", [])),
         "realia": tuple(data.get("realia", [])),
+        "lemma_provenance": data.get("lemma_provenance"),
     }
 
 
@@ -90,6 +92,19 @@ class BaseWordSchema(BaseTokenSchema):
         load_default=(),
         metadata=omitted_when_default(),
     )
+    lemma_provenance = fields.Nested(
+        LemmaProvenanceSchema,
+        data_key="lemmaProvenance",
+        allow_none=True,
+        load_default=None,
+        metadata=omitted_when_default(),
+    )
+
+    @post_dump
+    def omit_missing_provenance(self, data, **kwargs):
+        if data.get("lemmaProvenance") is None:
+            data.pop("lemmaProvenance", None)
+        return data
 
 
 class AbstractWordSchema(BaseWordSchema):

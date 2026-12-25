@@ -457,6 +457,26 @@ def on_post(self, req, resp):
     ...
 ```
 
+### Lemma provenance
+
+Words whose lemma was set by a program carry `lemmaProvenance`:
+
+```json
+{ "source": "MACHINE", "run": "<tool version and date>", "confidence": 0.97 }
+```
+
+A word without it was lemmatized by a person; nothing is stored for those, so
+existing data needs no migration.
+
+- `POST /fragments/{number}/lemmatization` accepts `lemmaProvenance` per token.
+  A token sent without it keeps its mark while its lemma is unchanged, and loses
+  it when the lemma changes.
+- `POST /fragments/{number}/lemma-annotation` is for annotation by a person:
+  repeating a machine lemma marks it `MACHINE_REVIEWED`.
+- Unreviewed `MACHINE` lemmas are left out of lemma suggestions.
+- `GET /fragments/query?lemmaSource=MACHINE` (or `MACHINE_REVIEWED`) finds the
+  fragments with such lemmas.
+
 ## Running the application
 
 The application reads the configuration from following environment variables:
