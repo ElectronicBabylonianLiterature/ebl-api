@@ -123,6 +123,12 @@ class WordCreationSchema(Schema):
     note = fields.String()
 
 
+class LadEntrySchema(Schema):
+    id = fields.String(required=True, validate=Length(1))
+    lemma = fields.String(required=True, validate=Length(1))
+    meaning = fields.String(load_default="")
+
+
 class ArchibabLinkSchema(Schema):
     lemma = fields.String(required=True, validate=Length(1))
     meaning = fields.String(load_default="")
@@ -177,7 +183,7 @@ class WordSchema(Schema):
     supplementsAkkadianDictionaries = fields.String()
     origin = fields.List(ValueEnumField(WordOrigin), required=True)
     references = fields.Nested(WordReferenceSchema, many=True)
-    lad = fields.List(fields.String(validate=Length(1)))
+    lad = fields.Nested(LadEntrySchema, many=True)
     dal = fields.Nested(DalRecordSchema, many=True)
     sadLabel = fields.String()
     isGhostWord = fields.Boolean()

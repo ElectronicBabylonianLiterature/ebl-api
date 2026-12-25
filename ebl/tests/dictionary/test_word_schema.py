@@ -81,7 +81,10 @@ FULL_ENTRY = {
             "linesCited": [],
         }
     ],
-    "lad": ["LAD010163", "LAD010164"],
+    "lad": [
+        {"id": "LAD009131", "lemma": "nagbu I", "meaning": "underground water, spring"},
+        {"id": "LAD009132", "lemma": "nagbu II", "meaning": "totality"},
+    ],
     "dal": [
         {
             "id": "P0344",
