@@ -2,7 +2,10 @@ from typing import Dict, List, Mapping, Sequence
 
 from ebl.dictionary.domain.word import WordId
 from ebl.lemmatization.application.suggestion_finder import LemmaRepository
-from ebl.lemmatization.domain.lemmatization import Lemma
+from ebl.lemmatization.domain.lemmatization import (
+    UNREVIEWED_MACHINE_SOURCE,
+    Lemma,
+)
 from ebl.mongo_collection import MongoCollection
 
 COLLECTION = "fragments"
@@ -67,6 +70,7 @@ def aggregate_lemmas(words: Sequence[str], is_normalized: bool) -> List[dict]:
                 "tokens.cleanValue": is_requested_word,
                 "tokens.normalized": is_normalized,
                 "tokens.uniqueLemma.0": {"$exists": True},
+                "tokens.lemmaProvenance.source": {"$ne": UNREVIEWED_MACHINE_SOURCE},
             }
         },
         {

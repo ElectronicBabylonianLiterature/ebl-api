@@ -4,7 +4,7 @@ from typing import Optional, Sequence, Type, TypeVar
 import attr
 import pydash
 
-from ebl.lemmatization.domain.lemmatization import Lemma
+from ebl.lemmatization.domain.lemmatization import Lemma, LemmaProvenance
 from ebl.transliteration.domain.atf import Flag
 from ebl.transliteration.domain.enclosure_tokens import Enclosure
 from ebl.transliteration.domain.language import Language
@@ -57,6 +57,7 @@ class AkkadianWord(AbstractWord):
         id_: Optional[str] = None,
         named_entities: Sequence[str] = (),
         realia: Sequence[str] = (),
+        lemma_provenance: Optional[LemmaProvenance] = None,
     ) -> "AkkadianWord":
         return AkkadianWord(
             frozenset(),
@@ -70,6 +71,7 @@ class AkkadianWord(AbstractWord):
             has_omitted_alignment,
             named_entities,
             realia,
+            lemma_provenance,
             modifier,
         )
 

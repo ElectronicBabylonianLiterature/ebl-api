@@ -5,8 +5,11 @@ import attr
 
 from ebl.lemmatization.domain.lemmatization import (
     Lemma,
+    LemmaProvenance,
     LemmatizationError,
     LemmatizationToken,
+    ProvenanceSource,
+    resolve_provenance,
 )
 from ebl.transliteration.domain import atf as atf
 from ebl.transliteration.domain.converters import convert_token_sequence
@@ -29,6 +32,7 @@ class AbstractWord(Token):
     has_omitted_alignment: bool = False
     named_entities: Sequence[str] = ()
     realia: Sequence[str] = ()
+    lemma_provenance: Optional[LemmaProvenance] = None
 
     @property
     @abstractmethod
@@ -74,9 +78,34 @@ class AbstractWord(Token):
         value_is_compatible = self.value == lemma.value
         lemma_is_compatible = self.lemmatizable or not lemma.unique_lemma
         if value_is_compatible and lemma_is_compatible:
-            return attr.evolve(self, unique_lemma=lemma.unique_lemma or ())
+            return self._with_lemma(lemma.unique_lemma or (), lemma.lemma_provenance)
         else:
             raise LemmatizationError(f"Cannot apply {lemma} to {self}.")
+
+    def annotate_lemma(self: A, unique_lemma: Lemma) -> A:
+        """A person's annotation: repeating a machine lemma confirms it."""
+        provenance = self.lemma_provenance
+        confirmed = None
+        if (
+            provenance is not None
+            and provenance.source == ProvenanceSource.MACHINE
+            and tuple(unique_lemma) == tuple(self.unique_lemma)
+        ):
+            confirmed = attr.evolve(
+                provenance, source=ProvenanceSource.MACHINE_REVIEWED
+            )
+        return self._with_lemma(unique_lemma, confirmed)
+
+    def _with_lemma(
+        self: A, unique_lemma: Lemma, requested: Optional[LemmaProvenance] = None
+    ) -> A:
+        return attr.evolve(
+            self,
+            unique_lemma=unique_lemma,
+            lemma_provenance=resolve_provenance(
+                self.unique_lemma, self.lemma_provenance, unique_lemma, requested
+            ),
+        )
 
     def set_alignment(
         self: A, alignment: Optional[int], variant: Optional["AbstractWord"]
@@ -113,8 +142,11 @@ class AbstractWord(Token):
         result = token
 
         if is_compatible and token.lemmatizable:
-            result = result.set_unique_lemma(
-                LemmatizationToken(token.value, self.unique_lemma)
+            result = attr.evolve(
+                result.set_unique_lemma(
+                    LemmatizationToken(token.value, self.unique_lemma)
+                ),
+                lemma_provenance=self.lemma_provenance,
             )
         if is_compatible and token.alignable:
             result = result.set_alignment(self.alignment, self.variant)
@@ -152,6 +184,7 @@ class Word(AbstractWord):
         id_: Optional[str] = None,
         named_entities: Sequence[str] = (),
         realia: Sequence[str] = (),
+        lemma_provenance: Optional[LemmaProvenance] = None,
     ) -> W:
         return cls(
             frozenset(),
@@ -165,6 +198,7 @@ class Word(AbstractWord):
             has_omitted_alignment,
             named_entities,
             realia,
+            lemma_provenance,
             language,
         )
 

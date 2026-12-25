@@ -48,6 +48,10 @@ class MongoFragmentRepository(
         self._fragments.create_index(
             [("text.lines.content.uniqueLemma", pymongo.ASCENDING)]
         )
+        self._fragments.create_index(
+            [("text.lines.content.lemmaProvenance.source", pymongo.ASCENDING)],
+            sparse=True,
+        )
         self._fragments.create_index([("text.lines.type", pymongo.ASCENDING)])
         self._fragments.create_index([("dossiers.dossierId", pymongo.ASCENDING)])
         self._fragments.create_index([("genres.category", pymongo.ASCENDING)])
