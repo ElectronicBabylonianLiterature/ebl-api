@@ -9,6 +9,7 @@ from ebl.dictionary.application.pronunciation_repository import (
 from ebl.dictionary.application.word_references import Documents, WordReferences
 from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
+from ebl.dictionary.domain.word_query import WordQuery
 from ebl.users.domain.user import User
 from ebl.common.query.query_collation import make_query_params
 
@@ -134,6 +135,12 @@ class Dictionary:
             vowel_class=params.get("vowel_class"),
             origin=params.get("origin"),
         )
+
+    def search_words(self, query: WordQuery) -> dict[str, Any]:
+        return self._repository.search(query)
+
+    def nominal_patterns(self) -> dict[str, list[dict]]:
+        return self._repository.nominal_patterns()
 
     def search_lemma(self, lemma: str) -> Sequence:
         return self._repository.query_by_lemma_prefix(lemma)

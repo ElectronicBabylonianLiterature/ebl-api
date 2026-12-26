@@ -4,6 +4,10 @@ from ebl.context import Context
 from ebl.dictionary.application.dictionary_service import Dictionary
 from ebl.dictionary.application.pronunciation_service import PronunciationService
 from ebl.dictionary.web.pronunciation import WordPronunciationResource
+from ebl.dictionary.web.word_query_search import (
+    NominalPatternsResource,
+    WordQueryResource,
+)
 from ebl.dictionary.web.word_search import WordSearch
 from ebl.dictionary.web.word_batch import (
     WordBatchResource,
@@ -38,6 +42,8 @@ def create_dictionary_routes(api: falcon.App, context: Context):
     api.add_route(
         "/words/correct-proper-noun", ProperNounCorrectionResource(dictionary)
     )
+    api.add_route("/words/search", WordQueryResource(dictionary))
+    api.add_route("/words/nominal-patterns", NominalPatternsResource(dictionary))
     api.add_route("/words", word_search)
     api.add_route("/words/{object_id}", words)
     api.add_route("/words/{object_id}/pronunciation", pronunciation)
