@@ -26,8 +26,9 @@ def _rank_word(word: str) -> Rank:
     pattern = _compile(word_pattern(word), word)
 
     def rank(entry: dict) -> tuple[int, int]:
-        if pattern.fullmatch(" ".join(entry["lemma"])):
-            return 0, 0
+        lemma = " ".join(entry["lemma"])
+        if pattern.fullmatch(lemma):
+            return 0, int(lemma.casefold() != word.casefold())
         forms = (" ".join(form["lemma"]) for form in entry["forms"])
         return (1 if any(pattern.fullmatch(form) for form in forms) else 2), 0
 
@@ -49,7 +50,7 @@ def _rank_meaning(meaning: str) -> Rank:
 
 
 def sort_words(entries: Sequence[dict], query: WordQuery) -> list[dict]:
-    """The word itself first, then the Akkadian alphabet."""
+    """The word itself first, as typed, then the Akkadian alphabet."""
     ranks = [
         *([_rank_word(query.word)] if query.word else []),
         *([_rank_meaning(query.meaning)] if query.meaning else []),
