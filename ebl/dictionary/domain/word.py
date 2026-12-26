@@ -13,3 +13,5 @@ class WordOrigin(Enum):
     AFO_REGISTER = "AFO_REGISTER"
     SAD = "SAD"
     CAIC = "CAIC"
+    LAD = "LAD"
+    DAL = "DAL"

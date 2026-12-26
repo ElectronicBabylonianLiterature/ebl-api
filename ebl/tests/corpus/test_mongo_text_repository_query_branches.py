@@ -22,18 +22,31 @@ def test_the_genre_limit_keeps_at_most_ten_lines_per_genre(text_repository) -> N
     assert len(limited) == 10
 
 
-def test_the_genre_limit_stops_once_forty_lines_are_collected(text_repository) -> None:
-    genres = [Genre.LITERATURE, Genre.DIVINATION, Genre.LEXICOGRAPHY, Genre.MAGIC]
-    cursor = [_line_dto(genre, index) for genre in genres for index in range(10)] + [
-        _line_dto(Genre.MEDICINE, index) for index in range(10)
-    ]
+def test_the_genre_limit_keeps_ten_lines_of_every_genre(text_repository) -> None:
+    cursor = [_line_dto(genre, index) for genre in Genre for index in range(12)]
 
     limited = text_repository._limit_by_genre(cursor)
 
-    assert len(limited) == 40
+    assert len(limited) == 10 * len(Genre)
     assert {line["textId"]["genre"] for line in limited} == {
-        genre.value for genre in genres
+        genre.value for genre in Genre
     }
+
+
+def test_the_genre_limit_stops_reading_once_the_requested_genre_is_full(
+    text_repository,
+) -> None:
+    consumed = []
+
+    def cursor():
+        for index in range(25):
+            consumed.append(index)
+            yield _line_dto(Genre.LITERATURE, index)
+
+    limited = text_repository._limit_by_genre(cursor(), Genre.LITERATURE)
+
+    assert len(limited) == 10
+    assert len(consumed) == 10
 
 
 def test_the_genre_limit_returns_everything_below_the_cap(text_repository) -> None:

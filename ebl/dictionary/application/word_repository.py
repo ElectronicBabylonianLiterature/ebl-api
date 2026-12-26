@@ -1,8 +1,9 @@
 from abc import ABC, abstractmethod
-from typing import Sequence, Optional
+from typing import Any, Sequence, Optional
 from ebl.common.query.query_collation import CollatedFieldQuery
 
 from ebl.dictionary.domain.word import WordId
+from ebl.dictionary.domain.word_query import WordQuery
 
 
 class WordRepository(ABC):
@@ -31,6 +32,14 @@ class WordRepository(ABC):
         vowel_class: Optional[list[tuple[str, ...]]],
         origin: Optional[list[str]] = None,
     ) -> Sequence:
+        raise NotImplementedError
+
+    @abstractmethod
+    def search(self, query: WordQuery) -> dict[str, Any]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def nominal_patterns(self) -> dict[str, list[dict]]:
         raise NotImplementedError
 
     @abstractmethod

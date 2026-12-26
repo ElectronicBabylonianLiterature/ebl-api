@@ -43,25 +43,31 @@ def test_query_by_transliteration(
 
 def make_dictionary_line(text: Text, chapter: Chapter, lemma: str) -> DictionaryLine:
     line = chapter.lines[0]
+    filtered_line = attr.evolve(
+        line,
+        variants=tuple(
+            attr.evolve(
+                variant,
+                manuscripts=tuple(
+                    manuscript
+                    for manuscript in variant.manuscripts
+                    if manuscript.has_lemma(lemma)
+                ),
+            )
+            for variant in line.variants
+        ),
+    )
+    line_manuscript_ids = {
+        manuscript_line.manuscript_id
+        for variant in filtered_line.variants
+        for manuscript_line in variant.manuscripts
+    }
     return DictionaryLine(
         text.id,
         text.name,
         chapter.name,
         chapter.stage,
-        attr.evolve(
-            line,
-            variants=tuple(
-                attr.evolve(
-                    variant,
-                    manuscripts=tuple(
-                        manuscript
-                        for manuscript in variant.manuscripts
-                        if manuscript.has_lemma(lemma)
-                    ),
-                )
-                for variant in line.variants
-            ),
-        ),
+        filtered_line,
         tuple(
             attr.evolve(
                 manuscript,
@@ -71,6 +77,7 @@ def make_dictionary_line(text: Text, chapter: Chapter, lemma: str) -> Dictionary
                 ),
             )
             for manuscript in chapter.manuscripts
+            if manuscript.id in line_manuscript_ids
         ),
     )
 
