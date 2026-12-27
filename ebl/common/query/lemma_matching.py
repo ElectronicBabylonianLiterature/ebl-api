@@ -24,7 +24,10 @@ def _exact_pattern(lemma: str) -> str:
 
 def _terms(lemma: str) -> List[LemmaTerm]:
     # The plain string keeps the query on the collated index.
-    return [lemma, Regex(_exact_pattern(lemma))] if _is_ending(lemma) else [lemma]
+    terms: List[LemmaTerm] = [lemma]
+    if _is_ending(lemma):
+        terms.append(Regex(_exact_pattern(lemma)))
+    return terms
 
 
 def has_lemma(path: str, lemma: str) -> Dict:
