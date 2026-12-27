@@ -1,5 +1,7 @@
 from typing import Sequence
 
+from ebl.common.query.lemma_matching import lemma_in_array
+
 PHRASE_SEPARATORS = [
     "Caesura",
     "MetricalFootSeparator",
@@ -49,17 +51,15 @@ def _stream_matches_phrase(pattern: Sequence[str], stream: str) -> dict:
             "as": "start",
             "in": {
                 "$and": [
-                    {
-                        "$in": [
-                            {"$literal": lemma},
-                            {
-                                "$arrayElemAt": [
-                                    "$$positions",
-                                    {"$add": ["$$start", pattern_index]},
-                                ]
-                            },
-                        ]
-                    }
+                    lemma_in_array(
+                        lemma,
+                        {
+                            "$arrayElemAt": [
+                                "$$positions",
+                                {"$add": ["$$start", pattern_index]},
+                            ]
+                        },
+                    )
                     for pattern_index, lemma in enumerate(pattern)
                 ]
             },
