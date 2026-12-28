@@ -16,10 +16,6 @@ def flatten_field(input_: Union[str, Dict], depth=1) -> Dict:
     }
 
 
-def drop_duplicates(input_: Union[str, Dict]) -> Dict:
-    return {"$setUnion": [input_, []]}
-
-
 def ngrams(input_: Union[str, Dict], n) -> Dict:
     if n <= 1:
         raise ValueError("ngram size must be 2 or more")
@@ -46,7 +42,7 @@ def filter_array(input_, as_, cond) -> Dict:
     return {"$filter": {"input": input_, "as": as_, "cond": cond}}
 
 
-def convert_to_int(input_: Union[str, dict], default=0) -> dict:
+def convert_to_int(input_: Union[str, dict], default: float = 0) -> dict:
     return {"$convert": {"input": input_, "to": "int", "onError": default}}
 
 

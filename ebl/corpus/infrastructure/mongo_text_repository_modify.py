@@ -14,6 +14,9 @@ from ebl.corpus.infrastructure.chapter_update_pipeline import (
     create_lines_update,
 )
 from ebl.corpus.infrastructure.queries import (
+    CORPUS_QUERY_COLLATION,
+    MANUSCRIPT_LINE_LEMMA_PATH,
+    RECONSTRUCTION_LEMMA_PATH,
     chapter_id_query,
 )
 from ebl.corpus.infrastructure.mongo_text_repository_base import (
@@ -31,6 +34,12 @@ from ebl.mongo_collection import Session, Update
 from ebl.transliteration.application.storage_serialization import (
     storage_serialization,
 )
+
+CHAPTER_LEMMA_INDEX_PATHS = (RECONSTRUCTION_LEMMA_PATH, MANUSCRIPT_LINE_LEMMA_PATH)
+CHAPTER_COLLATED_LEMMA_INDEX_NAMES = {
+    RECONSTRUCTION_LEMMA_PATH: "chapter_reconstruction_lemma_en_numeric_shifted",
+    MANUSCRIPT_LINE_LEMMA_PATH: "chapter_manuscript_line_lemma_en_numeric_shifted",
+}
 
 
 class MongoTextRepositoryModify(MongoTextRepositoryBase):
@@ -86,6 +95,16 @@ class MongoTextRepositoryModify(MongoTextRepositoryBase):
                 ("uncertainFragments.suffix", pymongo.ASCENDING),
             ]
         )
+        self._create_chapter_lemma_indexes()
+
+    def _create_chapter_lemma_indexes(self) -> None:
+        for path in CHAPTER_LEMMA_INDEX_PATHS:
+            self._chapters.create_index([(path, pymongo.ASCENDING)])
+            self._chapters.create_index(
+                [(path, pymongo.ASCENDING)],
+                name=CHAPTER_COLLATED_LEMMA_INDEX_NAMES[path],
+                collation=CORPUS_QUERY_COLLATION,
+            )
 
     def create_indexes(self) -> None:
         self._create_text_indexes()

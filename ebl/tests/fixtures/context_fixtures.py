@@ -8,6 +8,9 @@ from pymongo.database import Database
 import ebl.context
 from ebl.cache.application.custom_cache import ChapterCache
 from ebl.cache.infrastructure.mongo_chapter_cache_state import MongoChapterCacheState
+from ebl.dictionary.infrastructure.grid_fs_pronunciation_repository import (
+    GridFsPronunciationRepository,
+)
 from ebl.signs.infrastructure.mongo_mes_zl_kap2_repository import (
     MongoMesZlKap2Repository,
 )
@@ -41,6 +44,7 @@ CONTEXT_FIXTURES: Mapping[str, str] = {
     "sumerian_word_repository": "sumerian_word_repository",
     "mes_zl_kap2_repository": "mes_zl_kap2_repository",
     "parallel_line_injector": "parallel_line_injector",
+    "pronunciation_repository": "pronunciation_repository",
 }
 
 
@@ -52,6 +56,11 @@ def sumerian_word_repository(database) -> MongoSumerianWordRepository:
 @pytest.fixture
 def mes_zl_kap2_repository(database: Database) -> MongoMesZlKap2Repository:
     return MongoMesZlKap2Repository(database)
+
+
+@pytest.fixture
+def pronunciation_repository(database: Database) -> GridFsPronunciationRepository:
+    return GridFsPronunciationRepository(database)
 
 
 @pytest.fixture

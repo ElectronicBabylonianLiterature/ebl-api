@@ -1,5 +1,11 @@
+from ebl.common.query.lemma_matching import (
+    has_all_lemmas,
+    has_any_lemma,
+    has_lemma,
+    lemma_in_array,
+)
 from ebl.common.query.query_result import LemmaQueryType
-from ebl.common.query.util import flatten_field, drop_duplicates, ngrams
+from ebl.common.query.util import flatten_field, ngrams
 from typing import List, Dict
 
 
@@ -35,13 +41,7 @@ class LemmaMatcher:
 
     def _flatten_lemmas(self) -> List[dict]:
         return [
-            {
-                "$addFields": {
-                    self.vocabulary_path: drop_duplicates(
-                        flatten_field(f"${self.flat_path}")
-                    )
-                }
-            }
+            {"$addFields": {self.vocabulary_path: flatten_field(f"${self.flat_path}")}}
         ]
 
     def _explode_lines(self) -> List[dict]:
@@ -89,28 +89,28 @@ class LemmaMatcher:
 
     def _and(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
-            {self.unique_lemma_path: {"$all": self.pattern}},
-            {"$or": [{self.vocabulary_path: lemma} for lemma in self.pattern]},
+            has_all_lemmas(self.unique_lemma_path, self.pattern),
+            {"$or": [has_lemma(self.vocabulary_path, lemma) for lemma in self.pattern]},
             count_matches_per_item,
         )
 
     def _or(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
-            {self.unique_lemma_path: {"$in": self.pattern}},
-            {self.vocabulary_path: {"$in": self.pattern}},
+            has_any_lemma(self.unique_lemma_path, self.pattern),
+            has_any_lemma(self.vocabulary_path, self.pattern),
             count_matches_per_item,
         )
 
     def _line(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
-            {self.unique_lemma_path: {"$all": self.pattern}},
-            {self.vocabulary_path: {"$all": self.pattern}},
+            has_all_lemmas(self.unique_lemma_path, self.pattern),
+            has_all_lemmas(self.vocabulary_path, self.pattern),
             count_matches_per_item,
         )
 
     def _phrase(self, count_matches_per_item=True) -> List[Dict]:
         return [
-            {"$match": {self.unique_lemma_path: {"$all": self.pattern}}},
+            {"$match": has_all_lemmas(self.unique_lemma_path, self.pattern)},
             *self._explode_lines(),
             {"$match": {self.flat_path: {"$not": {"$size": 0}, "$exists": True}}},
             {
@@ -127,7 +127,7 @@ class LemmaMatcher:
                 "$match": {
                     "$expr": {
                         "$and": [
-                            {"$in": [lemma, {"$arrayElemAt": ["$ngram", i]}]}
+                            lemma_in_array(lemma, {"$arrayElemAt": ["$ngram", i]})
                             for i, lemma in enumerate(self.pattern)
                         ]
                     }

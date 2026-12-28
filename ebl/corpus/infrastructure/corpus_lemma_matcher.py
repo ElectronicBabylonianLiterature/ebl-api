@@ -1,12 +1,17 @@
 from typing import List, Dict
+from ebl.common.query.lemma_matching import has_all_lemmas, has_any_lemma, has_lemma
 from ebl.common.query.query_result import LemmaQueryType
-from ebl.common.query.util import drop_duplicates, flatten_field
+from ebl.common.query.util import flatten_field
 from ebl.corpus.infrastructure.corpus_phrase_matcher import phrase_matches_variant
+from ebl.corpus.infrastructure.queries import (
+    MANUSCRIPT_LINE_LEMMA_PATH,
+    RECONSTRUCTION_LEMMA_PATH,
+)
 
 
 class CorpusLemmaMatcher:
-    reconstruction_lemma_path = "lines.variants.reconstruction.uniqueLemma"
-    manuscriptlines_lemma_path = "lines.variants.manuscripts.line.content.uniqueLemma"
+    reconstruction_lemma_path = RECONSTRUCTION_LEMMA_PATH
+    manuscriptlines_lemma_path = MANUSCRIPT_LINE_LEMMA_PATH
 
     def __init__(
         self,
@@ -79,14 +84,12 @@ class CorpusLemmaMatcher:
             },
             {
                 "$addFields": {
-                    "fullVocabulary": drop_duplicates(
-                        {
-                            "$concatArrays": [
-                                "$reconstructionVocabulary",
-                                "$manuscriptLineVocabulary",
-                            ]
-                        }
-                    )
+                    "fullVocabulary": {
+                        "$concatArrays": [
+                            "$reconstructionVocabulary",
+                            "$manuscriptLineVocabulary",
+                        ]
+                    }
                 }
             },
         ]
@@ -185,41 +188,43 @@ class CorpusLemmaMatcher:
         lemma_paths = [self.reconstruction_lemma_path, self.manuscriptlines_lemma_path]
 
         if self.query_type == LemmaQueryType.OR:
-            return {"$or": [{path: {"$in": self.pattern}} for path in lemma_paths]}
+            return {"$or": [has_any_lemma(path, self.pattern) for path in lemma_paths]}
 
         return {
             "$and": [
-                {"$or": [{path: lemma} for path in lemma_paths]}
+                {"$or": [has_lemma(path, lemma) for path in lemma_paths]}
                 for lemma in self.pattern
             ]
         }
 
     def _lemma_path_combinations(self) -> List[dict]:
         return [
-            {path: lemma} for lemma in self.pattern for path in self._flat_lemma_paths
+            has_lemma(path, lemma)
+            for lemma in self.pattern
+            for path in self._flat_lemma_paths
         ]
 
     def _and(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
-            {"fullVocabulary": {"$all": self.pattern}},
+            has_all_lemmas("fullVocabulary", self.pattern),
             {"$or": self._lemma_path_combinations()},
             count_matches_per_item,
         )
 
     def _or(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
-            {"$or": [{"fullVocabulary": lemma} for lemma in self.pattern]},
+            has_any_lemma("fullVocabulary", self.pattern),
             {"$or": self._lemma_path_combinations()},
             count_matches_per_item,
         )
 
     def _line(self, count_matches_per_item=True) -> List[Dict]:
         return self._create_match_pipeline(
-            {"fullVocabulary": {"$all": self.pattern}},
+            has_all_lemmas("fullVocabulary", self.pattern),
             {
                 "$or": [
-                    {"flatReconstruction": {"$all": self.pattern}},
-                    {"flatManuscriptLine": {"$all": self.pattern}},
+                    has_all_lemmas("flatReconstruction", self.pattern),
+                    has_all_lemmas("flatManuscriptLine", self.pattern),
                 ]
             },
             count_matches_per_item,

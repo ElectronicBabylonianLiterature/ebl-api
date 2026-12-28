@@ -29,7 +29,13 @@ def create_lemma_search_pipeline(query: str) -> list[dict]:
     forms = {
         "$anyElementTrue": {
             "$map": {
-                "input": {"$ifNull": ["$forms", []]},
+                "input": {
+                    "$filter": {
+                        "input": {"$ifNull": ["$forms", []]},
+                        "as": "candidate",
+                        "cond": {"$ne": ["$$candidate.isGhostWord", True]},
+                    }
+                },
                 "as": "form",
                 "in": _create_substring_expression(query, "$$form.lemma"),
             }
@@ -43,7 +49,12 @@ def create_lemma_search_pipeline(query: str) -> list[dict]:
         ]
     }
     return [
-        {"$match": {"$or": [{"$expr": match} for match in (current, forms, legacy)]}},
+        {
+            "$match": {
+                "isGhostWord": {"$ne": True},
+                "$or": [{"$expr": match} for match in (current, forms, legacy)],
+            }
+        },
         {
             "$addFields": {
                 "lemmaLength": {

@@ -1,5 +1,7 @@
 from typing import List
 
+from pymongo.collation import Collation
+
 from ebl.common.query.aggregation_matchers import match_all, text_id_pairs
 
 from ebl.corpus.domain.chapter import ChapterId
@@ -7,6 +9,12 @@ from ebl.corpus.domain.chapter import ChapterId
 from ebl.transliteration.infrastructure.collections import (
     CHAPTERS_COLLECTION,
     TEXTS_COLLECTION,
+)
+
+RECONSTRUCTION_LEMMA_PATH = "lines.variants.reconstruction.uniqueLemma"
+MANUSCRIPT_LINE_LEMMA_PATH = "lines.variants.manuscripts.line.content.uniqueLemma"
+CORPUS_QUERY_COLLATION = Collation(
+    locale="en", numericOrdering=True, alternate="shifted"
 )
 
 

@@ -1,5 +1,5 @@
 from functools import singledispatchmethod
-from typing import Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence
 
 import attr
 
@@ -10,11 +10,18 @@ from ebl.corpus.domain.manuscript import Manuscript, OldSiglum
 from ebl.errors import DataError, Defect, NotFoundError
 
 
+def _references_of(manuscript: Manuscript) -> Iterable[Reference]:
+    yield from manuscript.references
+    for old_siglum in manuscript.old_sigla:
+        yield old_siglum.reference
+
+
 class ManuscriptReferenceInjector(ChapterVisitor):
     def __init__(self, bibliography: Bibliography):
         self._bibliography: Bibliography = bibliography
         self._chapter: Optional[Chapter] = None
         self._manuscripts: List[Manuscript] = []
+        self._documents: Dict[str, dict] = {}
 
     @property
     def chapter(self) -> Chapter:
@@ -29,6 +36,7 @@ class ManuscriptReferenceInjector(ChapterVisitor):
 
     @visit.register(Chapter)
     def _visit_chapter(self, chapter: Chapter) -> None:
+        self.prefetch(chapter.manuscripts)
         for manuscript in chapter.manuscripts:
             self.visit(manuscript)
 
@@ -38,6 +46,22 @@ class ManuscriptReferenceInjector(ChapterVisitor):
     @visit.register(Manuscript)
     def _visit_manuscript(self, manuscript: Manuscript) -> None:
         self._manuscripts.append(self.inject_manuscript(manuscript))
+
+    def prefetch(self, manuscripts: Iterable[Manuscript]) -> None:
+        ids = [
+            reference.id
+            for manuscript in manuscripts
+            for reference in _references_of(manuscript)
+            if reference.id not in self._documents
+        ]
+        if ids:
+            self._documents.update(self._bibliography.find_documents(ids))
+
+    def inject_manuscripts(
+        self, manuscripts: Sequence[Manuscript]
+    ) -> Sequence[Manuscript]:
+        self.prefetch(manuscripts)
+        return tuple(self.inject_manuscript(manuscript) for manuscript in manuscripts)
 
     def inject_manuscript(self, manuscript: Manuscript) -> Manuscript:
         references = self._inject_references(manuscript.references)
@@ -50,8 +74,9 @@ class ManuscriptReferenceInjector(ChapterVisitor):
         return tuple(self._inject_reference(reference) for reference in references)
 
     def _inject_reference(self, reference: Reference) -> Reference:
-        document = self._bibliography.find(reference.id)
-        return attr.evolve(reference, document=document)
+        if reference.id not in self._documents:
+            self._documents[reference.id] = self._bibliography.find(reference.id)
+        return attr.evolve(reference, document=self._documents[reference.id])
 
     def _inject_old_sigla(self, old_sigla: Sequence[OldSiglum]) -> Sequence[OldSiglum]:
         return tuple(

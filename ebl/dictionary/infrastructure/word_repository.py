@@ -1,10 +1,14 @@
-from typing import Sequence, Optional
+from typing import Any, Sequence, Optional
 from ebl.dictionary.application.word_repository import WordRepository
 from ebl.dictionary.domain.word import WordId
+from ebl.dictionary.domain.word_query import WordQuery
 from ebl.dictionary.infrastructure.akkadian_sort import create_mongo_sort_key
 from ebl.dictionary.infrastructure.mongo_word_writer import MongoWordWriter
 from ebl.dictionary.infrastructure.lemma_search_pipeline import (
     create_lemma_search_pipeline,
+)
+from ebl.dictionary.infrastructure.word_search_repository import (
+    MongoWordSearchRepository,
 )
 from ebl.mongo_collection import MongoCollection
 from ebl.common.query.query_collation import CollatedFieldQuery
@@ -68,6 +72,7 @@ class MongoWordRepository(WordRepository):
     def __init__(self, database):
         self._collection = MongoCollection(database, COLLECTION)
         self._writer = MongoWordWriter(database, COLLECTION)
+        self._search = MongoWordSearchRepository(database, COLLECTION)
 
     def create(self, word):
         return self._collection.insert_one(word)
@@ -154,6 +159,12 @@ class MongoWordRepository(WordRepository):
         )
         return list(cursor)
 
+    def search(self, query: WordQuery) -> dict[str, Any]:
+        return self._search.search(query)
+
+    def nominal_patterns(self) -> dict[str, list[dict]]:
+        return self._search.nominal_patterns()
+
     def query_by_lemma_prefix(self, query: str) -> Sequence:
         cursor = self._collection.aggregate(
             create_lemma_search_pipeline(query),
@@ -163,7 +174,7 @@ class MongoWordRepository(WordRepository):
         return list(cursor)
 
     def list_all_words(self) -> Sequence[str]:
-        return self._collection.get_all_values("_id")
+        return self._collection.get_all_values("_id", {"isGhostWord": {"$ne": True}})
 
     def update(self, word) -> None:
         self._collection.update_one_by_id(word["_id"], {"$set": word})
