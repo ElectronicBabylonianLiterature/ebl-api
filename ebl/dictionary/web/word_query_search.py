@@ -7,6 +7,7 @@ from ebl.dictionary.application.dictionary_service import Dictionary
 from ebl.dictionary.domain.word_query import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
+    AttestedPeriod,
     WordClass,
     WordQuery,
     WordSource,
@@ -14,7 +15,15 @@ from ebl.dictionary.domain.word_query import (
 from ebl.errors import DataError
 
 TEXT_PARAMETERS = ("word", "meaning", "root", "pattern", "ending")
-PARAMETERS = {*TEXT_PARAMETERS, "vowelClass", "pos", "source", "offset", "limit"}
+PARAMETERS = {
+    *TEXT_PARAMETERS,
+    "vowelClass",
+    "pos",
+    "source",
+    "period",
+    "offset",
+    "limit",
+}
 MAX_TEXT_LENGTH = 200
 EnumType = TypeVar("EnumType", bound=Enum)
 
@@ -55,6 +64,7 @@ def parse_word_query(req: falcon.Request) -> WordQuery:
         vowel_classes=_vowel_classes(req),
         word_classes=_values(req, "pos", WordClass, default.word_classes),
         sources=_values(req, "source", WordSource, default.sources),
+        periods=_values(req, "period", AttestedPeriod, default.periods),
         offset=req.get_param_as_int("offset", min_value=0, default=0),
         limit=req.get_param_as_int(
             "limit", min_value=1, max_value=MAX_PAGE_SIZE, default=DEFAULT_PAGE_SIZE

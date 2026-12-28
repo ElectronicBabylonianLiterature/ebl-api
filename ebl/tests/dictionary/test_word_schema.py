@@ -1,5 +1,7 @@
 from typing import Any
 
+import pytest
+
 from ebl.dictionary.application.word_schema import WordSchema
 from ebl.dictionary.domain.word import WordOrigin
 
@@ -117,6 +119,32 @@ FULL_ENTRY = {
         "archibab": [{"lemma": "pašârum", "meaning": "défaire"}],
         "oracc": [{"id": "x0018842", "citationForm": "pašāru", "guideWord": "release"}],
     },
+    "sed": [
+        {
+            "url": "http://sed-online.ru/words/21161",
+            "level": "PS",
+            "form": "*pšr",
+            "reconstructionUrl": "http://sed-online.ru/reconstructions/1569",
+        },
+        {"url": "http://sed-online.ru/words/21165"},
+    ],
+    "attestedIn": {
+        "periods": [
+            {"name": "OB", "sources": ["CDA", "INDEX"]},
+            {"name": "SB", "sources": ["LAD"]},
+        ],
+        "places": [{"name": "Mari", "sources": ["INDEX"]}],
+    },
+    "akkadischeGlossareUndIndices": [
+        {
+            "mainWord": "<i>pišrum</i>",
+            "note": "",
+            "reference": "Durand, MARI 7, 45",
+            "AfO": "AfO 42/43 (1995/1996) 499",
+            "agiID": "12345",
+            "isInIndex": True,
+        }
+    ],
 }
 
 
@@ -189,3 +217,18 @@ def test_reference_group(word):
     assert loaded["references"] == [reference]
     empty = {**reference, "group": ""}
     assert "references" in schema.validate({**word, "references": [empty]})
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("sed", [{"url": "javascript:alert(1)"}]),
+        ("sed", [{"url": "http://sed-online.ru/reconstructions/1"}]),
+        ("sed", [{"url": "http://sed-online.ru/words/1", "level": "XY"}]),
+        ("attestedIn", {"periods": [{"name": "Kassite", "sources": ["CDA"]}]}),
+        ("attestedIn", {"periods": [{"name": "OB", "sources": []}]}),
+        ("attestedIn", {"places": [{"name": "Mari", "sources": ["AHw"]}]}),
+    ],
+)
+def test_invalid_sed_and_attestation(field, value, word):
+    assert field in WordSchema().validate({**word, field: value})

@@ -3,6 +3,7 @@ from typing import Any, Iterable
 from ebl.dictionary.domain.word_query import (
     MAIN_WORD_CLASSES,
     NO_ENDING,
+    AttestedPeriod,
     WordClass,
     WordQuery,
     WordSource,
@@ -26,6 +27,11 @@ MEANING_FIELDS = (
 )
 CDA_ORIGINS = ["CDA", "CDA_ADDENDA"]
 IS_PROPER_NOUN = {"namedEntityTags.0": {"$exists": True}}
+PERIOD_NAMES = "attestedIn.periods.name"
+IS_ONLY_FROM_EBLA = {
+    "attestedIn.periods.0.name": AttestedPeriod.EBLA.value,
+    "attestedIn.periods.1": {"$exists": False},
+}
 SOURCES: dict[WordSource, list[dict]] = {
     WordSource.CDA: [{"origin": {"$in": CDA_ORIGINS}}],
     WordSource.LAD: [{"origin": "LAD"}, {"lad.0": {"$exists": True}}],
@@ -117,12 +123,27 @@ def _match_sources(sources: frozenset[WordSource]) -> list[dict]:
     ]
 
 
+def _match_periods(periods: frozenset[AttestedPeriod]) -> list[dict]:
+    if len(periods | {AttestedPeriod.EBLA}) == len(AttestedPeriod):
+        return []
+    names = sorted(period.value for period in periods - {AttestedPeriod.NOT_STATED})
+    conditions: list[dict[str, Any]] = [
+        IS_ONLY_FROM_EBLA,
+        {PERIOD_NAMES: {"$in": names}},
+    ]
+    if AttestedPeriod.NOT_STATED in periods:
+        conditions.append({PERIOD_NAMES: {"$exists": False}})
+    return [{"$or": conditions}]
+
+
 def create_word_match(query: WordQuery) -> dict:
-    """All words of the query, including proper nouns whether asked for or not."""
+    """All words of the query. Proper nouns and words known only from Ebla are
+    included whether asked for or not, so that they can be counted."""
     conditions = [
         *_match_sources(query.sources),
         *_match_word_classes(query),
         *_match_nominal_pattern(query),
+        *_match_periods(query.periods),
     ]
     if query.word:
         conditions.append(

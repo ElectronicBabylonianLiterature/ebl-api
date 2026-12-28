@@ -24,6 +24,7 @@ COPIED_FIELDS = (
     "pos",
     "namedEntityTags",
     "nominalPattern",
+    "attestedIn",
     "isGhostWord",
 )
 

@@ -23,6 +23,21 @@ class WordClass(Enum):
     PROPER_NOUN = "PROPER_NOUN"
 
 
+class AttestedPeriod(Enum):
+    EBLA = "Ebla"
+    OLD_AKKADIAN = "OAkk"
+    UR_III = "Ur III"
+    OLD_BABYLONIAN = "OB"
+    OLD_ASSYRIAN = "OA"
+    MIDDLE_BABYLONIAN = "MB"
+    MIDDLE_ASSYRIAN = "MA"
+    STANDARD_BABYLONIAN = "SB"
+    NEO_BABYLONIAN = "NB"
+    NEO_ASSYRIAN = "NA"
+    LATE_BABYLONIAN = "LB"
+    NOT_STATED = "-"
+
+
 MAIN_WORD_CLASSES = (
     WordClass.VERB,
     WordClass.NOUN,
@@ -44,12 +59,19 @@ class WordQuery:
     ending: str = ""
     word_classes: frozenset[WordClass] = frozenset(WordClass) - {WordClass.PROPER_NOUN}
     sources: frozenset[WordSource] = frozenset(WordSource)
+    periods: frozenset[AttestedPeriod] = frozenset(AttestedPeriod) - {
+        AttestedPeriod.EBLA
+    }
     offset: int = 0
     limit: int = DEFAULT_PAGE_SIZE
 
     @property
     def includes_proper_nouns(self) -> bool:
         return WordClass.PROPER_NOUN in self.word_classes
+
+    @property
+    def includes_ebla(self) -> bool:
+        return AttestedPeriod.EBLA in self.periods
 
     @property
     def common_word_classes(self) -> frozenset[WordClass]:

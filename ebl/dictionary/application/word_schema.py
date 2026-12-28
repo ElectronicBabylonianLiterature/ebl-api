@@ -1,9 +1,37 @@
 from marshmallow import fields, Schema, pre_dump, post_load
-from marshmallow.validate import Length, OneOf, Range
+from marshmallow.validate import Length, OneOf, Range, Regexp
 
 from ebl.bibliography.domain.reference import ReferenceType
 from ebl.schemas import ValueEnumField
 from ebl.dictionary.domain.word import WordOrigin
+from ebl.dictionary.domain.word_query import AttestedPeriod, WordSource
+
+
+SED_URL = r"^https?://sed-online\.ru/{}/\d+$"
+SED_LEVELS = ("PS", "PWS", "PCS", "PNWS", "PArm", "PC", "Areal")
+PLACES = (
+    "Mari",
+    "Nuzi",
+    "Alalakh",
+    "Ugarit",
+    "Amarna",
+    "Hattusa",
+    "Emar",
+    "Ekalte",
+    "Susa",
+    "Qatna",
+)
+PERIODS = [
+    period.value for period in AttestedPeriod if period != AttestedPeriod.NOT_STATED
+]
+
+
+def attestation_sources():
+    return fields.List(
+        fields.String(validate=OneOf([source.value for source in WordSource])),
+        required=True,
+        validate=Length(1),
+    )
 
 
 def lemma():
@@ -152,6 +180,31 @@ class AkkadischeGlossareUndIndicesSchema(Schema):
     reference = fields.String(required=True)
     AfO = fields.String(required=True)
     agiID = fields.String(required=True)
+    isInIndex = fields.Boolean()
+
+
+class SedEntrySchema(Schema):
+    url = fields.String(required=True, validate=Regexp(SED_URL.format("words")))
+    level = fields.String(validate=OneOf(SED_LEVELS))
+    form = fields.String(validate=Length(1))
+    reconstructionUrl = fields.String(
+        validate=Regexp(SED_URL.format("reconstructions"))
+    )
+
+
+class AttestedPeriodSchema(Schema):
+    name = fields.String(required=True, validate=OneOf(PERIODS))
+    sources = attestation_sources()
+
+
+class AttestedPlaceSchema(Schema):
+    name = fields.String(required=True, validate=OneOf(PLACES))
+    sources = attestation_sources()
+
+
+class AttestedInSchema(Schema):
+    periods = fields.Nested(AttestedPeriodSchema, many=True, load_default=list)
+    places = fields.Nested(AttestedPlaceSchema, many=True, load_default=list)
 
 
 class WordSchema(Schema):
@@ -190,6 +243,8 @@ class WordSchema(Schema):
     nominalPattern = fields.Nested(NominalPatternSchema)
     corpusLinks = fields.Nested(CorpusLinksSchema)
     createdFrom = fields.Nested(WordCreationSchema)
+    sed = fields.Nested(SedEntrySchema, many=True)
+    attestedIn = fields.Nested(AttestedInSchema)
 
     @pre_dump
     def _coerce_origin_for_dump(self, data, **kwargs):

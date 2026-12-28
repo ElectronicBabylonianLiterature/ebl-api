@@ -3,7 +3,7 @@ from typing import Any
 from pymongo.database import Database
 
 from ebl.dictionary.application.word_summary import summarize_word
-from ebl.dictionary.domain.word_query import WordQuery
+from ebl.dictionary.domain.word_query import AttestedPeriod, WordQuery
 from ebl.dictionary.infrastructure.word_match import create_word_match
 from ebl.dictionary.infrastructure.word_order import sort_words
 from ebl.mongo_collection import MongoCollection
@@ -25,6 +25,9 @@ ORDER_FIELDS = {
     },
     "referenceCount": REFERENCE_COUNT,
     "isProperNoun": {"$gt": [{"$size": {"$ifNull": ["$namedEntityTags", []]}}, 0]},
+    "isOnlyFromEbla": {
+        "$eq": ["$attestedIn.periods.name", [AttestedPeriod.EBLA.value]]
+    },
 }
 
 
@@ -35,6 +38,16 @@ def _count_values(field: str) -> list[dict]:
         {"$sort": {"count": -1, "_id": 1}},
         {"$project": {"_id": 0, "value": "$_id", "count": 1}},
     ]
+
+
+def _select(
+    entries: list[dict], flag: str, is_included: bool
+) -> tuple[list[dict], int]:
+    """The entries to show, and how many of them have the flag."""
+    count = sum(entry[flag] for entry in entries)
+    if is_included:
+        return entries, count
+    return [entry for entry in entries if not entry[flag]], count
 
 
 class MongoWordSearchRepository:
@@ -63,15 +76,19 @@ class MongoWordSearchRepository:
                 ]
             )
         )
-        proper_nouns = sum(entry["isProperNoun"] for entry in entries)
-        if not query.includes_proper_nouns:
-            entries = [entry for entry in entries if not entry["isProperNoun"]]
+        entries, proper_nouns = _select(
+            entries, "isProperNoun", query.includes_proper_nouns
+        )
+        entries, only_from_ebla = _select(
+            entries, "isOnlyFromEbla", query.includes_ebla
+        )
         end = query.offset + query.limit
         page = sort_words(entries, query)[query.offset : end]
         return {
             "items": self._summaries([entry["_id"] for entry in page]),
             "total": len(entries),
             "properNouns": proper_nouns,
+            "onlyFromEbla": only_from_ebla,
         }
 
     def nominal_patterns(self) -> dict[str, list[dict]]:

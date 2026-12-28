@@ -118,6 +118,7 @@ def test_short_record(search) -> None:
         ],
         "total": 1,
         "properNouns": 0,
+        "onlyFromEbla": 0,
     }
 
 
@@ -202,6 +203,7 @@ def test_definitions(search) -> None:
         {"lemma": "šarru"},
         {"pos": "X"},
         {"source": "AHw"},
+        {"period": "Kassite"},
         {"word": "a" * 201},
     ],
 )
