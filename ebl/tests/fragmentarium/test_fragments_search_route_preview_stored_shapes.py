@@ -11,7 +11,7 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
     MongoFragmentRepository,
 )
 from ebl.tests.factories.fragment import TransliteratedFragmentFactory
-from ebl.tests.fragmentarium.stored_line_shapes import legacy_shape, sparse_shape
+from ebl.tests.fragmentarium.stored_line_shapes import sparse_shape
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
 MATCHING_LINE_INDEX = 3
@@ -28,12 +28,12 @@ def full_fragment_lines(fragmentarium, sign_repository, signs, database) -> list
     lines = cast(dict, FragmentSchema().dump(fragment))["text"]["lines"]
     database["fragments"].update_one(
         {"_id": "X.1"},
-        {"$set": {"text.lines": sparse_shape(legacy_shape(lines))}},
+        {"$set": {"text.lines": sparse_shape(lines)}},
     )
     return lines
 
 
-def test_preview_of_a_legacy_sparse_fragment_is_the_full_api_shape(
+def test_preview_of_a_sparse_fragment_is_the_full_api_shape(
     client, full_fragment_lines
 ):
     result = client.simulate_get(
@@ -44,7 +44,7 @@ def test_preview_of_a_legacy_sparse_fragment_is_the_full_api_shape(
     expected_line = full_fragment_lines[MATCHING_LINE_INDEX]
 
     assert result.status == falcon.HTTP_OK
-    assert sparse_shape(legacy_shape(expected_line)) != expected_line
+    assert sparse_shape(expected_line) != expected_line
     assert preview_line == {
         **expected_line,
         "index": MATCHING_LINE_INDEX,

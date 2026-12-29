@@ -2,16 +2,10 @@ from typing import cast
 
 import pytest
 
-from ebl.tests.fragmentarium.stored_line_shapes import (
-    legacy_shape,
-    sparse_tokens,
-)
+from ebl.tests.fragmentarium.stored_line_shapes import sparse_tokens
 from ebl.tests.transliteration.storage_test_helpers import has_key, stored_dump
 from ebl.transliteration.application.one_of_line_schema import OneOfLineSchema
-from ebl.transliteration.application.token_schemas_signs import (
-    ReadingSchema,
-    is_legacy_name,
-)
+from ebl.transliteration.application.token_schemas_signs import ReadingSchema
 from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
 from ebl.transliteration.application.token_schemas import OneOfTokenSchema
 from ebl.transliteration.domain.normalized_akkadian import (
@@ -93,37 +87,13 @@ def test_api_dump_is_not_sparse(atf):
     [
         api_dump,
         storage_dump,
-        lambda line: legacy_shape(api_dump(line)),
-        lambda line: legacy_shape(storage_dump(line)),
     ],
-    ids=["full", "sparse", "legacy", "legacy-sparse"],
+    ids=["full", "sparse"],
 )
 def test_every_stored_shape_loads_to_the_same_line(atf, shape):
     line = line_of(atf)
 
     assert OneOfLineSchema().load(shape(line)) == line
-
-
-BREAK = {"type": "BrokenAway", "value": "["}
-UNTYPED_BREAK = {"value": "]", "side": "RIGHT"}
-PART = {"type": "ValueToken", "value": "k"}
-
-
-@pytest.mark.parametrize(
-    "data,expected",
-    [
-        ({"nameParts": [PART, BREAK, PART]}, True),
-        ({"nameParts": [PART, UNTYPED_BREAK, PART]}, True),
-        ({"nameParts": [PART, BREAK, PART], "nameBreaks": [BREAK]}, False),
-        ({"nameParts": [PART]}, False),
-        ({"nameParts": [PART], "nameBreaks": []}, False),
-        ({"nameParts": "ku"}, False),
-        ({}, False),
-        ("ku", False),
-    ],
-)
-def test_is_legacy_name(data, expected):
-    assert is_legacy_name(data) is expected
 
 
 MULTI_PART_READING = Reading.of((ValueToken.of("k"), ValueToken.of("u")))
@@ -144,10 +114,9 @@ def test_storage_dump_omits_empty_name_breaks_of_a_single_part_name():
     assert "erasure" not in stored
 
 
-def test_a_stored_multi_part_name_is_not_read_as_legacy():
+def test_a_stored_multi_part_name_loads_to_the_same_reading():
     stored = stored_dump(ReadingSchema(), MULTI_PART_READING)
 
-    assert is_legacy_name(stored) is False
     assert ReadingSchema().load(stored) == MULTI_PART_READING
 
 

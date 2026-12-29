@@ -84,39 +84,7 @@ def test_a_negative_sub_index_is_unprocessable_on_a_route() -> None:
     assert status == falcon.HTTP_UNPROCESSABLE_ENTITY
 
 
-def test_absent_name_breaks_is_read_as_the_legacy_interleaved_format() -> None:
-    dumped = _dumped_reading()
-    legacy = {key: value for key, value in dumped.items() if key != "nameBreaks"}
-    legacy["nameParts"] = [
-        dumped["nameParts"][0],
-        dumped["nameBreaks"][0],
-        dumped["nameParts"][1],
-    ]
-
-    loaded = cast(Reading, ReadingSchema().load(legacy))
-
-    assert loaded.name_parts == (K, U)
-    assert loaded.name_breaks == (CLOSE,)
-
-
-def test_a_legacy_break_without_a_type_is_read_as_a_break() -> None:
-    dumped = _dumped_reading()
-    legacy = {key: value for key, value in dumped.items() if key != "nameBreaks"}
-    untyped_break = {
-        key: value for key, value in dumped["nameBreaks"][0].items() if key != "type"
-    }
-    legacy["nameParts"] = [
-        dumped["nameParts"][0],
-        untyped_break,
-        dumped["nameParts"][1],
-    ]
-
-    loaded = cast(Reading, ReadingSchema().load(legacy))
-
-    assert loaded == Reading.of_arguments(name_arguments(BROKEN_NAME))
-
-
-def test_unseparable_name_parts_are_rejected() -> None:
+def test_a_string_name_parts_is_rejected() -> None:
     payload = _dumped_reading()
     del payload["nameBreaks"]
     payload["nameParts"] = "ku"
