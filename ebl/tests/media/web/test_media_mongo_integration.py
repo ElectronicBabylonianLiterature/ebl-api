@@ -98,3 +98,5 @@ def test_deferred_preview_uses_authorized_small_thumbnail(
     assert get(client, path.replace("small", "medium")).status_code == 404
     database["mediaTiles"].update_one({"_id": key}, {"$set": {"generation": "another"}})
     assert get(client, path).status_code == 404
+    [updated] = body(get(client, "/fragments/query?number=K.1&limit=1"))["items"]
+    assert updated["mediaSummary"] == {"count": 1, "types": ["PHOTO"]}

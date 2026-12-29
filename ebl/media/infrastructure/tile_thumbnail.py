@@ -36,7 +36,7 @@ def dimensions(doc: dict) -> ThumbnailDimensions | None:
     return None
 
 
-def verified_thumbnail(doc: dict) -> bytes | None:
+def verified_dimensions(doc: dict) -> ThumbnailDimensions | None:
     size = dimensions(doc)
     generation = doc.get("generation")
     if not size or not isinstance(generation, str):
@@ -49,5 +49,9 @@ def verified_thumbnail(doc: dict) -> bytes | None:
         and _digest(doc["_id"], generation, size.width, size.height, image)
         == small.get("digest")
     ):
-        return image
+        return size
     return None
+
+
+def verified_thumbnail(doc: dict) -> bytes | None:
+    return doc["small"]["image"] if verified_dimensions(doc) else None

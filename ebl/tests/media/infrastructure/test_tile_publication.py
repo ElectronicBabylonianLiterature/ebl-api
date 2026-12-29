@@ -168,8 +168,7 @@ def test_thumbnail_repair_is_bound_to_the_verified_generation(
         ):
             cache.collection.update_one({"_id": key}, {"$set": {"small": invalid}})
             assert cache.thumbnail(active.media) is None
-            if not isinstance(invalid, dict):
-                assert cache.thumbnail_sizes([active.media]) == {}
+            assert cache.thumbnail_sizes([active.media]) == {}
             pinned.verify_current()
             assert prepare(media_database, active.media.id).startswith("dry run")
             assert cache.thumbnail(active.media) is None

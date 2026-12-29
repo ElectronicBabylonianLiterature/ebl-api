@@ -35,7 +35,9 @@ class AnnotationTarget:
     revision: str
 
     @classmethod
-    def parse(cls, number: MuseumNumber, identifier: str, revision: str):
+    def parse(
+        cls, number: MuseumNumber, identifier: str, revision: str
+    ) -> "AnnotationTarget":
         try:
             if not isinstance(revision, str) or not revision:
                 raise ValueError()

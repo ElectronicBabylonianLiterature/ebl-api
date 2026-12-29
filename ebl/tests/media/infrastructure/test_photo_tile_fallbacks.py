@@ -52,10 +52,18 @@ def test_unowned_original_cannot_reserve_tiles(
 
 
 @pytest.mark.parametrize(
-    "width", [pytest.param(0), pytest.param(241), pytest.param(True)]
+    "change",
+    [
+        {"small.width": 0},
+        {"small.width": 241},
+        {"small.width": True},
+        {"small.digest": "corrupt"},
+        {"generation": "replaced"},
+        {"generation": None},
+    ],
 )
-def test_invalid_tile_dimensions_leave_the_stored_fallback_visible(
-    media_database: Database, width: int
+def test_invalid_tile_thumbnail_leaves_the_stored_fallback_visible(
+    media_database: Database, change: dict[str, object]
 ) -> None:
     primary = photo(8001).media
     other = photo_media(
@@ -63,6 +71,7 @@ def test_invalid_tile_dimensions_leave_the_stored_fallback_visible(
         associations=(association(sort_order=1, is_primary=False),),
     )
     tiles = MongoMediaTiles(media_database)
+    assert tiles.thumbnail_sizes([other]) == {}
     key = cache_key(primary)
     assert key
     small = small_thumbnail(key, "current", image_bytes("JPEG"))
@@ -73,7 +82,7 @@ def test_invalid_tile_dimensions_leave_the_stored_fallback_visible(
     original = tiles.thumbnail_sizes(items)[str(primary.id)]
     assert original.width == 8 and original.height == 6
     assert tiles.thumbnail(primary) == small["image"]
-    tiles.collection.update_one({"_id": key}, {"$set": {"small.width": width}})
+    tiles.collection.update_one({"_id": key}, {"$set": change})
     sizes = tiles.thumbnail_sizes(items)
     assert sizes == {}
     assert tiles.thumbnail(primary) is None

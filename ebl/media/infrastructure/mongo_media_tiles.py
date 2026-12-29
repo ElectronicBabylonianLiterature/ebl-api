@@ -21,10 +21,14 @@ from ebl.media.domain import (
 )
 from ebl.media.infrastructure.media_binary_validation import MAX_RASTER_PIXELS
 from ebl.media.infrastructure.mongo_media_reader import MongoMediaReader
-from ebl.media.infrastructure.tile_thumbnail import dimensions, verified_thumbnail
+from ebl.media.infrastructure.tile_thumbnail import (
+    verified_dimensions,
+    verified_thumbnail,
+)
 from ebl.media.infrastructure.tile_integrity import MongoPinnedTiles, verified_info
 
 COLLECTION = "mediaTiles"
+THUMBNAIL_PROJECTION = {"small": 1, "generation": 1}
 LOGGER = logging.getLogger(__name__)
 
 
@@ -90,11 +94,10 @@ class MongoMediaTiles(TileReader):
             "info": {"$exists": True},
             "small.image": {"$type": "binData"},
         }
-        projection = {"small.width": 1, "small.height": 1}
         sizes = {}
         try:
-            for doc in self.collection.find(query, projection):
-                if size := dimensions(doc):
+            for doc in self.collection.find(query, THUMBNAIL_PROJECTION):
+                if size := verified_dimensions(doc):
                     sizes[keys[doc["_id"]]] = size
         except PyMongoError:
             LOGGER.warning("Tile thumbnail listing unavailable", exc_info=True)
@@ -106,7 +109,7 @@ class MongoMediaTiles(TileReader):
             return None
         try:
             doc = self.collection.find_one(
-                {"_id": key, "info": {"$exists": True}}, {"small": 1, "generation": 1}
+                {"_id": key, "info": {"$exists": True}}, THUMBNAIL_PROJECTION
             )
             return verified_thumbnail(doc) if doc else None
         except PyMongoError:
