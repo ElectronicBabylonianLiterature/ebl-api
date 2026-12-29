@@ -5,13 +5,21 @@ import os
 from pathlib import Path
 import random
 from statistics import median
-from time import perf_counter
 
+from falcon import testing
 from pymongo.database import Database
+import pytest
 
 from ebl.common.domain.scopes import Scope
 from ebl.errors import NotFoundError
 from ebl.tests.transliteration.lexicon_cases import EXPECTED, TEMPLATES
+from ebl.tests.transliteration.lexicon_requests import (
+    Endpoint,
+    Engine,
+    Reference,
+    Request,
+    Timings,
+)
 from ebl.fragmentarium.infrastructure.canonical_signs import (
     CODES,
     INDEX,
@@ -160,33 +168,12 @@ def _signs(database: Database) -> TrialLexicon:
     return TrialLexicon(database)
 
 
-def _measure_request(api, path, query, engine, monkeypatch):
-    factory, literal = engine
-    with monkeypatch.context() as patch:
-        patch.setattr(tq, "_literal", literal)
-        patch.setattr(Factory, "create", factory.create)
-        start = perf_counter()
-        response = api.simulate_get(
-            path, params={"transliteration": query, "limit": "10"}
-        )
-        duration = (perf_counter() - start) * 1000
-    return response, duration
-
-
-def _check_result(response, case, total_key, route, reference):
-    query, path, _ = case
-    assert response.status_code == 200, case
-    body = response.json
-    assert body["isMatchCountTotalExact"]
-    assert (body[total_key], body["matchCountTotal"]) == EXPECTED[query][route], case
-    if route == 0:
-        assert all(
-            (int(item["museumNumber"]["number"]) - 1) % 19 for item in body["items"]
-        )
-    assert reference.setdefault((query, path), body) == body, case
-
-
-def test_lexicon_api(database, client, guest_client, monkeypatch):
+def test_lexicon_api(
+    database: Database,
+    client: testing.TestClient,
+    guest_client: testing.TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     rounds = int(os.environ.get("LEXICON_ROUNDS", "5"))
     assert rounds >= 0
     repo = MongoSignRepository(database)
@@ -196,43 +183,39 @@ def test_lexicon_api(database, client, guest_client, monkeypatch):
     _seed(database, repo)
     print(f"{len(lexicon.compiled)} precompiled readings")
     endpoints = [
-        (guest_client, "/fragments/query", "totalDocuments"),
-        (client, "/corpus/query", "totalChapters"),
+        Endpoint(guest_client, "/fragments/query", "totalDocuments", 0),
+        Endpoint(client, "/corpus/query", "totalChapters", 1),
     ]
     engines = {
-        "positional": (Factory(repo), parse_literal),
-        "production": (Factory(repo, use_lexicon=True), parse_literal),
-        "lookup": (Factory(lexicon), parse_literal),
-        "compiled": (Factory(lexicon), lexicon.compile_literal),
+        "positional": Engine(Factory(repo), parse_literal),
+        "production": Engine(Factory(repo, use_lexicon=True), parse_literal),
+        "lookup": Engine(Factory(lexicon), parse_literal),
+        "compiled": Engine(Factory(lexicon), lexicon.compile_literal),
     }
     rng = random.Random(416)
-    reference = {}
-    timings = defaultdict(list)
+    reference: Reference = {}
+    timings: Timings = defaultdict(list)
     for iteration in range(rounds + 1):
         order = [
-            (query, route) for query in EXPECTED for route in range(len(endpoints))
+            Request(query, endpoint) for query in EXPECTED for endpoint in endpoints
         ]
         rng.shuffle(order)
-        for query, route in order:
-            api, path, total_key = endpoints[route]
-            family = "wildcard" if query in ("*", "?") else "other"
+        for request in order:
+            family = "wildcard" if request.query in ("*", "?") else "other"
             versions = list(engines)
             if iteration:
                 rng.shuffle(versions)
             for version in versions:
-                response, duration = _measure_request(
-                    api, path, query, engines[version], monkeypatch
-                )
-                _check_result(
-                    response, (query, path, version), total_key, route, reference
-                )
+                sample = request.measure(engines[version], monkeypatch)
+                request.check(sample.response, version, reference)
                 if iteration:
-                    timings[path, version, family].append(duration)
+                    key = (request.endpoint.path, version, family)
+                    timings[key].append(sample.duration)
         print(f"Finished round {iteration} (round 0 is warm-up)")
     _report_timings(timings)
 
 
-def _report_timings(timings):
+def _report_timings(timings: Timings) -> None:
     for (path, version, family), samples in sorted(timings.items()):
         p95 = sorted(samples)[ceil(len(samples) * 0.95) - 1]
         print(

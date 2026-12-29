@@ -1,3 +1,4 @@
+from abc import abstractmethod
 from typing import (
     Callable,
     MutableSequence,
@@ -78,9 +79,13 @@ def skip_erasures(func: VisitorMethod) -> VisitorMethod:
 
 
 class SignLookup(Protocol):
-    def search(self, reading: str, sub_index: Optional[int]) -> Optional[Sign]: ...
+    @abstractmethod
+    def search(self, reading: str, sub_index: Optional[int]) -> Optional[Sign]:
+        raise NotImplementedError
 
-    def find(self, name: SignName) -> Sign: ...
+    @abstractmethod
+    def find(self, name: SignName) -> Sign:
+        raise NotImplementedError
 
 
 @attr.s(auto_attribs=True)
