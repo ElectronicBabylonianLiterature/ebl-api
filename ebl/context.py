@@ -91,4 +91,4 @@ class Context:
         return TransliterationUpdateFactory(self.sign_repository)
 
     def get_transliteration_query_factory(self):
-        return TransliterationQueryFactory(self.sign_repository)
+        return TransliterationQueryFactory(self.sign_repository, use_lexicon=True)

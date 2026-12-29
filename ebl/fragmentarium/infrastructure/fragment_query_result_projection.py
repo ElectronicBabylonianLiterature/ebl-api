@@ -23,14 +23,17 @@ def _skip_result(query: Dict) -> List[Dict]:
     return [{"$skip": query["offset"]}] if query.get("offset") else []
 
 
-def items_pipeline(query: Dict) -> List[Dict]:
+def items_pipeline(query: Dict, *, verify_page: bool = False) -> List[Dict]:
     if "limit" in query:
         return [
             *_skip_result(query),
             *_limit_result(query),
             {
                 "$project": {
-                    "_id": original_identity_value("$_id"),
+                    "_id": original_identity_value(
+                        "$_id.key" if verify_page else "$_id"
+                    ),
+                    **({"sourceRevision": "$_id.revision"} if verify_page else {}),
                     "matchCount": True,
                     "matchingLines": True,
                     "museumNumber": True,

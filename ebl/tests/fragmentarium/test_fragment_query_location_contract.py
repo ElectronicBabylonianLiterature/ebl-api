@@ -178,19 +178,15 @@ def test_malformed_marker_does_not_fail_other_search_results(
         item["museumNumber"]["number"]: item["matchingLinePreview"]
         for item in payload["items"]
     }
-    if marker is None:
-        # Mongo's type projection omits the null row; its shifted matching index
-        # is skipped, leaving the valid preview before the damaged marker.
-        assert [line["index"] for line in previews["1"]["lines"]] == [1]
-        assert previews["1"]["lines"][0]["location"]["surface"] == "o"
-    else:
-        for line in previews["1"]["lines"]:
-            assert line["location"] == {
-                "surface": None,
-                "column": None,
-                "object": None,
-                "sealNumber": None,
-            }
+    assert previews["1"]["totalMatchingLines"] == 2
+    assert [line["index"] for line in previews["1"]["lines"]] == [1, 3]
+    for line in previews["1"]["lines"]:
+        assert line["location"] == {
+            "surface": None,
+            "column": None,
+            "object": None,
+            "sealNumber": None,
+        }
     assert [line["location"]["surface"] for line in previews["2"]["lines"]] == [
         "o",
         "r",

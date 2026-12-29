@@ -1,7 +1,5 @@
-from itertools import groupby
 from typing import List, Optional, Sequence, Tuple
 import attr
-import pydash
 from ebl.fragmentarium.domain.museum import Museum
 from ebl.bibliography.domain.reference import Reference
 from ebl.common.domain.accession import Accession
@@ -208,13 +206,13 @@ class Fragment(FragmentExternalNumbers):
         return attr.evolve(self, text=text)
 
     def get_matching_lines(self, query: TransliterationQuery) -> Text:
-        line_numbers = query.match(self.signs)
-
-        match = [
-            self.text.text_lines[slice(numbers[0], numbers[1] + 1)]
-            for numbers, _ in groupby(line_numbers)
-        ]
-        return Text(lines=tuple(pydash.flatten(match)))
+        lines = self.text.text_lines
+        matches = query.match(self.signs, line_count=len(lines))
+        return Text(
+            lines=tuple(
+                line for start, end in matches for line in lines[start : end + 1]
+            )
+        )
 
     def set_named_entities(
         self,

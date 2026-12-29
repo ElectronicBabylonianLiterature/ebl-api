@@ -21,6 +21,7 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository import (
     MongoFragmentRepository,
 )
 from ebl.io.fragments.canonical_index import set_guard
+from ebl.transliteration.domain.transliteration_query import LinePattern, Step
 from ebl.transliteration.application.sign_repository import SignRepository
 from ebl.transliteration.application.transliteration_query_factory import (
     TransliterationQueryFactory,
@@ -29,9 +30,7 @@ from ebl.transliteration.domain.sign import Sign, SignListRecord, SignName, Valu
 
 
 @pytest.fixture
-def compiled_pattern(
-    sign_repository: SignRepository, monkeypatch: pytest.MonkeyPatch
-) -> str:
+def compiled_pattern(sign_repository: SignRepository) -> LinePattern:
     sign_repository.create(
         Sign(
             SignName("MUNSUB"),
@@ -39,8 +38,7 @@ def compiled_pattern(
             values=(Value("munsub", 1),),
         )
     )
-    monkeypatch.setenv("EBL_CANONICAL_SIGN_READS", "ABZ13")
-    return TransliterationQueryFactory(sign_repository).create("MUNSUB").regexp
+    return TransliterationQueryFactory(sign_repository).create("MUNSUB").lines[0]
 
 
 @pytest.mark.parametrize(
@@ -55,7 +53,7 @@ def compiled_pattern(
     ],
 )
 def test_readiness_and_search_require_matching_effective_collation(
-    database: Database, compiled_pattern: str, incompatible_setting: dict
+    database: Database, compiled_pattern: LinePattern, incompatible_setting: dict
 ) -> None:
     collection = database.create_collection("fragments")
     collection.create_index(CODES, name=INDEX, collation=QUERY_COLLATION)
@@ -80,7 +78,7 @@ def test_readiness_and_search_require_matching_effective_collation(
 @pytest.mark.parametrize("failure", [AutoReconnect, ServerSelectionTimeoutError])
 def test_unreachable_metadata_fails_without_starting_search_aggregation(
     fragment_repository: MongoFragmentRepository,
-    compiled_pattern: str,
+    compiled_pattern: LinePattern,
     monkeypatch: pytest.MonkeyPatch,
     operation: str,
     failure: type[ConnectionFailure],
@@ -98,7 +96,7 @@ def test_unreachable_metadata_fails_without_starting_search_aggregation(
 
 
 def test_eligible_fallback_logs_once_per_reason_and_interval(
-    compiled_pattern: str,
+    compiled_pattern: LinePattern,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -109,9 +107,7 @@ def test_eligible_fallback_logs_once_per_reason_and_interval(
     monkeypatch.setattr(canonical_signs, "monotonic", clock)
     monkeypatch.setattr(canonical_signs, "_last_warning", {})
     assert candidate_stages(collection, []) == []
-    assert (
-        candidate_stages(collection, [compiled_pattern.replace("ABZ13", "ABZ14")]) == []
-    )
+    assert candidate_stages(collection, [(Step("any"),)]) == []
     collection.options.assert_not_called()
     assert caplog.messages == []
     for _ in range(2):

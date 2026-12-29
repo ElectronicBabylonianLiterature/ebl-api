@@ -2,14 +2,17 @@ from typing import Sequence
 
 import pytest
 
+from ebl.transliteration.application.sign_repository import SignRepository
 from ebl.transliteration.application.signs_visitor import SignsVisitor
 from ebl.transliteration.domain.atf_parsers.lark_parser import parse_line
+from ebl.transliteration.domain.sign import Sign
 
 
 @pytest.mark.parametrize(
     "text,expected",
     [
         ("|BI×(IS.IS)|", ["|BI×(IS.IS)|"]),
+        ("nu(KU)", ["KU"]),
         ("ku gid₂ nu ši", ["KU", "BU", "ABZ075", "ABZ207a\\u002F207b\\u0020X"]),
         (
             "|(4×ZA)×KUR| |(AŠ&AŠ@180)×U| NU |GA₂#*+BAD!?| |GA₂#*.BAD!?|",
@@ -62,8 +65,11 @@ from ebl.transliteration.domain.atf_parsers.lark_parser import parse_line
     ],
 )
 def test_signs_visitor_string(
-    text: str, expected: Sequence[str], sign_repository, signs
-):
+    text: str,
+    expected: Sequence[str],
+    sign_repository: SignRepository,
+    signs: Sequence[Sign],
+) -> None:
     for sign in signs:
         sign_repository.create(sign)
 
@@ -105,8 +111,11 @@ def test_signs_visitor_string(
     ],
 )
 def test_signs_visitor_unicode(
-    text: str, expected: Sequence[int], sign_repository, signs
-):
+    text: str,
+    expected: Sequence[int],
+    sign_repository: SignRepository,
+    signs: Sequence[Sign],
+) -> None:
     for sign in signs:
         sign_repository.create(sign)
 
@@ -115,7 +124,9 @@ def test_signs_visitor_unicode(
     assert visitor.result_unicode == expected
 
 
-def test_reset_clears_accumulated_signs(sign_repository, signs) -> None:
+def test_reset_clears_accumulated_signs(
+    sign_repository: SignRepository, signs: Sequence[Sign]
+) -> None:
     for sign in signs:
         sign_repository.create(sign)
 
@@ -128,7 +139,9 @@ def test_reset_clears_accumulated_signs(sign_repository, signs) -> None:
     assert visitor.result_string == []
 
 
-def test_reset_lets_a_visitor_be_reused(sign_repository, signs) -> None:
+def test_reset_lets_a_visitor_be_reused(
+    sign_repository: SignRepository, signs: Sequence[Sign]
+) -> None:
     for sign in signs:
         sign_repository.create(sign)
 

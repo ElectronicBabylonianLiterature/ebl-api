@@ -194,7 +194,13 @@ def test_query_fragmentarium_limit_summary_hydrates_only_phase_one_ids(
     )
     _, hydration = aggregate.call_args_list
     assert hydration.args[0][0] == {
-        "$match": {"_id": {"$in": [str(visible_fragment.number)]}}
+        "$match": {
+            "_id": {"$in": [str(visible_fragment.number)]},
+            "$or": [
+                {"authorizedScopes": {"$exists": False}},
+                {"authorizedScopes": {"$size": 0}},
+            ],
+        }
     }
 
 

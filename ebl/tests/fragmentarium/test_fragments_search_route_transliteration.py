@@ -14,7 +14,14 @@ from ebl.tests.fragmentarium.fragment_query_test_helpers import (
 )
 from ebl.transliteration.domain.line_number import LineNumber
 from ebl.transliteration.domain.museum_number import MuseumNumber
-from ebl.transliteration.domain.sign import Sign, SignName, Value
+from ebl.transliteration.domain.sign import Sign, SignListRecord, SignName, Value
+from ebl.transliteration.domain.atf_parsers.lark_parser import parse_atf_lark
+from ebl.io.fragments.canonical_index import set_guard
+from ebl.fragmentarium.infrastructure.canonical_signs import (
+    CODES,
+    INDEX,
+    QUERY_COLLATION,
+)
 from ebl.transliteration.domain.sign_tokens import Reading
 from ebl.transliteration.domain.text import Text
 from ebl.transliteration.domain.text_line import TextLine
@@ -182,3 +189,50 @@ def test_query_fragmentarium_lemmas(
         len(expected_lines),
         total_documents=1,
     )
+
+
+def test_kur_and_variant_sequences_with_and_without_line_index(
+    client, fragmentarium, sign_repository, database
+):
+    for reading, code in (("kur", "366"), ("ma", "13")):
+        sign_repository.create(
+            Sign(
+                SignName(reading.upper()),
+                lists=(SignListRecord("ABZ", code),),
+                values=(Value(reading, 1),),
+            )
+        )
+    fragment = TransliteratedFragmentFactory.build(
+        number=MuseumNumber.of("X.366"),
+        authorized_scopes=(),
+        text=parse_atf_lark("@obverse\n1. kur/ma ma\n2. kur kur ma\n@reverse\n3. ma"),
+        signs="ABZ366/ABZ13 ABZ13\nABZ366 ABZ366 ABZ13\nABZ13",
+    )
+    fragmentarium.create(fragment)
+    cases = {
+        "kur": ([1, 2], 2),
+        "kur ma": ([1, 2], 2),
+        "kur ? ma": ([2], 1),
+        "kur * ma": ([2], 1),
+        "[kur|ma] ma": ([1, 2], 2),
+        "kur\nma": ([1, 2, 2, 4], 2),
+    }
+
+    def check_results():
+        for query, (lines, count) in cases.items():
+            response = client.simulate_get(
+                "/fragments/query", params={"transliteration": query}
+            )
+            assert response.status == falcon.HTTP_OK, (query, response.json)
+            assert response.json == query_result_of(
+                [query_item_of(fragment, matching_lines=lines, match_count=count)],
+                count,
+                total_documents=1,
+            ), query
+
+    check_results()
+    collection = database.fragments
+    collection.create_index(CODES, name=INDEX, collation=QUERY_COLLATION)
+    set_guard(collection, ready=False)
+    set_guard(collection, ready=True)
+    check_results()

@@ -32,9 +32,6 @@ from ebl.corpus.web.texts import (
 )
 from ebl.corpus.web.unplaced_lines import UnplacedLinesResource
 from ebl.corpus.web.word_instances import WordInstancesResource
-from ebl.transliteration.application.transliteration_query_factory import (
-    TransliterationQueryFactory,
-)
 
 
 def create_corpus_routes(api: falcon.App, context: Context):
@@ -56,7 +53,7 @@ def create_corpus_routes(api: falcon.App, context: Context):
     texts = TextsResource(corpus)
     text = TextResource(corpus)
     text_search = TextSearchResource(
-        corpus, TransliterationQueryFactory(context.sign_repository)
+        corpus, context.get_transliteration_query_factory()
     )
     chapters = ChaptersResource(corpus)
     chapters_display = ChaptersDisplayResource(corpus, context.custom_cache)

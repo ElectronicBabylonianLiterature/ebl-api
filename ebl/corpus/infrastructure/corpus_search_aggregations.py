@@ -81,12 +81,13 @@ class CorpusPatternMatcher:
     def _merge_pipelines(
         self, lemma_matcher: CorpusLemmaMatcher, sign_matcher: CorpusSignMatcher
     ) -> List[Dict]:
+        lemmas = lemma_matcher.build_pipeline(count_matches_per_item=False)
+        prefilter = lemmas.pop(0) if "$match" in lemmas[0] else None
         return [
+            *([prefilter] if prefilter else []),
             {
                 "$facet": {
-                    "lemmas": lemma_matcher.build_pipeline(
-                        count_matches_per_item=False
-                    ),
+                    "lemmas": lemmas,
                     "signs": sign_matcher.build_pipeline(count_matches_per_item=False),
                 }
             },
@@ -108,7 +109,6 @@ class CorpusPatternMatcher:
                 }
             },
             *self._drop_merged_duplicates(),
-            {"$sort": {"line": 1}},
             {
                 "$group": {
                     "_id": {

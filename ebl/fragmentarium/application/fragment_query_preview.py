@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Mapping, Sequence, cast
+from typing import Any, Callable, Dict, List, Mapping, Sequence, cast
 
 from marshmallow import EXCLUDE
 
@@ -34,7 +34,11 @@ def matching_text_line_indices(
 
 
 def matching_line_preview_of_data(
-    text: dict, matching_lines: Sequence[int], schema: TextLineSchema | None = None
+    text: dict,
+    matching_lines: Sequence[int],
+    schema: TextLineSchema | None = None,
+    *,
+    prepare: Callable[[int, dict, TextLineSchema | None], dict] = preview_line_of,
 ) -> Dict[str, Any]:
     lines = text.get("lines") or []
     indices = matching_text_line_indices(lines, matching_lines)
@@ -44,7 +48,7 @@ def matching_line_preview_of_data(
     locations = locations_of_data(lines, [index for index, _ in selected])
     return {
         "lines": [
-            {**preview_line_of(index, line, schema), "location": locations[index]}
+            {**prepare(index, line, schema), "location": locations[index]}
             for index, line in selected
         ],
         "totalMatchingLines": len(indices),

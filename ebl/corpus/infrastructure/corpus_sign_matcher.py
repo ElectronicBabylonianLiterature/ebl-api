@@ -1,20 +1,42 @@
 from typing import List, Dict
-from ebl.common.query.util import ngrams, flatten_field
+from ebl.common.query.source_lines import (
+    array_or_empty,
+    complete_starts,
+    is_text_line_type,
+)
+from ebl.common.query.sign_positions import (
+    matching_starts,
+    paired_streams,
+    expanded_rows,
+)
+from ebl.transliteration.domain.transliteration_query import LinePattern
+
+
+def manuscript_streams() -> Dict:
+    return {
+        "$filter": {
+            "input": paired_streams("$manuscripts", "$signs", id_only=True),
+            "as": "pair",
+            "cond": {
+                "$and": [
+                    {"$in": [{"$type": "$$pair.manuscriptId"}, ["int", "long"]]},
+                    {"$eq": [{"$type": "$$pair.signs"}, "string"]},
+                ]
+            },
+        }
+    }
 
 
 class CorpusSignMatcher:
-    def __init__(self, pattern: List[str]):
+    def __init__(self, pattern: List[LinePattern]) -> None:
         self.pattern = pattern
         self._pattern_length = len(self.pattern)
-        self._is_multiline = self._pattern_length > 1
 
     def _merge_manuscripts_and_signs(self) -> List[Dict]:
         return [
             {
                 "$project": {
-                    "manuscriptsWithSigns": {
-                        "$zip": {"inputs": ["$manuscripts.id", "$signs"]}
-                    },
+                    "manuscriptWithSigns": manuscript_streams(),
                     "textId": True,
                     "stage": True,
                     "name": True,
@@ -24,20 +46,22 @@ class CorpusSignMatcher:
             },
             {
                 "$project": {
-                    "manuscriptWithSigns": {
-                        "$map": {
-                            "input": "$manuscriptsWithSigns",
-                            "as": "m",
-                            "in": {
-                                "manuscriptId": {"$first": "$$m"},
-                                "signs": {"$split": [{"$last": "$$m"}, "\n"]},
-                            },
-                        }
-                    },
+                    "manuscriptWithSigns": True,
                     "textId": True,
                     "stage": True,
                     "name": True,
-                    "lines": "$lines.variants.manuscripts",
+                    "lines": {
+                        "$map": {
+                            "input": array_or_empty("$lines"),
+                            "as": "line",
+                            "in": {
+                                "$map": {
+                                    "input": array_or_empty("$$line.variants"),
+                                    "in": array_or_empty("$$this.manuscripts"),
+                                }
+                            },
+                        }
+                    },
                 }
             },
             {
@@ -57,51 +81,6 @@ class CorpusSignMatcher:
             },
         ]
 
-    def _create_sign_line_ngrams(self) -> List[Dict]:
-        return [
-            {
-                "$addFields": {
-                    "ngram": ngrams("$signs", self._pattern_length),
-                }
-            },
-        ]
-
-    def _match_single_line(self) -> List[Dict]:
-        return [
-            {
-                "$unwind": {
-                    "path": "$signs",
-                    "includeArrayIndex": "signLineIndex",
-                }
-            },
-            {"$match": {"signs": {"$regex": self.pattern[0]}}},
-        ]
-
-    def _match_multiline(self) -> List[Dict]:
-        return [
-            *self._create_sign_line_ngrams(),
-            {
-                "$unwind": {
-                    "path": "$ngram",
-                    "includeArrayIndex": "signLineIndex",
-                }
-            },
-            {
-                "$match": {
-                    f"ngram.{i}": {"$regex": line_pattern}
-                    for i, line_pattern in enumerate(self.pattern)
-                }
-            },
-        ]
-
-    def _expand_line_ranges(self) -> Dict:
-        return {
-            "$range": [
-                "$signLineIndex",
-                {"$add": ["$signLineIndex", self._pattern_length]},
-            ]
-        }
-
     def _merge_manuscripts_to_include(self) -> List[Dict]:
         return [
             {
@@ -112,13 +91,7 @@ class CorpusSignMatcher:
                         "name": "$name",
                         "manuscriptId": "$manuscriptId",
                     },
-                    "textLinesToInclude": {
-                        "$push": (
-                            self._expand_line_ranges()
-                            if self._is_multiline
-                            else "$signLineIndex"
-                        )
-                    },
+                    "textLinesToInclude": {"$push": "$signLineIndex"},
                     "lines": {"$first": "$lines"},
                 }
             },
@@ -146,7 +119,13 @@ class CorpusSignMatcher:
                                             "$_id.manuscriptId",
                                         ]
                                     },
-                                    {"$eq": ["$$line.line.type", "TextLine"]},
+                                    {
+                                        "$in": [
+                                            {"$type": "$$line.manuscriptId"},
+                                            ["int", "long"],
+                                        ]
+                                    },
+                                    is_text_line_type("$$line.line.type"),
                                 ]
                             },
                         }
@@ -158,18 +137,15 @@ class CorpusSignMatcher:
         ]
 
     def _filter_line_variants_to_include(self) -> List[Dict]:
+        complete = complete_starts(
+            "$textLinesToInclude", self._pattern_length, "$_maxLength"
+        )
         return [
             {
                 "$project": {
                     "lineVariantsToInclude": {
                         "$map": {
-                            "input": {
-                                "$filter": {
-                                    "input": "$textLinesToInclude",
-                                    "as": "i",
-                                    "cond": {"$lt": ["$$i", "$_maxLength"]},
-                                }
-                            },
+                            "input": expanded_rows(complete, self._pattern_length),
                             "as": "t",
                             "in": [
                                 {"$arrayElemAt": ["$lineIndex", "$$t"]},
@@ -243,26 +219,12 @@ class CorpusSignMatcher:
             },
         ]
 
-    def build_pipeline(self, count_matches_per_item=True) -> List[Dict]:
+    def build_pipeline(self, count_matches_per_item: bool = True) -> List[Dict]:
         return [
             *self._merge_manuscripts_and_signs(),
-            *(
-                self._match_multiline()
-                if self._is_multiline
-                else self._match_single_line()
-            ),
+            {"$set": {"signLineIndex": matching_starts(self.pattern, "$signs")}},
+            {"$unwind": "$signLineIndex"},
             *self._merge_manuscripts_to_include(),
-            *(
-                [
-                    {
-                        "$addFields": {
-                            "textLinesToInclude": flatten_field("$textLinesToInclude")
-                        }
-                    }
-                ]
-                if self._is_multiline
-                else []
-            ),
             *self._flatten_variants(),
             *self._filter_textlines(),
             *self._regroup_chapters(count_matches_per_item),

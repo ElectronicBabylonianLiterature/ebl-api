@@ -20,7 +20,8 @@ def test_combined_search_filters_whole_parents_before_the_facets() -> None:
     assert {
         "$match": {"text.lines.content.uniqueLemma": {"$all": ["a", "b"]}}
     } in before_facet
-    assert {"$match": {"$and": [{"signs": {"$regex": "SIGN"}}]}} in before_facet
+    assert _contains_key(before_facet, "$indexOfBytes")
+    assert not _contains_key(pipeline, "$regex")
 
 
 def _items_facet(pipeline: list[dict]) -> list[dict]:
@@ -50,19 +51,13 @@ def _contains_key(value: object, key: str) -> bool:
 
 
 def test_sign_matcher_prefilters_fragments_before_mapping_lines() -> None:
-    pattern = [r"(?<![^|\s])kur₂(?![^\s\/])"]
-
-    pipeline = SignMatcher(pattern).build_pipeline()
-
-    assert pipeline[0] == {"$match": {"$and": [{"signs": {"$regex": pattern[0]}}]}}
-    assert "$project" in pipeline[1]
-    assert pipeline[1]["$project"] == {
-        "museumNumber": True,
-        "_sortKey": True,
-        "_scriptSortKey": "$script.sortKey",
-        "lineTypes": "$text.lines.type",
-        "signs": True,
-    }
+    pipeline = SignMatcher(["kur₂"]).build_pipeline()
+    assert "$match" in pipeline[0]
+    assert _contains_key(pipeline[0], "$indexOfBytes")
+    assert "starts" in pipeline[1]["$project"]
+    assert not _contains_key(pipeline, "$concatArrays")
+    assert not _contains_key(pipeline, "$unwind")
+    assert not _contains_key(pipeline, "$regex")
 
 
 def test_fragment_query_summary_phase_one_has_no_lookup_or_hydration() -> None:

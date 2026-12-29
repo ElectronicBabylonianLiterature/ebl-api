@@ -27,7 +27,7 @@ def test_create_query(sign_repository, signs):
 
     query = TransliterationQuery(string="ŠU\nBU", visitor=visitor)
     factory_query = factory.create(atf)
-    assert factory_query.regexp == query.regexp
+    assert factory_query.lines == query.lines
 
 
 def test_create_query_invalid(sign_repository):
@@ -45,7 +45,7 @@ def test_concurrent_sign_compilations_do_not_share_results() -> None:
         return Sign(SignName(reading.upper()))
 
     repository.search.side_effect = find_sign
-    expected = [factory.create(reading).regexp for reading in readings]
+    expected = [factory.create(reading).lines for reading in readings]
     overlap = Barrier(2)
 
     def concurrent_lookup(reading: str, sub_index: Optional[int]) -> Sign:
@@ -56,4 +56,4 @@ def test_concurrent_sign_compilations_do_not_share_results() -> None:
     with ThreadPoolExecutor(max_workers=2) as pool:
         compiled = list(pool.map(factory.create, readings))
 
-    assert [query.regexp for query in compiled] == expected
+    assert [query.lines for query in compiled] == expected
