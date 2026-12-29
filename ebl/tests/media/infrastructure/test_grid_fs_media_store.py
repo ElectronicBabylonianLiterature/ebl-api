@@ -42,8 +42,10 @@ def test_original_roundtrip_and_fresh_versions(
         )
     )
     assert handles[0] != handles[1]
+    assert all(map(representation_store.is_owned, handles))
     representation_store.delete_representation(handles[0])
     representation_store.delete_representation(handles[0])
+    assert not representation_store.is_owned(handles[0])
     with pytest.raises(StoredRepresentationMissingError):
         representation_store.open_representation(handles[0])
     opened = representation_store.open_representation(handles[1])
@@ -134,6 +136,7 @@ def test_invalid_registry_is_not_readable(
         )
     )
     media_database.mediaFiles.update_one({"_id": handle.value}, {"$set": change})
+    assert not representation_store.is_owned(handle)
     with pytest.raises(StoredRepresentationMissingError):
         representation_store.open_representation(handle)
 

@@ -14,5 +14,9 @@ class ConflictError(Exception):
     pass
 
 
+class ServiceBusyError(Exception):
+    pass
+
+
 class Defect(Exception):
     pass

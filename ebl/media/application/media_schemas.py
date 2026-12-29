@@ -19,11 +19,24 @@ class OmitEmptyMixin:
         }
 
 
+class TileSetSchema(Schema):
+    revision = fields.String(required=True)
+    width = fields.Integer(required=True)
+    height = fields.Integer(required=True)
+    max_divisor = fields.Integer(required=True, data_key="maxDivisor")
+    tile_size = fields.Integer(required=True, data_key="tileSize")
+
+
 class MediaRepresentationDtoSchema(Schema):
     url = fields.String(required=True)
     mime_type = fields.String(required=True, data_key="mimeType")
     width = fields.Integer(required=True)
     height = fields.Integer(required=True)
+
+
+class OriginalRepresentationDtoSchema(OmitEmptyMixin, MediaRepresentationDtoSchema):
+    revision = fields.String()
+    annotation_ready = fields.Boolean(data_key="annotationReady")
 
 
 class MediaReferenceDtoSchema(OmitEmptyMixin, Schema):
@@ -35,8 +48,9 @@ class MediaReferenceDtoSchema(OmitEmptyMixin, Schema):
 class MediaRepresentationsDtoSchema(OmitEmptyMixin, Schema):
     preserve_empty_collections: FrozenSet[str] = frozenset({"thumbnails"})
 
-    original = fields.Nested(MediaRepresentationDtoSchema, required=True)
+    original = fields.Nested(OriginalRepresentationDtoSchema, required=True)
     display = fields.Nested(MediaRepresentationDtoSchema)
+    tiles = fields.Nested(TileSetSchema)
     thumbnails = fields.Dict(
         keys=fields.String(),
         values=fields.Nested(MediaRepresentationDtoSchema),
@@ -71,6 +85,8 @@ class MediaSummaryDtoSchema(OmitEmptyMixin, Schema):
     count = fields.Integer(required=True)
     types = fields.List(NameEnumField(MediaType), required=True)
     primary = fields.Nested(MediaSummaryPrimaryDtoSchema)
+    thumbnail_media_id = fields.String(data_key="thumbnailMediaId")
+    thumbnail = fields.Nested(MediaRepresentationDtoSchema)
 
 
 class FragmentMediaSummaryDtoSchema(OmitEmptyMixin, Schema):

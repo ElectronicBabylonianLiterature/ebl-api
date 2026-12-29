@@ -14,8 +14,18 @@ from ebl.transliteration.domain.museum_number import MuseumNumber
 
 class MediaService(ABC):
     @abstractmethod
+    def blocked_legacy_photos(self, numbers: Sequence[MuseumNumber]) -> set[str]:
+        raise NotImplementedError
+
+    @abstractmethod
     def list_fragment_media(self, fragment_id: MuseumNumber) -> Sequence[Media]:
         """Fragment's media in canonical order."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def list_stored_fragment_media(
+        self, fragment_id: MuseumNumber
+    ) -> Sequence[StoredMedia]:
         raise NotImplementedError
 
     @abstractmethod

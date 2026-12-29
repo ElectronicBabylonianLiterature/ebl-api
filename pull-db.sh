@@ -32,13 +32,25 @@ then
     echo
 fi
 
-mkdir -p $tempFolder
+mkdir -p "$tempFolder" || exit 1
 
-mongodump -h $sourceHost \
-    -d $sourceDb \
+dump_exclusions=()
+restore_exclusions=('--nsExclude=*.mediaTiles' '--nsExclude=*.photos.*' '--nsExclude=*.thumbnails.*' '--nsExclude=*.folios.*')
+if [[ "${PULL_DB_INCLUDE_MEDIA:-false}" != true ]]; then
+    for collection in media.files media.chunks cropped_sign_images; do
+        dump_exclusions+=("--excludeCollection=$collection")
+        restore_exclusions+=("--nsExclude=*.$collection")
+    done
+fi
+
+mongodump -h "$sourceHost" \
+    "${dump_exclusions[@]}" \
+    -d "$sourceDb" \
     --forceTableScan \
     --excludeCollection=changelog \
+    --excludeCollection=mediaTiles \
     --excludeCollectionsWithPrefix=folios. \
+    --excludeCollectionsWithPrefix=thumbnails. \
     --excludeCollectionsWithPrefix=photos. \
     --excludeCollectionsWithPrefix=fragments_ \
     --excludeCollectionsWithPrefix=texts_ \
@@ -46,7 +58,7 @@ mongodump -h $sourceHost \
     --excludeCollectionsWithPrefix=signs_ \
     -u $sourceUser -p $sourcePassword \
     --ssl --sslAllowInvalidCertificates \
-    -o $tempFolder
+    -o "$tempFolder" || exit 1
 
 
 if [ $targetUser ]
@@ -55,7 +67,7 @@ then
         -u $targetUser -p $targetPassword \
         --authenticationDatabase $sourceDb \
         --drop \
-        $tempFolder
+        "${restore_exclusions[@]}" "$tempFolder"
 else
-    mongorestore -h $targetHost --drop $tempFolder
+    mongorestore -h $targetHost --drop "${restore_exclusions[@]}" "$tempFolder"
 fi

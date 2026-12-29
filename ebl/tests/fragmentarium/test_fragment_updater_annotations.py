@@ -3,7 +3,10 @@ from freezegun import freeze_time
 import pytest
 
 from ebl.errors import NotFoundError
-from ebl.fragmentarium.application.fragment_updater import FragmentUpdater
+from ebl.fragmentarium.application.fragment_updater import (
+    EditionUpdate,
+    FragmentUpdater,
+)
 from ebl.fragmentarium.domain.fragment import Fragment
 from ebl.fragmentarium.domain.token_annotation import (
     LineIndex,
@@ -58,11 +61,11 @@ def test_update_update_lemmatization_not_found(
     [("introduction", "Test introduction"), ("notes", "Test notes")],
 )
 def test_update_edition_metadata_field(
-    field,
-    value,
+    field: str,
+    value: str,
     fragment_updater: FragmentUpdater,
     updater_context: UpdaterContext,
-):
+) -> None:
     fragment: Fragment = FragmentFactory.build()
     number = fragment.number
     updated_fragment = getattr(fragment, f"set_{field}")(value)
@@ -70,9 +73,12 @@ def test_update_edition_metadata_field(
     updater_context.expect_changelog(number, fragment, updated_fragment)
     updater_context.expect_update_fields([field], updated_fragment)
 
-    result = fragment_updater.update_edition(
-        number, updater_context.user, **{field: value}
+    edition = (
+        EditionUpdate(introduction=value)
+        if field == "introduction"
+        else EditionUpdate(notes=value)
     )
+    result = fragment_updater.update_edition(number, updater_context.user, edition)
     assert result == (updated_fragment, False)
 
 

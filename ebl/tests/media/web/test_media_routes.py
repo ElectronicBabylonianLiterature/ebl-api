@@ -81,8 +81,8 @@ def test_unknown_representation_is_not_found(
     assert response.status_code == 404
 
 
-def test_disabled_media_routes_preserve_legacy_photo(
+def test_disabled_media_routes_do_not_reactivate_legacy_photos(
     client: testing.TestClient,
 ) -> None:
     assert get(client, "/media?fragment=K.1").status_code == 404
-    assert get(client, "/fragments/K.1/photo").status_code == 200
+    assert get(client, "/fragments/K.1/photo").status_code == 404

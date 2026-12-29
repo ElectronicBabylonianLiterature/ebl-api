@@ -114,7 +114,7 @@ class ManifestImport:
             ]
             if self.pending_deletion(media_id, source):
                 reasons.append(f"media {media_id} is pending deletion")
-            image = self._inspect(item.file, reasons)
+            image = self._inspect(item, reasons)
             if image is None or reasons:
                 outcome = ItemOutcome(
                     item.file_id, "blocked", str(media_id), "; ".join(reasons)
@@ -136,12 +136,14 @@ class ManifestImport:
         ) or self.repository.find_by_id(media_id_for(system, item.file_id))
 
     def _inspect(
-        self, file: str, reasons: list[str]
+        self, item: ManifestItem, reasons: list[str]
     ) -> Optional[tuple[Path, MediaRepresentation]]:
         try:
-            path = self._image_path(file)
+            path = self._image_path(item.file)
             content = read_bounded(path, self.max_file_size)
-            return path, inspect_original(content, self.max_file_size)
+            return path, inspect_original(
+                content, self.max_file_size, media_type=item.media_type
+            )
         except (ManifestError, OSError) as error:
             reasons.append(str(error))
             return None

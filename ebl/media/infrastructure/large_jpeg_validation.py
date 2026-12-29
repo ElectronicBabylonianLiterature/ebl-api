@@ -20,7 +20,7 @@ def validate_large_jpeg(content: BinaryIO) -> None:
                 "-maxscans",
                 "100",
                 "-scale",
-                "1/8",
+                "1/1",
             ],
             stdin=descriptor,
             stdout=subprocess.DEVNULL,

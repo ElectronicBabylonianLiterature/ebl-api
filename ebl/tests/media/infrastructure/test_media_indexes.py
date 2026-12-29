@@ -25,7 +25,9 @@ def test_preparation_matches_shared_index_definitions(media_database: Database) 
         assert not information.get("hidden", False)
         assert "partialFilterExpression" not in information
         assert information.get("collation", {}).get("locale", "simple") == "simple"
-    assert len(MEDIA_REQUIRED_INDEXES) == 12
+    assert media_database["mediaFiles"].index_information()["media_file_owner"][
+        "key"
+    ] == [("handle.mediaId", 1), ("deleted", 1)]
     assert {item.collection for item in MEDIA_REQUIRED_INDEXES if item.implicit} == {
         "media",
         "mediaSources",

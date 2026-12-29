@@ -46,7 +46,7 @@ def test_query_fragmentarium_number_summary_only(client, fragmentarium):
 
     assert result.status == falcon.HTTP_OK
     assert result.json == query_result_of(
-        [query_summary_of(fragment, has_photo=True)],
+        [query_summary_of(fragment, has_photo=False)],
         0,
         bibliography_documents={},
         total_documents=1,

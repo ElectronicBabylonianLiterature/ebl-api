@@ -4,7 +4,13 @@ from typing import NoReturn
 import falcon
 
 from ebl.dispatcher import DispatchError
-from ebl.errors import ConflictError, DataError, DuplicateError, NotFoundError
+from ebl.errors import (
+    ConflictError,
+    DataError,
+    DuplicateError,
+    NotFoundError,
+    ServiceBusyError,
+)
 from ebl.lemmatization.domain.lemmatization import LemmatizationError
 from ebl.transliteration.domain.alignment import AlignmentError
 
@@ -40,6 +46,12 @@ def conflict_error(
     raise falcon.HTTPConflict(description=str(ex))
 
 
+def service_busy(
+    _req: falcon.Request, _resp: falcon.Response, ex: Exception, _params: dict
+) -> NoReturn:
+    raise falcon.HTTPServiceUnavailable(description=str(ex), retry_after=2)
+
+
 def set_up(api: falcon.App) -> None:
     api.add_error_handler(Exception, unexpected_error)
     api.add_error_handler(AlignmentError, unprocessable_entity)
@@ -48,6 +60,7 @@ def set_up(api: falcon.App) -> None:
     api.add_error_handler(NotFoundError, not_found_error)
     api.add_error_handler(DuplicateError, conflict_error)
     api.add_error_handler(ConflictError, conflict_error)
+    api.add_error_handler(ServiceBusyError, service_busy)
     api.add_error_handler(DataError, unprocessable_entity)
     api.add_error_handler(falcon.HTTPError, http_error)
     api.add_error_handler(falcon.HTTPStatus, http_error)

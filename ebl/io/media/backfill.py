@@ -24,9 +24,10 @@ from ebl.media.infrastructure.mongo_media_repository import MongoMediaRepository
 def parser() -> argparse.ArgumentParser:
     argument_parser = argparse.ArgumentParser(
         description="Plan or apply protected legacy photo imports.",
-        epilog="MongoDB 4.4+ is supported. Before 5.0, resumed scans can traverse the full source index. "
-        "Plans and reports use schema 2. Keep an apply report together with its "
-        "<report>.staging.jsonl companion for recovery; schema 1 plans must be regenerated.",
+        epilog="MongoDB 4.4+ is supported. Before 5.0, resumed scans can traverse "
+        "the full source index. Plans and reports use schema 2. Keep an apply "
+        "report together with its <report>.staging.jsonl companion for recovery. "
+        "Schema 1 plans must be regenerated.",
     )
     commands = argument_parser.add_subparsers(dest="command", required=True)
     for command in ("dry-run", "apply", "prepare-indexes"):
@@ -50,6 +51,12 @@ def parser() -> argparse.ArgumentParser:
             command_parser.add_argument("--limit", type=int)
             command_parser.add_argument(
                 "--confirm-source-writes-paused", action="store_true", required=True
+            )
+        else:
+            command_parser.add_argument(
+                "--owned-only",
+                action="store_true",
+                help="Prepare media indexes without reading or indexing legacy photos.",
             )
     return argument_parser
 
@@ -122,23 +129,25 @@ def execute(arguments: argparse.Namespace) -> dict:
         database = client[arguments.database]
         repository = MongoMediaRepository(database)
         store = GridFsMediaRepresentationStore(database)
+        if arguments.command == "prepare-indexes":
+            repository.assert_writable_topology()
+            if arguments.owned_only:
+                if "fragments" not in database.list_collection_names():
+                    raise ValueError("The explicit database must contain fragments.")
+            else:
+                prepare_legacy_indexes(database)
+            repository.create_indexes()
+            store.create_indexes()
+            return dict(target, indexesPrepared=True)
         migration = LegacyPhotoMigration(
             LegacyPhotoSources(
                 database,
-                spool_directory=arguments.report.parent
-                if hasattr(arguments, "report")
-                else None,
+                spool_directory=arguments.report.parent,
             ),
             repository,
             store,
             policy,
         )
-        if arguments.command == "prepare-indexes":
-            repository.assert_writable_topology()
-            prepare_legacy_indexes(database)
-            repository.create_indexes()
-            store.create_indexes()
-            return dict(target, indexesPrepared=True)
         if arguments.command == "apply":
             repository.assert_writable_topology()
             return apply_plan(

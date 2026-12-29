@@ -9,7 +9,10 @@ from tqdm import tqdm
 from ebl.app import create_context
 from ebl.context import Context
 from ebl.fragmentarium.application.fragment_repository import FragmentRepository
-from ebl.fragmentarium.application.fragment_updater import FragmentUpdater
+from ebl.fragmentarium.application.fragment_updater import (
+    EditionUpdate,
+    FragmentUpdater,
+)
 from ebl.fragmentarium.application.transliteration_update_factory import (
     TransliterationUpdateFactory,
 )
@@ -33,10 +36,12 @@ def update_fragment(
     updater.update_edition(
         fragment.number,
         user,
-        fragment.introduction.text,
-        fragment.notes.text,
-        transliteration,
-        True,
+        EditionUpdate(
+            introduction=fragment.introduction.text,
+            notes=fragment.notes.text,
+            transliteration=transliteration,
+        ),
+        ignore_lowest_join=True,
     )
 
 
@@ -77,10 +82,10 @@ class State:
         self, error: TransliterationError, fragment: Fragment
     ) -> None:
         self.invalid_atf += 1
-        for index, error in enumerate(error.errors):  # noqa: B020
-            atf = fragment.text.lines[error["lineNumber"] - 1].atf
+        for index, detail in enumerate(error.errors):
+            atf = fragment.text.lines[detail["lineNumber"] - 1].atf
             number = fragment.number if index == 0 else len(str(fragment.number)) * " "
-            self.errors.append(f"{number}\t{atf}\t{error}")
+            self.errors.append(f"{number}\t{atf}\t{detail}")
 
     def _add_error(self, error: Exception, fragment: Fragment) -> None:
         self.invalid_atf += 1

@@ -5,6 +5,7 @@ import pytest
 
 from ebl.media.application.media_dtos import FragmentMediaResponseDto
 from ebl.media.application.media_schemas import FragmentMediaResponseDtoSchema
+from ebl.media.application.media_tiles import revision_for
 from ebl.media.domain import Media, MediaRepresentations, MediaType, ThumbnailSize
 from ebl.tests.media.factories import (
     DEFAULT_COPY_MEDIA_ID,
@@ -70,6 +71,8 @@ def test_fragment_media_response_serializes_fragment_context() -> None:
                         "mimeType": "image/jpeg",
                         "width": 4000,
                         "height": 3000,
+                        "revision": revision_for(item),
+                        "annotationReady": False,
                     },
                     "thumbnails": {
                         "small": {

@@ -23,6 +23,12 @@ class MongoMediaReader(MediaReader):
         self._database = database.with_options(read_preference=ReadPreference.PRIMARY)
         self._collection: Collection = self._database[MEDIA_COLLECTION]
 
+    def blocked_legacy_photos(self, numbers: Sequence[MuseumNumber]) -> set[str]:
+        records = self._database["mediaLegacyBlocks"].find(
+            {"_id": {"$in": [str(number) for number in numbers]}}, {"_id": 1}
+        )
+        return {record["_id"] for record in records}
+
     def _find(self, query: dict) -> Optional[StoredMedia]:
         document = self._collection.find_one({**query, "state": "active"})
         return load_stored(document) if document is not None else None
@@ -42,6 +48,19 @@ class MongoMediaReader(MediaReader):
 
     def find_by_fragment(self, fragment_id: MuseumNumber) -> Sequence[Media]:
         return self.find_by_fragments((fragment_id,))[fragment_id]
+
+    def find_stored_by_fragment(
+        self, fragment_id: MuseumNumber
+    ) -> Sequence[StoredMedia]:
+        records = self._collection.find(
+            {"state": "active", "associations.fragmentId": str(fragment_id)}
+        )
+        stored = [load_stored(record) for record in records]
+        by_id = {entry.media.id: entry for entry in stored}
+        ordered = fragment_media_in_order(
+            fragment_id, [entry.media for entry in stored]
+        )
+        return tuple(by_id[item.id] for item in ordered)
 
     def find_by_fragments(
         self, fragment_ids: Sequence[MuseumNumber]

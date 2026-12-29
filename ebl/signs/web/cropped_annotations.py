@@ -2,6 +2,8 @@ import falcon
 from falcon import Request, Response
 
 from ebl.common.domain.period import Period
+from ebl.fragmentarium.web.annotations import private
+from ebl.fragmentarium.application.annotations_repository import SignFilters
 from ebl.fragmentarium.application.cropped_annotations_service import (
     CroppedAnnotationService,
 )
@@ -13,16 +15,22 @@ class CroppedAnnotationsResource:
     def __init__(self, cropped_annotations_service: CroppedAnnotationService):
         self._cropped_annotations_service = cropped_annotations_service
 
-    def on_get(self, req: Request, resp: Response, sign_name: str):
+    def on_get(self, req: Request, resp: Response, sign_name: str) -> None:
         centroids_only = req.get_param_as_bool("centroids_only", default=False)
         include_unclustered = req.get_param_as_bool(
             "include_unclustered", default=False
         )
 
+        private(resp)
         cropped_signs = self._cropped_annotations_service.find_annotations_by_sign(
             sign_name,
-            centroids_only=centroids_only,
-            include_unclustered=include_unclustered,
+            user=req.context["user"],
+            cursor=req.get_param("cursor"),
+            offset=req.get_param_as_int("offset", min_value=0, max_value=2147483647),
+            filters=SignFilters(
+                centroids_only=bool(centroids_only),
+                include_unclustered=bool(include_unclustered),
+            ),
         )
         resp.media = cropped_signs
 
@@ -31,7 +39,9 @@ class ClusterCroppedAnnotationsResource:
     def __init__(self, cropped_annotations_service: CroppedAnnotationService):
         self._cropped_annotations_service = cropped_annotations_service
 
-    def on_get(self, req: Request, resp: Response, sign_name: str, cluster_id: str):
+    def on_get(
+        self, req: Request, resp: Response, sign_name: str, cluster_id: str
+    ) -> None:
         script_filter = req.get_param("script")
 
         if not script_filter:
@@ -43,11 +53,12 @@ class ClusterCroppedAnnotationsResource:
 
         script_filter = ABBREV_TO_NAME.get(script_filter, script_filter)
 
+        private(resp)
         cropped_signs = self._cropped_annotations_service.find_annotations_by_sign(
             sign_name,
-            centroids_only=False,
-            include_unclustered=False,
-            cluster_id=cluster_id,
-            script_filter=script_filter,
+            user=req.context["user"],
+            cursor=req.get_param("cursor"),
+            offset=req.get_param_as_int("offset", min_value=0, max_value=2147483647),
+            filters=SignFilters(cluster_id=cluster_id, script_filter=script_filter),
         )
         resp.media = cropped_signs

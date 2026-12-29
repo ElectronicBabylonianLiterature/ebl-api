@@ -31,5 +31,5 @@ from ebl.transliteration.domain.line_number import LineNumber, LineNumberRange
         ),
     ],
 )
-def test_format_line_label(line_label, expected, annotations_service):
+def test_format_line_label(line_label, expected):
     assert line_label.formatted_label == expected

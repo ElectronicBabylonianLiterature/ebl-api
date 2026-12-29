@@ -3,14 +3,18 @@ import json
 import runpy
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import List
 
 import pytest
 
 from ebl import app
+from ebl.errors import ConflictError
 from ebl.fragmentarium import retrieve_annotations, retrieve_annotations_helpers
+from ebl.fragmentarium.application.annotation_target import AnnotationTarget
 from ebl.fragmentarium.domain.annotation import AnnotationValueType
-from ebl.tests.factories.annotation import AnnotationsFactory
+from ebl.tests.media.factories import DEFAULT_MEDIA_ID
+from ebl.transliteration.domain.museum_number import MuseumNumber
 
 ANNOTATIONS_JSON = Path("ebl/fragmentarium/annotations.json")
 MODULE = "ebl.fragmentarium.retrieve_annotations"
@@ -27,25 +31,24 @@ class _Recorder:
 
 
 @pytest.fixture
-def cli(monkeypatch, tmp_path):
+def cli(monkeypatch, database, annotations_repository):
     recorder = _Recorder()
+    finished = json.loads(ANNOTATIONS_JSON.read_text(encoding="utf-8"))["finished"]
     annotations = [
-        AnnotationsFactory.build(
-            fragment_number=json.loads(ANNOTATIONS_JSON.read_text(encoding="utf-8"))[
-                "finished"
-            ][0]
-        ),
-        AnnotationsFactory.build(fragment_number="NOT.IN.THE.LIST"),
+        AnnotationTarget.parse(MuseumNumber.of(number), DEFAULT_MEDIA_ID, "rev")
+        for number in (finished[0], "TEST.2")
     ]
-
-    class _Context:
-        annotations_repository = type(
-            "Repo", (), {"retrieve_all_non_empty": staticmethod(lambda: annotations)}
-        )()
-        photo_repository = object()
-
-    monkeypatch.setattr(app, "create_context", lambda: _Context())
-    monkeypatch.setattr(retrieve_annotations, "create_context", lambda: _Context())
+    database["annotations"].insert_many(
+        [
+            {**target.key, "revision": target.revision, "annotations": [{}]}
+            for target in annotations
+        ]
+    )
+    context = SimpleNamespace(
+        annotations_repository=annotations_repository, media=object()
+    )
+    monkeypatch.setattr(app, "create_context", lambda: context)
+    monkeypatch.setattr(retrieve_annotations, "create_context", lambda: context)
     for module in (retrieve_annotations, retrieve_annotations_helpers):
         monkeypatch.setattr(
             module, "create_annotations", recorder.create_annotations, raising=False
@@ -80,6 +83,43 @@ def test_an_unknown_filter_is_rejected(cli) -> None:
         retrieve_annotations.main(["-oa", "/out/a", "-oi", "/out/i", "-f", "bogus"])
 
 
+@pytest.mark.parametrize("name", ["finished", "selected", "unfinished"])
+def test_filter_precedes_historical_binding_checks(
+    cli, database, tmp_path, monkeypatch, name
+) -> None:
+    recorder, annotations = cli
+    monkeypatch.chdir(tmp_path)
+    ANNOTATIONS_JSON.parent.mkdir(parents=True)
+    first = str(annotations[0].number)
+    config = {"finished": [first], "selected": [first]}
+    ANNOTATIONS_JSON.write_text(json.dumps(config), encoding="utf-8")
+    expected, unresolved = annotations[::-1] if name == "unfinished" else annotations
+    database["annotations"].update_one(unresolved.key, {"$unset": {"mediaId": ""}})
+    retrieve_annotations.main(["-f", name])
+    assert recorder.collections == [[expected]]
+    with pytest.raises(ConflictError):
+        retrieve_annotations.main([])
+    database["annotations"].update_one(expected.key, {"$unset": {"revision": ""}})
+    with pytest.raises(ConflictError):
+        retrieve_annotations.main(["-f", name])
+    assert recorder.collections == [[expected]]
+
+
+def test_empty_or_missing_selection_never_exports_all(cli, tmp_path, monkeypatch):
+    recorder, _ = cli
+    monkeypatch.chdir(tmp_path)
+    ANNOTATIONS_JSON.parent.mkdir(parents=True)
+    ANNOTATIONS_JSON.write_text("{}", encoding="utf-8")
+    with pytest.raises(argparse.ArgumentError, match="selected"):
+        retrieve_annotations.main(["-f", "selected"])
+    for selected in ([], ["ABSENT.1"]):
+        ANNOTATIONS_JSON.write_text(
+            json.dumps({"selected": selected}), encoding="utf-8"
+        )
+        retrieve_annotations.main(["-f", "selected"])
+    assert recorder.collections == [[], []]
+
+
 def test_classification_filters_more_annotation_types(cli) -> None:
     recorder, _ = cli
 
@@ -94,7 +134,7 @@ def test_classification_filters_more_annotation_types(cli) -> None:
     assert set(detection) < set(classification)
 
 
-def test_the_mongo_fallback_needs_a_connection_string(monkeypatch, cli) -> None:
+def test_no_mongo_fallback_when_configuration_is_missing(monkeypatch, cli) -> None:
     monkeypatch.delenv("MONGODB_URI", raising=False)
     monkeypatch.setattr(
         retrieve_annotations,
@@ -102,7 +142,7 @@ def test_the_mongo_fallback_needs_a_connection_string(monkeypatch, cli) -> None:
         lambda: (_ for _ in ()).throw(KeyError("EBL_AI_API")),
     )
 
-    with pytest.raises(RuntimeError, match="Missing required environment variable"):
+    with pytest.raises(KeyError, match="EBL_AI_API"):
         retrieve_annotations.main(["-oa", "/out/a", "-oi", "/out/i"])
 
 

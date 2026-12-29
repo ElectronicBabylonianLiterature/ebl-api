@@ -6,8 +6,6 @@ from pymongo.database import Database
 
 from ebl.corpus.application.corpus import Corpus, CorpusDependencies
 from ebl.corpus.infrastructure.mongo_text_repository import MongoTextRepository
-from ebl.ebl_ai_client import EblAiClient
-from ebl.fragmentarium.application.annotations_service import AnnotationsService
 from ebl.fragmentarium.application.fragment_finder import FragmentFinder
 from ebl.fragmentarium.application.fragment_matcher import FragmentMatcher
 from ebl.fragmentarium.application.fragment_updater import FragmentUpdater
@@ -102,23 +100,4 @@ def fragment_updater(
         bibliography,
         photo_repository,
         parallel_line_injector,
-    )
-
-
-@pytest.fixture
-def annotations_service(
-    annotations_repository,
-    photo_repository,
-    changelog,
-    fragment_repository,
-    cropped_sign_images_repository,
-):
-    return AnnotationsService(
-        EblAiClient(""),
-        annotations_repository,
-        photo_repository,
-        changelog,
-        fragment_repository,
-        photo_repository,
-        cropped_sign_images_repository,
     )

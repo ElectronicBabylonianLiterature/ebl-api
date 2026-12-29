@@ -13,6 +13,7 @@ from ebl.media.domain.validation import (
 )
 
 SHA256 = "sha256"
+MAX_RASTER_PIXELS = 40_000_000
 
 
 def _lower(value: str) -> str:

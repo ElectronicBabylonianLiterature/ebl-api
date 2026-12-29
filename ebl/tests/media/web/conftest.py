@@ -126,7 +126,10 @@ def create_media(
         display = (
             media_store.write_display(
                 DisplayRepresentationWriteRequest(
-                    media.id, BytesIO(b"preview"), preview
+                    media.id,
+                    BytesIO(b"preview"),
+                    preview,
+                    source_checksum=representation.checksum,
                 )
             )
             if previews

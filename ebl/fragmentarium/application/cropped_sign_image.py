@@ -26,10 +26,12 @@ class CroppedSignImageSchema(Schema):
     fragment_number = fields.Str(required=True)
 
     @post_load
-    def make_cropped_sign_image(self, data, **kwargs):
+    def make_cropped_sign_image(
+        self, data: dict[str, str], **kwargs: object
+    ) -> CroppedSignImage:
         return CroppedSignImage(
             image_id=data["image_id"],
-            image=data["image"],
+            image=Base64(data["image"]),
             fragment_number=MuseumNumber.of(data["fragment_number"]),
         )
 
@@ -45,5 +47,5 @@ class CroppedSignSchema(Schema):
     label = fields.String(required=True)
 
     @post_load
-    def load(self, data, **kwargs):
-        return CroppedSign(data["imageId"], data["label"])
+    def make_cropped_sign(self, data: dict[str, str], **kwargs: object) -> CroppedSign:
+        return CroppedSign(data["image_id"], data["label"])

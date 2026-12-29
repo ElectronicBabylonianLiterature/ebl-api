@@ -1,6 +1,6 @@
 import base64
 import io
-from PIL import Image
+from PIL import Image, ImageOps
 from enum import Enum
 from typing import Sequence, Optional
 from uuid import uuid4
@@ -8,6 +8,7 @@ from uuid import uuid4
 import attr
 
 from ebl.fragmentarium.application.cropped_sign_image import CroppedSign, Base64
+from ebl.fragmentarium.domain.annotation_geometry import Size, edges
 from ebl.fragmentarium.domain.fragment import Script
 from ebl.transliteration.domain.museum_number import MuseumNumber
 
@@ -63,6 +64,10 @@ class Annotation:
     pca_clustering: Optional[PcaClustering] = None
 
     def crop_image(self, image: Image.Image) -> Base64:
+        with ImageOps.exif_transpose(image) as upright:
+            return self._thumbnail(upright)
+
+    def _thumbnail(self, image: Image.Image) -> Base64:
         bounding_box = BoundingBox.from_annotations(
             image.size[0], image.size[1], [self]
         )[0]
@@ -98,33 +103,20 @@ class BoundingBox:
 
     @classmethod
     def from_relative_coordinates(
-        cls,
-        relative_x,
-        relative_y,
-        relative_width,
-        relative_height,
-        image_width,
-        image_height,
+        cls, geometry: Geometry, image_size: Size
     ) -> "BoundingBox":
-        absolute_x = int(round(relative_x / 100 * image_width))
-        absolute_y = int(round(relative_y / 100 * image_height))
-        absolute_width = int(round(relative_width / 100 * image_width))
-        absolute_height = int(round(relative_height / 100 * image_height))
-        return cls(absolute_x, absolute_y, absolute_width, absolute_height)
+        left, top, right, bottom = edges(
+            image_size, (geometry.x, geometry.y, geometry.width, geometry.height)
+        )
+        return cls(left, top, right - left, bottom - top)
 
     @staticmethod
     def from_annotations(
         image_width: int, image_height: int, annotations: Sequence[Annotation]
     ) -> Sequence["BoundingBox"]:
+        image_size = (image_width, image_height)
         return tuple(
-            BoundingBox.from_relative_coordinates(
-                annotation.geometry.x,
-                annotation.geometry.y,
-                annotation.geometry.width,
-                annotation.geometry.height,
-                image_width,
-                image_height,
-            )
+            BoundingBox.from_relative_coordinates(annotation.geometry, image_size)
             for annotation in annotations
         )
 
@@ -155,7 +147,7 @@ class Annotations:
                 bbox.top_left_x / image_width * 100,
                 bbox.top_left_y / image_height * 100,
                 bbox.width / image_width * 100,
-                bbox.height / image_width * 100,
+                bbox.height / image_height * 100,
             )
             annotations.append(Annotation.from_prediction(geometry))
         return cls(fragment_number, tuple(annotations))

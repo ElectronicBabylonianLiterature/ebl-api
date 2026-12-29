@@ -13,6 +13,7 @@ services:
       - SENTRY_DSN
       - SENTRY_ENVIRONMENT
       - EBL_AI_API
+      - MEDIA_API_ENABLED
     volumes:
       - ./ebl:/usr/src/ebl/ebl
     restart: on-failure

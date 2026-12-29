@@ -5,6 +5,9 @@ from ebl.fragmentarium.infrastructure.fragment_preview_projection import (
     preview_lines_projection,
 )
 from ebl.transliteration.application.line_schemas import TextLineSchema
+from ebl.media.application.media_access import legacy_photos_enabled
+from ebl.fragmentarium.domain.fragment import Fragment
+from ebl.fragmentarium.infrastructure.queries import aggregate_path_of_the_pioneers
 from ebl.fragmentarium.application.fragment_query_preview import (
     matching_line_preview_of_data,
 )
@@ -16,6 +19,7 @@ from ebl.fragmentarium.infrastructure.mongo_fragment_repository_base import (
     MongoFragmentRepositoryBase,
 )
 from ebl.common.query.query_result import QueryResult
+from ebl.common.domain.scopes import Scope
 from ebl.common.query.query_schemas import QueryResultSchema
 from ebl.transliteration.application.museum_number_schema import (
     MuseumNumberSchema,
@@ -63,6 +67,39 @@ def load_query_result(cursor: Iterator) -> QueryResult:
 
 
 class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
+    def query_path_of_the_pioneers(
+        self, user_scopes: Sequence[Scope] = ()
+    ) -> list[Fragment]:
+        pipeline = aggregate_path_of_the_pioneers(user_scopes)
+        if not legacy_photos_enabled():
+            eligibility, *_ = pipeline
+            pipeline = [
+                eligibility,
+                {
+                    "$lookup": {
+                        "from": "media",
+                        "localField": "_id",
+                        "foreignField": "associations.fragmentId",
+                        "as": "photos",
+                    }
+                },
+                {
+                    "$match": {
+                        "photos": {
+                            "$elemMatch": {
+                                "state": "active",
+                                "type": "PHOTO",
+                                "authorizedScopes.0": {"$exists": False},
+                            }
+                        }
+                    }
+                },
+                {"$project": {"photos": 0}},
+                {"$sample": {"size": 1}},
+            ]
+        cursor = self._fragments.aggregate([*pipeline, {"$project": {"joins": False}}])
+        return self._map_fragments(cursor)
+
     def _find_fragment_query_summary_data(
         self, items: Sequence[dict]
     ) -> Dict[Any, dict]:
@@ -85,6 +122,8 @@ class MongoFragmentRepositoryGetSummary(MongoFragmentRepositoryBase):
     def _find_fragment_query_photo_filenames(
         self, items: Sequence[dict]
     ) -> Sequence[str]:
+        if not legacy_photos_enabled():
+            return ()
         filenames = [
             fragment_photo_filename(item["museumNumber"])
             for item in items

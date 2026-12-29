@@ -176,7 +176,7 @@ jobs:
 
       - name: Install Pillow build dependencies
         if: ${{ startsWith(matrix.python-version, 'pypy') }}
-        run: sudo apt-get install -y libjpeg-dev zlib1g-dev libwebp-dev
+        run: sudo apt-get install -y libjpeg-dev zlib1g-dev libwebp-dev liblcms2-dev
 
       - name: Identify PyPy package cache
         id: pypy_cache
@@ -190,7 +190,7 @@ jobs:
             printf '%s\n' "$ID" "$VERSION_ID"
             python -c 'import sys, sysconfig; print(sys.version); print(sysconfig.get_config_var("SOABI"))'
             dpkg-query -W -f='${binary:Package}=${Version}\n' \
-              libc6 libssl-dev libproj-dev libjpeg-turbo8-dev zlib1g-dev libwebp-dev
+              libc6 libssl-dev libproj-dev libjpeg-turbo8-dev zlib1g-dev libwebp-dev liblcms2-dev
             cc --version
             "$HOME/.cargo/bin/rustc" -vV
           } > "$fingerprint_file"

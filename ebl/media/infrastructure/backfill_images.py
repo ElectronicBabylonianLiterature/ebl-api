@@ -12,6 +12,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pymongo.database import Database
 
 from ebl.media.application.backfill_plan import BackfillPolicy, SourceRejected
+from ebl.media.application.photo_color import display_pixels
 from ebl.media.domain import MediaChecksum, MediaRepresentation
 from ebl.media.infrastructure.backfill_jpeg import inspect_jpeg
 from ebl.media.infrastructure.backfill_jpeg_segments import exif_evidence
@@ -114,7 +115,7 @@ def preview_bytes(content: BinaryIO, size: int) -> bytes:
         with Image.open(content) as source:
             with ImageOps.exif_transpose(source) as oriented:
                 oriented.thumbnail((size, size))
-                with oriented.convert("RGB") as image:
+                with display_pixels(oriented).convert("RGB") as image:
                     output = io.BytesIO()
                     image.save(output, format="JPEG", quality=85, optimize=True)
                     return output.getvalue()

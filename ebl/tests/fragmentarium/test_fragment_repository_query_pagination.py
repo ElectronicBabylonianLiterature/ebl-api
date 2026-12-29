@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from typing import cast
 from unittest.mock import patch
 
+import pytest
 from pymongo.database import Database
 
 from ebl.common.domain.period import Period
@@ -218,6 +219,7 @@ def test_query_fragmentarium_number_limit_summary_parser_version_fallback(
     assert dumped["items"][0]["matchingLinePreview"]["parserVersion"] is not None
 
 
+@pytest.mark.usefixtures("legacy_photo_routes")
 def test_query_fragmentarium_number_limit_summary_uses_bulk_photo_lookup(
     database: Database[dict[str, object]],
     fragment_repository: MongoFragmentRepository,

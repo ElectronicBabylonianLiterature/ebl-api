@@ -12,10 +12,13 @@ def create_media_runtime(database: Database) -> MediaRuntime:
         GridFsMediaRepresentationStore,
     )
     from ebl.media.infrastructure.mongo_media_repository import MongoMediaRepository
+    from ebl.media.infrastructure.mongo_media_tiles import MongoMediaTiles
 
     repository = MongoMediaRepository(database)
     store = GridFsMediaRepresentationStore(database)
-    return MediaRuntime(DefaultMediaService(repository, store), store)
+    return MediaRuntime(
+        DefaultMediaService(repository, store), store, MongoMediaTiles(database)
+    )
 
 
 def create_media_routes(
@@ -29,3 +32,4 @@ def create_media_routes(
         resource,
         suffix="thumbnail",
     )
+    api.add_route("/media/{media_id}/tiles/{divisor}/{x}/{y}", resource, suffix="tile")

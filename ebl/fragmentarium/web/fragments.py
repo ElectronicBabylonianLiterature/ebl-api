@@ -23,6 +23,7 @@ from ebl.common.query.parameter_parser import (
 from ebl.common.query.query_schemas import QueryResultSchema
 from ebl.errors import DataError, NotFoundError
 from ebl.files.application.file_repository import FileRepository
+from ebl.fragmentarium.application.annotation_validation import revision_of
 from ebl.fragmentarium.application.fragment_finder import FragmentFinder
 from ebl.fragmentarium.application.fragment_repository import FragmentRepository
 from ebl.fragmentarium.application.fragment_query_bibliography import (
@@ -66,7 +67,7 @@ class FragmentsRetrieveAllResource:
     def __init__(
         self,
         repository: FragmentRepository,
-        photos_repository: FileRepository,
+        photos_repository: Optional[FileRepository],
         realia_repository: RealiaRepository,
         media: Optional[FragmentMediaEnricher] = None,
     ):
@@ -90,34 +91,38 @@ class FragmentsRetrieveAllResource:
 
     def on_get(self, req: Request, resp: Response):
         total_count = self._repo.count_transliterated_fragments(only_authorized=True)
-        skip = self._parse_skip(
-            req.params.get("skip", 0),
-            total_count,
-        )
+        skip = self._parse_skip(req.params.get("skip", 0), total_count)
         fragments = self._repo.retrieve_transliterated_fragments(skip)
         info_by_realia_id = resolve_realia_info_map(fragments, self._realia_repository)
-        fragments_ = []
-        # to improve performance we don't serialize the complete Fragment in fragment_repository
-        # because we would have to deserialize it again here to return it to client
+        documents = []
         for fragment in fragments:
             fragment["atf"] = cast(Text, TextSchema().load(fragment["text"])).atf
             dict.pop(fragment, "text")
             number = MuseumNumberSchema().load(fragment["museumNumber"])
-            fragment["hasPhoto"] = self._photos.query_if_file_exists(f"{number}.jpg")
+            fragment["hasPhoto"] = bool(
+                self._photos and self._photos.query_if_file_exists(f"{number}.jpg")
+            )
             fragment["realiaInfo"] = RealiaInfoSchema(many=True).dump(
                 document_realia_info(fragment, info_by_realia_id)
             )
-            fragments_.append(fragment)
+            documents.append(fragment)
         resp.media = {
             "totalCount": total_count,
             "fragments": self._media.enrich_rows(
-                fragments_, cast(User, req.context["user"])
+                documents, cast(User, req.context["user"])
             ),
         }
 
 
 class FragmentsResource:
-    def __init__(self, finder: FragmentFinder, dto_factory: FragmentDtoFactory):
+    def __init__(
+        self,
+        finder: FragmentFinder,
+        dto_factory: FragmentDtoFactory,
+        *,
+        include_text_revision: bool = False,
+    ):
+        self._include_text_revision = include_text_revision
         self._finder = finder
         self._dto_factory = dto_factory
 
@@ -127,16 +132,18 @@ class FragmentsResource:
         exclude_lines = cast(bool, req.get_param_as_bool("excludeLines", default=False))
         try:
             fragment, has_photo = self._finder.find(
-                parse_museum_number(number), lines=lines, exclude_lines=exclude_lines
+                parse_museum_number(number), lines, exclude_lines
             )
         except NotFoundError:
             fragment, has_photo = self._finder.find(
-                parse_excavation_number(number),
-                lines=lines,
-                exclude_lines=exclude_lines,
+                parse_excavation_number(number), lines, exclude_lines
             )
         user: User = req.context["user"]
+        if not user.can_read_fragment(fragment.authorized_scopes or ()):
+            raise falcon.HTTPForbidden()
         resp.media = self._dto_factory.create(fragment, user, has_photo)
+        if self._include_text_revision:
+            resp.media["textRevision"] = revision_of(fragment.text)
 
 
 class FragmentsQueryResource:

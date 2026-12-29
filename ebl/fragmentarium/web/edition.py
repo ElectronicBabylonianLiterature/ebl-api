@@ -5,7 +5,10 @@ from falcon.media.validators.jsonschema import validate
 from marshmallow import ValidationError
 
 from ebl.errors import DataError
-from ebl.fragmentarium.application.fragment_updater import FragmentUpdater
+from ebl.fragmentarium.application.fragment_updater import (
+    EditionUpdate,
+    FragmentUpdater,
+)
 from ebl.fragmentarium.application.transliteration_update_factory import (
     TransliterationUpdateFactory,
 )
@@ -62,9 +65,13 @@ class EditionResource:
             updated_fragment, has_photo = self._updater.update_edition(
                 parse_museum_number(number),
                 user,
-                req.media.get("introduction"),
-                req.media.get("notes"),
-                self._create_transliteration(req.media.get("transliteration")),
+                EditionUpdate(
+                    introduction=req.media.get("introduction"),
+                    notes=req.media.get("notes"),
+                    transliteration=self._create_transliteration(
+                        req.media.get("transliteration")
+                    ),
+                ),
             )
             resp.media = self._dto_factory.create(updated_fragment, user, has_photo)
 

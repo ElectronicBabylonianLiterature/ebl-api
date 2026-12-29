@@ -5,6 +5,7 @@ from typing import BinaryIO
 from PIL import Image, ImageOps
 
 from ebl.media.application.backfill_plan import SourceRejected
+from ebl.media.application.photo_color import display_pixels
 from ebl.media.domain import MediaRepresentation
 from ebl.media.infrastructure.backfill_jpeg import (
     JpegInspection,
@@ -44,7 +45,10 @@ def scaled_jpeg_display(
                     return None
                 with ImageOps.exif_transpose(source) as oriented:
                     oriented.thumbnail((size, size))
-                    with oriented.convert("RGB") as image, io.BytesIO() as output:
+                    with (
+                        display_pixels(oriented).convert("RGB") as image,
+                        io.BytesIO() as output,
+                    ):
                         image.save(output, format="JPEG", quality=85, optimize=True)
                         return output.getvalue()
     except Image.DecompressionBombError:

@@ -5,7 +5,8 @@ from typing import BinaryIO, Optional
 
 from PIL import Image
 
-from ebl.media.domain import MediaChecksum, MediaRepresentation
+from ebl.media.application.photo_frame import photo_orientation, validate_photo_frame
+from ebl.media.domain import MediaChecksum, MediaRepresentation, MediaType
 from ebl.media.infrastructure.backfill_images import checksum
 from ebl.media.infrastructure.manifest_parsing import ManifestError
 from ebl.media.infrastructure.media_binary_validation import (
@@ -62,7 +63,7 @@ def _check_webp_geometry(content: bytes) -> None:
         raise ManifestError("image exceeds the pixel limit")
 
 
-def _first_frame(content: bytes) -> tuple[str, int, int]:
+def _first_frame(content: bytes, media_type: MediaType) -> tuple[str, int, int]:
     _check_webp_geometry(content)
     try:
         with warnings.catch_warnings():
@@ -73,14 +74,22 @@ def _first_frame(content: bytes) -> tuple[str, int, int]:
                     raise ManifestError(f"unsupported image type {mime_type!r}")
                 if image.width * image.height > MAX_PIXELS:
                     raise ManifestError("image exceeds the pixel limit")
+                if media_type is MediaType.PHOTO:
+                    validate_photo_frame(image)
                 image.load()
+                if media_type is MediaType.PHOTO:
+                    photo_orientation(image)
                 return mime_type, image.width, image.height
-    except IMAGE_ERRORS as error:
+    except ManifestError:
+        raise
+    except (ValueError, *IMAGE_ERRORS) as error:
         raise ManifestError(f"unreadable image: {error}") from error
 
 
-def inspect_original(content: bytes, max_file_size: int) -> MediaRepresentation:
-    mime_type, width, height = _first_frame(content)
+def inspect_original(
+    content: bytes, max_file_size: int, *, media_type: MediaType = MediaType.COPY
+) -> MediaRepresentation:
+    mime_type, width, height = _first_frame(content, media_type)
     representation = MediaRepresentation(
         mime_type,
         width,

@@ -64,3 +64,8 @@ class TestVerifyPillowCodecs(unittest.TestCase):
                 SystemExit, "Pillow must thumbnail JPEG to 8x6"
             ):
                 guard.verify_pillow_codecs()
+
+    def test_missing_color_management(self) -> None:
+        with patch.object(guard.features, "check", side_effect=[True, False]):
+            with self.assertRaisesRegex(SystemExit, "ICC color management"):
+                guard.verify_pillow_codecs()

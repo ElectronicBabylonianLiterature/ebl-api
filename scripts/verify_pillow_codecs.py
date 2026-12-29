@@ -15,6 +15,8 @@ def verify_pillow_codecs() -> None:
         raise SystemExit("Pillow must provide PNG support")
     if not features.check("webp"):
         raise SystemExit("Pillow must provide WebP support")
+    if not features.check("littlecms2"):
+        raise SystemExit("Pillow must provide ICC color management")
     for image_format in ("JPEG", "PNG", "WEBP"):
         with BytesIO() as content:
             with Image.new("RGB", (16, 12)) as original:
