@@ -27,10 +27,11 @@ class RealiaSearchPattern:
         field_query = CollatedFieldQuery(
             query.translate(WITHOUT_OPTIONAL_SIGNS).strip(), COLLATED_FIELD, DATA_TYPE
         )
+        characters = field_query.string if field_query.string.strip() else ""
         character_pattern = _collated if field_query.use_collations else re.escape
         return cls(
             OPTIONAL_SIGNS_PATTERN.join(
-                character_pattern(character) for character in field_query.string
+                character_pattern(character) for character in characters
             ),
             "i" if field_query.use_collations else "",
         )

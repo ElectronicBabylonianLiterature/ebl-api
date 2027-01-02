@@ -1,6 +1,16 @@
 import attr
 import re
-from typing import Dict, List, Optional, Pattern, Sequence, Tuple, TypeVar, cast
+from typing import (
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Pattern,
+    Sequence,
+    Tuple,
+    TypeVar,
+    cast,
+)
 
 from pymongo.database import Database
 
@@ -17,6 +27,10 @@ from ebl.realia.domain.realia_entry import (
     RealiaEntry,
     ReallexikonEntry,
 )
+from ebl.realia.domain.realia_search_page import (
+    RealiaEntrySummary,
+    RealiaSearchPage,
+)
 from ebl.realia.domain.reserved_identifiers import (
     RESERVED_REALIA_ID_PREFIXES,
     RESERVED_REALIA_IDS,
@@ -29,6 +43,17 @@ from ebl.realia.infrastructure.realia_search_ranking import RealiaRelevanceRanke
 from ebl.realia.infrastructure.realia_stub_filter import non_redirect_stub_expression
 
 REALIA_COLLECTION = "realia"
+SUMMARY_PROJECTION: Mapping[str, bool] = {
+    "realiaId": True,
+    "relatedTerms": True,
+    "type": True,
+    "wikidataId": True,
+    "referenceType": True,
+    "references": True,
+    "afoRegister.afoVolume": True,
+    "reallexikon.reference": True,
+    "eblRealia.reference": True,
+}
 
 SectionEntry = TypeVar("SectionEntry", ReallexikonEntry, EblRealiaEntry)
 
@@ -74,16 +99,35 @@ class MongoRealiaRepository(RealiaRepository):
         return entries[0]
 
     def search(self, query: str) -> Sequence[RealiaEntry]:
-        pattern = RealiaSearchPattern.from_query(query)
-        if not pattern.regex:
-            return []
-        documents = sorted(
-            self._realia_collection.find_many(self._build_search_query(pattern)),
-            key=RealiaRelevanceRanker(query).key,
-        )
+        documents = self._find_ranked(query)
         entries = cast(List[RealiaEntry], RealiaEntrySchema(many=True).load(documents))
         self._inject_bibliography(entries)
         return entries
+
+    def search_page(self, query: str, limit: int, offset: int = 0) -> RealiaSearchPage:
+        documents = self._find_ranked(query, SUMMARY_PROJECTION)
+        page = slice(offset, offset + limit)
+        entries = cast(
+            List[RealiaEntry],
+            RealiaEntrySchema(many=True).load(documents[page]),
+        )
+        return RealiaSearchPage(
+            len(documents), tuple(map(RealiaEntrySummary.from_entry, entries))
+        )
+
+    def _find_ranked(
+        self, query: str, projection: Optional[Mapping[str, bool]] = None
+    ) -> List[dict]:
+        pattern = RealiaSearchPattern.from_query(query)
+        if not pattern.regex:
+            return []
+        documents = list(
+            self._realia_collection.find_many(
+                self._build_search_query(pattern), projection=projection
+            )
+        )
+        documents.sort(key=RealiaRelevanceRanker(query).key)
+        return documents
 
     def list_non_redirect_ids(self) -> Sequence[str]:
         documents = self._realia_collection.find_many(self._build_listable_query())

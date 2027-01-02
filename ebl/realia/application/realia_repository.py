@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from typing import Sequence
 
 from ebl.realia.domain.realia_entry import RealiaEntry
+from ebl.realia.domain.realia_search_page import RealiaSearchPage
 
 
 class RealiaRepository(ABC):
@@ -23,6 +24,10 @@ class RealiaRepository(ABC):
 
     @abstractmethod
     def search(self, query: str) -> Sequence[RealiaEntry]:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def search_page(self, query: str, limit: int, offset: int = 0) -> RealiaSearchPage:
         raise NotImplementedError()
 
     @abstractmethod

@@ -8,6 +8,8 @@ from falcon_caching import Cache
 from ebl.cache.application.cache import DEFAULT_TIMEOUT, cache_control
 from ebl.realia.application.realia_repository import RealiaRepository
 from ebl.realia.infrastructure.realia_schemas import RealiaEntrySchema
+from ebl.realia.infrastructure.realia_summary_schema import RealiaSearchPageSchema
+from ebl.realia.web.realia_search_parameters import is_paged, parse_paging
 
 
 class RealiaResource:
@@ -50,8 +52,12 @@ class RealiaSearchResource:
 
     def on_get(self, req: Request, resp: Response) -> None:
         query = req.get_param("query", default="") or ""
-        entries = self._realia_repository.search(query)
-        resp.media = RealiaEntrySchema(many=True).dump(entries)
+        if is_paged(req):
+            page = self._realia_repository.search_page(query, **parse_paging(req))
+            resp.media = RealiaSearchPageSchema().dump(page)
+        else:
+            entries = self._realia_repository.search(query)
+            resp.media = RealiaEntrySchema(many=True).dump(entries)
 
 
 @attr.s(frozen=True, auto_attribs=True)
