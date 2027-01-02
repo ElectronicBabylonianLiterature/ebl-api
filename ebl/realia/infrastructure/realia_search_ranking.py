@@ -1,7 +1,10 @@
 import re
 from typing import Mapping, Optional, Sequence, Tuple, cast
 
-from ebl.common.query.query_collation import CollatedFieldQuery
+from ebl.realia.infrastructure.realia_search_pattern import (
+    OPTIONAL_SIGNS_PATTERN,
+    RealiaSearchPattern,
+)
 
 EXACT_RANK = 0
 PREFIX_RANK = 1
@@ -20,8 +23,9 @@ RICHNESS_LIST_FIELDS = (
 
 class _FieldMatcher:
     def __init__(self, pattern: str) -> None:
-        self._exact = re.compile(f"^(?:{pattern})$", re.IGNORECASE)
-        self._prefix = re.compile(f"^(?:{pattern})", re.IGNORECASE)
+        prefix = f"^{OPTIONAL_SIGNS_PATTERN}{pattern}"
+        self._exact = re.compile(f"{prefix}{OPTIONAL_SIGNS_PATTERN}$", re.IGNORECASE)
+        self._prefix = re.compile(prefix, re.IGNORECASE)
         self._substring = re.compile(pattern, re.IGNORECASE)
 
     def rank(self, text: str) -> Optional[int]:
@@ -36,12 +40,7 @@ class _FieldMatcher:
 
 class RealiaRelevanceRanker:
     def __init__(self, query: str) -> None:
-        self._id_matcher = _FieldMatcher(
-            CollatedFieldQuery(query, "_id", "realia").value
-        )
-        self._term_matcher = _FieldMatcher(
-            CollatedFieldQuery(query, "relatedTerms", "realia").value
-        )
+        self._matcher = _FieldMatcher(RealiaSearchPattern.from_query(query).regex)
 
     def key(self, document: Mapping[str, object]) -> Tuple[int, int, str, str]:
         identifier = cast(str, document["_id"])
@@ -63,7 +62,7 @@ class RealiaRelevanceRanker:
         return total
 
     def _rank(self, identifier: str, document: Mapping[str, object]) -> int:
-        id_rank = self._id_matcher.rank(identifier)
+        id_rank = self._matcher.rank(identifier)
         if id_rank is not None:
             return id_rank
         raw_related_terms = document.get("relatedTerms", [])
@@ -74,7 +73,7 @@ class RealiaRelevanceRanker:
         )
         term_ranks = [
             rank
-            for rank in (self._term_matcher.rank(term) for term in related_terms)
+            for rank in (self._matcher.rank(term) for term in related_terms)
             if rank is not None
         ]
         return TERM_RANK_OFFSET + min(term_ranks) if term_ranks else NO_MATCH_RANK
