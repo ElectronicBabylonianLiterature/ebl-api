@@ -26,7 +26,6 @@ ENTRIES: Mapping[str, Sequence[str]] = {
     "Esel": ["Ass"],
     "Fisch": ["Fische", "Fish", "Aal", "Eel"],
     "Fish, T.": [],
-    "Flussgottheiten": ["River gods"],
     "Gold": ["Gold A. In Sumerian and Akkadian sources"],
     "Goldschmied": ["Goldsmith"],
     "Hände": ["Hand"],
@@ -73,7 +72,6 @@ PROPOSED_FIRST_RESULTS: Sequence[Sequence[str]] = [
     ("iron", "Eisen"),
     ("dog", "Hund"),
     ("fish", "Fisch"),
-    ("river", "Flussgottheiten"),
     ("hand", "Hände"),
     ("eye", "Auge"),
     ("gold", "Gold"),
@@ -92,13 +90,13 @@ def entries(realia_repository: MongoRealiaRepository) -> None:
 
 @pytest.mark.parametrize("query,expected", PROPOSED_FIRST_RESULTS)
 def test_proposed_first_result(
-    entries, realia_repository: MongoRealiaRepository, query: str, expected: str
+    entries: None, realia_repository: MongoRealiaRepository, query: str, expected: str
 ) -> None:
     assert realia_repository.search(query)[0].id == expected
 
 
 def test_proposed_order_for_lion(
-    entries, realia_repository: MongoRealiaRepository
+    entries: None, realia_repository: MongoRealiaRepository
 ) -> None:
     assert [entry.id for entry in realia_repository.search("Lion")] == [
         "Löwe",

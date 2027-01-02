@@ -2,6 +2,7 @@ from typing import Dict
 
 import pytest
 
+from ebl.realia.infrastructure.realia_search_pattern import OPTIONAL_SIGNS
 from ebl.realia.infrastructure.realia_search_ranking import (
     NO_MATCH_RANK,
     RealiaRelevanceRanker,
@@ -80,11 +81,18 @@ def test_start_of_word_beats_inside_of_word(name: str) -> None:
     assert start < word_start < inside
 
 
-def test_half_ring_within_word_starts_no_word() -> None:
+@pytest.mark.parametrize("sign", list(OPTIONAL_SIGNS))
+def test_optional_sign_within_word_starts_no_word(sign: str) -> None:
     ranker = RealiaRelevanceRanker("Marduk")
-    assert (
-        ranker.key(_document("Iluʾmarduk"))[0] == ranker.key(_document("Ilumarduk"))[0]
-    )
+    with_sign = ranker.key(_document(f"Ilu{sign}marduk"))[0]
+    assert with_sign == ranker.key(_document("Ilumarduk"))[0]
+
+
+def test_query_in_double_quotes_is_ranked_by_the_letters_as_typed() -> None:
+    ranker = RealiaRelevanceRanker('"lion"')
+    other_case_first = _document("Lion, talion")
+    as_typed = _document("Sea lion")
+    assert ranker.key(as_typed)[0] < ranker.key(other_case_first)[0]
 
 
 def test_related_term_tiers() -> None:

@@ -2,6 +2,7 @@ import re
 from typing import Mapping, Sequence, Tuple, cast
 
 from ebl.realia.infrastructure.realia_search_pattern import (
+    OPTIONAL_SIGNS,
     OPTIONAL_SIGNS_PATTERN,
     RealiaSearchPattern,
 )
@@ -25,15 +26,16 @@ def _match_kind_patterns(pattern: str) -> Sequence[str]:
     signs = OPTIONAL_SIGNS_PATTERN
     whole = rf"^{signs}{pattern}{signs}$"
     start = rf"^{signs}{pattern}"
-    start_of_word = rf"(?<!\w){signs}{pattern}"
+    start_of_word = rf"(?<![\w{OPTIONAL_SIGNS}]){signs}{pattern}"
     return whole, start, start_of_word, pattern
 
 
 class _FieldMatcher:
-    def __init__(self, pattern: str) -> None:
+    def __init__(self, pattern: RealiaSearchPattern) -> None:
+        flags = re.IGNORECASE if "i" in pattern.options else 0
         self._kinds = [
-            re.compile(kind_pattern, re.IGNORECASE)
-            for kind_pattern in _match_kind_patterns(pattern)
+            re.compile(kind_pattern, flags)
+            for kind_pattern in _match_kind_patterns(pattern.regex)
         ]
 
     def rank(self, text: str, place: int) -> int:
@@ -45,7 +47,7 @@ class _FieldMatcher:
 
 class RealiaRelevanceRanker:
     def __init__(self, query: str) -> None:
-        self._matcher = _FieldMatcher(RealiaSearchPattern.from_query(query).regex)
+        self._matcher = _FieldMatcher(RealiaSearchPattern.from_query(query))
 
     def key(self, document: Mapping[str, object]) -> Tuple[int, int, str, str]:
         identifier = cast(str, document["_id"])
