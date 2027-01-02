@@ -1,6 +1,16 @@
 import attr
 import re
-from typing import Dict, List, Optional, Pattern, Sequence, Tuple, TypeVar, cast
+from typing import (
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Pattern,
+    Sequence,
+    Tuple,
+    TypeVar,
+    cast,
+)
 
 from pymongo.database import Database
 
@@ -9,10 +19,6 @@ from ebl.bibliography.application.reference_documents import (
 )
 from ebl.bibliography.infrastructure.bibliography import MongoBibliographyRepository
 from ebl.bibliography.domain.reference import BibliographyId, Reference
-from ebl.common.query.query_collation import (
-    CollatedFieldQuery,
-    strip_realia_query_chars,
-)
 from ebl.errors import NotFoundError
 from ebl.mongo_collection import MongoCollection
 from ebl.realia.application.realia_repository import RealiaRepository
@@ -21,6 +27,10 @@ from ebl.realia.domain.realia_entry import (
     RealiaEntry,
     ReallexikonEntry,
 )
+from ebl.realia.domain.realia_search_page import (
+    RealiaEntrySummary,
+    RealiaSearchPage,
+)
 from ebl.realia.domain.reserved_identifiers import (
     RESERVED_REALIA_ID_PREFIXES,
     RESERVED_REALIA_IDS,
@@ -28,10 +38,22 @@ from ebl.realia.domain.reserved_identifiers import (
 from ebl.realia.infrastructure.realia_id_sorting import sort_realia_ids
 from ebl.realia.infrastructure.realia_loadability import is_loadable
 from ebl.realia.infrastructure.realia_schemas import RealiaEntrySchema
+from ebl.realia.infrastructure.realia_search_pattern import RealiaSearchPattern
 from ebl.realia.infrastructure.realia_search_ranking import RealiaRelevanceRanker
 from ebl.realia.infrastructure.realia_stub_filter import non_redirect_stub_expression
 
 REALIA_COLLECTION = "realia"
+SUMMARY_PROJECTION: Mapping[str, bool] = {
+    "realiaId": True,
+    "relatedTerms": True,
+    "type": True,
+    "wikidataId": True,
+    "referenceType": True,
+    "references": True,
+    "afoRegister.afoVolume": True,
+    "reallexikon.reference": True,
+    "eblRealia.reference": True,
+}
 
 SectionEntry = TypeVar("SectionEntry", ReallexikonEntry, EblRealiaEntry)
 
@@ -77,17 +99,35 @@ class MongoRealiaRepository(RealiaRepository):
         return entries[0]
 
     def search(self, query: str) -> Sequence[RealiaEntry]:
-        stripped = strip_realia_query_chars(query).strip()
-        if not stripped:
-            return []
-        ranker = RealiaRelevanceRanker(stripped)
-        documents = sorted(
-            self._realia_collection.find_many(self._build_search_query(stripped)),
-            key=ranker.key,
-        )
+        documents = self._find_ranked(query)
         entries = cast(List[RealiaEntry], RealiaEntrySchema(many=True).load(documents))
         self._inject_bibliography(entries)
         return entries
+
+    def search_page(self, query: str, limit: int, offset: int = 0) -> RealiaSearchPage:
+        documents = self._find_ranked(query, SUMMARY_PROJECTION)
+        page = slice(offset, offset + limit)
+        entries = cast(
+            List[RealiaEntry],
+            RealiaEntrySchema(many=True).load(documents[page]),
+        )
+        return RealiaSearchPage(
+            len(documents), tuple(map(RealiaEntrySummary.from_entry, entries))
+        )
+
+    def _find_ranked(
+        self, query: str, projection: Optional[Mapping[str, bool]] = None
+    ) -> List[dict]:
+        pattern = RealiaSearchPattern.from_query(query)
+        if not pattern.regex:
+            return []
+        documents = list(
+            self._realia_collection.find_many(
+                self._build_search_query(pattern), projection=projection
+            )
+        )
+        documents.sort(key=RealiaRelevanceRanker(query).key)
+        return documents
 
     def list_non_redirect_ids(self) -> Sequence[str]:
         documents = self._realia_collection.find_many(self._build_listable_query())
@@ -109,19 +149,9 @@ class MongoRealiaRepository(RealiaRepository):
         prefixes = "|".join(re.escape(prefix) for prefix in RESERVED_REALIA_ID_PREFIXES)
         return re.compile(f"^(?:{prefixes})")
 
-    def _make_regex_condition(self, cfq: CollatedFieldQuery) -> dict:
-        options = "i" if cfq.use_collations else ""
-        return {"$regex": cfq.value, "$options": options}
-
-    def _build_search_query(self, stripped: str) -> dict:
-        id_cfq = CollatedFieldQuery(stripped, "_id", "realia")
-        terms_cfq = CollatedFieldQuery(stripped, "relatedTerms", "realia")
-        return {
-            "$or": [
-                {"_id": self._make_regex_condition(id_cfq)},
-                {"relatedTerms": self._make_regex_condition(terms_cfq)},
-            ]
-        }
+    def _build_search_query(self, pattern: RealiaSearchPattern) -> dict:
+        condition = {"$regex": pattern.regex, "$options": pattern.options}
+        return {"$or": [{"_id": condition}, {"relatedTerms": condition}]}
 
     def _collect_reference_ids(
         self, entries: List[RealiaEntry]

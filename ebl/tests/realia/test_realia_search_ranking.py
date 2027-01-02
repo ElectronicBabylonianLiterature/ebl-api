@@ -1,5 +1,8 @@
 from typing import Dict
 
+import pytest
+
+from ebl.realia.infrastructure.realia_search_pattern import OPTIONAL_SIGNS
 from ebl.realia.infrastructure.realia_search_ranking import (
     NO_MATCH_RANK,
     RealiaRelevanceRanker,
@@ -29,11 +32,67 @@ def test_ranks_exact_id_first() -> None:
     ]
 
 
-def test_id_match_beats_related_term_match() -> None:
+@pytest.mark.parametrize(
+    "name,term",
+    [
+        ("Marduk", "Marduk"),
+        ("Marduk-apla", "Marduk temple"),
+        ("Dûr-Marduk", "Temple of Marduk"),
+        ("Ilumarduk", "Ilimarduk"),
+    ],
+)
+def test_name_beats_related_term_with_same_kind_of_match(name: str, term: str) -> None:
     ranker = RealiaRelevanceRanker("Marduk")
-    id_match = _document("Dûr-Marduk")
-    term_match = _document("Esagil", related_terms=("Marduk",))
-    assert ranker.key(id_match)[0] < ranker.key(term_match)[0]
+    name_match = _document(name)
+    term_match = _document("Esagil", related_terms=(term,))
+    assert ranker.key(name_match)[0] < ranker.key(term_match)[0]
+
+
+@pytest.mark.parametrize(
+    "better_term,worse_name",
+    [
+        ("Lion", "Lion-man"),
+        ("Lion A. In Mesopotamia", "Sea Lion"),
+        ("Sea lion", "Talion"),
+    ],
+)
+def test_kind_of_match_beats_place_of_match(better_term: str, worse_name: str) -> None:
+    ranker = RealiaRelevanceRanker("lion")
+    term_match = _document("Löwe", related_terms=(better_term,))
+    name_match = _document(worse_name)
+    assert ranker.key(term_match)[0] < ranker.key(name_match)[0]
+
+
+def test_best_match_of_name_and_terms_counts() -> None:
+    ranker = RealiaRelevanceRanker("star")
+    both = _document("Starr", related_terms=("Mustard", "Star"))
+    only_term = _document("Stern", related_terms=("Star",))
+    assert ranker.key(both)[0] == ranker.key(only_term)[0]
+
+
+@pytest.mark.parametrize(
+    "name", ["Dûr-Marduk", "*Marduk", "(Marduk)", "Bīt “Marduk", "Bīt ʾMarduk"]
+)
+def test_start_of_word_beats_inside_of_word(name: str) -> None:
+    ranker = RealiaRelevanceRanker("Marduk")
+    word_start = ranker.key(_document(name))[0]
+    inside = ranker.key(_document("Ilumarduk"))[0]
+    start = ranker.key(_document("Marduka"))[0]
+    assert start < word_start < inside
+
+
+@pytest.mark.parametrize("sign", list(OPTIONAL_SIGNS))
+def test_optional_sign_within_word_starts_no_word(sign: str) -> None:
+    ranker = RealiaRelevanceRanker("Marduk")
+    with_sign = ranker.key(_document(f"Ilu{sign}marduk"))[0]
+    assert with_sign == ranker.key(_document("Ilumarduk"))[0]
+
+
+def test_query_in_double_quotes_is_ranked_by_the_letters_as_typed() -> None:
+    ranker = RealiaRelevanceRanker('"lion"')
+    other_case_first = _document("Lion, talion")
+    as_typed = _document("Sea lion")
+    assert ranker.key(as_typed)[0] < ranker.key(other_case_first)[0]
 
 
 def test_related_term_tiers() -> None:

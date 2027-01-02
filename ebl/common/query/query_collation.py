@@ -8,12 +8,6 @@ DataType = Literal[
     "dictionary", "afo-register", "colophons", "realia", "sumerian-dictionary"
 ]
 
-REALIA_STRIP_CHARS = str.maketrans("", "", "“”„ʾ‘’'")
-
-
-def strip_realia_query_chars(query: str) -> str:
-    return query.translate(REALIA_STRIP_CHARS)
-
 
 class Fields(Enum):
     DICTIONARY = {

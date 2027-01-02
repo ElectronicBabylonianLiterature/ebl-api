@@ -15,6 +15,7 @@ from ebl.fragmentarium.domain.named_entity import RealiaEntity
 from ebl.fragmentarium.domain.realia_info import RealiaInfo
 from ebl.realia.application.realia_repository import RealiaRepository
 from ebl.realia.domain.realia_entry import RealiaEntry
+from ebl.realia.domain.realia_search_page import RealiaSearchPage
 
 
 class FakeRealiaRepository(RealiaRepository):
@@ -32,6 +33,9 @@ class FakeRealiaRepository(RealiaRepository):
         raise NotImplementedError()
 
     def search(self, query: str) -> Sequence[RealiaEntry]:
+        raise NotImplementedError()
+
+    def search_page(self, query: str, limit: int, offset: int = 0) -> RealiaSearchPage:
         raise NotImplementedError()
 
     def list_non_redirect_ids(self) -> Sequence[str]:

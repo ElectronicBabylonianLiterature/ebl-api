@@ -66,10 +66,21 @@ class RealiaEntry:
     ebl_realia: Sequence[EblRealiaEntry] = ()
 
     @property
-    def all_references(self) -> Sequence[Reference]:
-        section_references = [
+    def section_references(self) -> Sequence[Reference]:
+        references = [
             reallexikon_entry.reference for reallexikon_entry in self.reallexikon
         ] + [ebl_realia_entry.reference for ebl_realia_entry in self.ebl_realia]
-        return tuple(self.references) + tuple(
-            reference for reference in section_references if reference is not None
+        return tuple(reference for reference in references if reference is not None)
+
+    @property
+    def general_references(self) -> Sequence[Reference]:
+        section_ids = {reference.id for reference in self.section_references}
+        return tuple(
+            reference
+            for reference in self.references
+            if reference.id not in section_ids
         )
+
+    @property
+    def all_references(self) -> Sequence[Reference]:
+        return tuple(self.references) + tuple(self.section_references)
