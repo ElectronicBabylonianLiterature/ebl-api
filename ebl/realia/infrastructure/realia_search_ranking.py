@@ -1,16 +1,16 @@
 import re
-from typing import Mapping, Optional, Sequence, Tuple, cast
+from typing import Mapping, Sequence, Tuple, cast
 
 from ebl.realia.infrastructure.realia_search_pattern import (
     OPTIONAL_SIGNS_PATTERN,
     RealiaSearchPattern,
 )
 
-EXACT_RANK = 0
-PREFIX_RANK = 1
-SUBSTRING_RANK = 2
-TERM_RANK_OFFSET = 3
-NO_MATCH_RANK = 6
+NAME_PLACE = 0
+RELATED_TERM_PLACE = 1
+PLACE_COUNT = 2
+MATCH_KIND_COUNT = 4
+NO_MATCH_RANK = MATCH_KIND_COUNT * PLACE_COUNT
 
 RICHNESS_LIST_FIELDS = (
     "relatedTerms",
@@ -21,21 +21,26 @@ RICHNESS_LIST_FIELDS = (
 )
 
 
+def _match_kind_patterns(pattern: str) -> Sequence[str]:
+    signs = OPTIONAL_SIGNS_PATTERN
+    whole = rf"^{signs}{pattern}{signs}$"
+    start = rf"^{signs}{pattern}"
+    start_of_word = rf"(?<!\w){signs}{pattern}"
+    return whole, start, start_of_word, pattern
+
+
 class _FieldMatcher:
     def __init__(self, pattern: str) -> None:
-        prefix = f"^{OPTIONAL_SIGNS_PATTERN}{pattern}"
-        self._exact = re.compile(f"{prefix}{OPTIONAL_SIGNS_PATTERN}$", re.IGNORECASE)
-        self._prefix = re.compile(prefix, re.IGNORECASE)
-        self._substring = re.compile(pattern, re.IGNORECASE)
+        self._kinds = [
+            re.compile(kind_pattern, re.IGNORECASE)
+            for kind_pattern in _match_kind_patterns(pattern)
+        ]
 
-    def rank(self, text: str) -> Optional[int]:
-        if self._exact.match(text):
-            return EXACT_RANK
-        if self._prefix.match(text):
-            return PREFIX_RANK
-        if self._substring.search(text):
-            return SUBSTRING_RANK
-        return None
+    def rank(self, text: str, place: int) -> int:
+        for kind, kind_pattern in enumerate(self._kinds):
+            if kind_pattern.search(text):
+                return kind * PLACE_COUNT + place
+        return NO_MATCH_RANK
 
 
 class RealiaRelevanceRanker:
@@ -62,18 +67,18 @@ class RealiaRelevanceRanker:
         return total
 
     def _rank(self, identifier: str, document: Mapping[str, object]) -> int:
-        id_rank = self._matcher.rank(identifier)
-        if id_rank is not None:
-            return id_rank
         raw_related_terms = document.get("relatedTerms", [])
         related_terms = (
             cast(Sequence[str], raw_related_terms)
             if isinstance(raw_related_terms, list)
             else []
         )
-        term_ranks = [
-            rank
-            for rank in (self._matcher.rank(term) for term in related_terms)
-            if rank is not None
-        ]
-        return TERM_RANK_OFFSET + min(term_ranks) if term_ranks else NO_MATCH_RANK
+        return min(
+            [
+                self._matcher.rank(identifier, NAME_PLACE),
+                *(
+                    self._matcher.rank(term, RELATED_TERM_PLACE)
+                    for term in related_terms
+                ),
+            ]
+        )
